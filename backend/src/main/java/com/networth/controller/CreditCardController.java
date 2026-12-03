@@ -60,6 +60,13 @@ public class CreditCardController {
             } catch (Exception ignored) {}
         }
 
+        Double availableBalance = null;
+        if (body.get("availableBalance") != null) {
+            try {
+                availableBalance = Double.valueOf(body.get("availableBalance").toString());
+            } catch (Exception ignored) {}
+        }
+
         Integer billingDay = 1;
         if (body.get("billingDay") != null) {
             try {
@@ -86,6 +93,7 @@ public class CreditCardController {
                 .expiryYear(body.get("expiryYear") != null ? Integer.valueOf(body.get("expiryYear").toString()) : null)
                 .cvv((String) body.get("cvv"))
                 .limit(limit)
+                .availableBalance(availableBalance)
                 .billingDay(billingDay)
                 .dueDay(dueDay)
                 .gradient((String) body.get("gradient"))
@@ -129,6 +137,15 @@ public class CreditCardController {
             try {
                 card.setLimit(Double.valueOf(body.get("limit").toString()));
             } catch (Exception ignored) {}
+        }
+        if (body.containsKey("availableBalance")) {
+            if (body.get("availableBalance") == null) {
+                card.setAvailableBalance(null);
+            } else {
+                try {
+                    card.setAvailableBalance(Double.valueOf(body.get("availableBalance").toString()));
+                } catch (Exception ignored) {}
+            }
         }
         if (body.containsKey("billingDay") && body.get("billingDay") != null) card.setBillingDay(Integer.valueOf(body.get("billingDay").toString()));
         if (body.containsKey("dueDay") && body.get("dueDay") != null) card.setDueDay(Integer.valueOf(body.get("dueDay").toString()));
@@ -189,6 +206,13 @@ public class CreditCardController {
                 } catch (Exception ignored) {}
             }
 
+            Double availableBalance = null;
+            if (body.get("availableBalance") != null) {
+                try {
+                    availableBalance = Double.valueOf(body.get("availableBalance").toString());
+                } catch (Exception ignored) {}
+            }
+
             Integer billingDay = 1;
             if (body.get("billingDay") != null) {
                 try {
@@ -215,6 +239,7 @@ public class CreditCardController {
                     .expiryYear(body.get("expiryYear") != null ? Integer.valueOf(body.get("expiryYear").toString()) : null)
                     .cvv((String) body.get("cvv"))
                     .limit(limit)
+                    .availableBalance(availableBalance)
                     .billingDay(billingDay)
                     .dueDay(dueDay)
                     .gradient((String) body.get("gradient"))

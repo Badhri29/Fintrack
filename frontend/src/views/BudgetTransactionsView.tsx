@@ -1418,6 +1418,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
           try {
             await api.delete(`/transactions/${id}`);
             bankAccountService.applyTransactionImpact(txObj, true, user?.email);
+            cardService.applyTransactionImpact(txObj, true, user?.email);
             window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
           } catch (err) {
             console.warn(`Transaction delete note for id ${id}:`, err);
@@ -1730,6 +1731,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
 
           await api.post('/transactions', txPayload);
           bankAccountService.applyTransactionImpact(txPayload, false, user?.email);
+          cardService.applyTransactionImpact(txPayload, false, user?.email);
         }
 
         cancelBudgetTransactionDraft(subcategory);

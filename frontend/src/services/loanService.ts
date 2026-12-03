@@ -30,6 +30,7 @@ export interface LoanModel {
   borrowerPhone?: string;
   borrowerNotes?: string;
   receivedScheduleIndices?: number[]; // Specific month indices where EMI was received from the borrower
+  partialReceivedMap?: Record<number, number>; // Map of month index -> partial amount received from borrower
 }
 
 export interface MonthEmiScheduleItem {
@@ -46,7 +47,9 @@ export interface MonthEmiScheduleItem {
 
   // Third-party receipt status
   isReceived?: boolean;
-  receivedStatus?: 'received' | 'pending' | 'upcoming';
+  isPartialReceived?: boolean;
+  receivedAmount?: number;
+  receivedStatus?: 'received' | 'partial' | 'pending' | 'upcoming';
 }
 
 export const calculateEMI = (principal: number, annualRate: number, tenureMonths: number): number => {
@@ -188,15 +191,22 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
 
     // Third-party receipt status from the person
     let isMonthReceived = false;
+    let partialAmt = 0;
     if (loan.isForSomeoneElse) {
       if (Array.isArray(loan.receivedScheduleIndices)) {
         isMonthReceived = loan.receivedScheduleIndices.includes(index);
       }
+      if (!isMonthReceived && loan.partialReceivedMap && loan.partialReceivedMap[index] != null) {
+        partialAmt = Math.max(0, Number(loan.partialReceivedMap[index]) || 0);
+      }
     }
+    const isPartialReceived = !isMonthReceived && partialAmt > 0;
 
-    let receivedStatus: 'received' | 'pending' | 'upcoming' = 'upcoming';
+    let receivedStatus: 'received' | 'partial' | 'pending' | 'upcoming' = 'upcoming';
     if (isMonthReceived) {
       receivedStatus = 'received';
+    } else if (isPartialReceived) {
+      receivedStatus = 'partial';
     } else if (isCurrent || isPast) {
       receivedStatus = 'pending';
     } else {
@@ -215,6 +225,8 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
       isCurrentMonth: isCurrent,
       isNextMonth: isNext,
       isReceived: isMonthReceived,
+      isPartialReceived,
+      receivedAmount: isMonthReceived ? emiMetrics.emi : partialAmt,
       receivedStatus
     });
   }
@@ -341,7 +353,8 @@ export const loanService = {
       borrowerName: l.borrowerName || null,
       borrowerPhone: l.borrowerPhone || null,
       borrowerNotes: l.borrowerNotes || null,
-      receivedScheduleIndicesJson: l.receivedScheduleIndices ? JSON.stringify(l.receivedScheduleIndices) : null
+      receivedScheduleIndicesJson: l.receivedScheduleIndices ? JSON.stringify(l.receivedScheduleIndices) : null,
+      partialReceivedMapJson: l.partialReceivedMap ? JSON.stringify(l.partialReceivedMap) : null
     }));
     api.post('/loans/sync', payload).catch(err => {
       console.debug('Async loans sync notice:', err?.message);
@@ -361,6 +374,11 @@ export const loanService = {
           let receivedScheduleIndices: number[] = [];
           try {
             if (l.receivedScheduleIndicesJson) receivedScheduleIndices = JSON.parse(l.receivedScheduleIndicesJson);
+          } catch {}
+
+          let partialReceivedMap: Record<number, number> = {};
+          try {
+            if (l.partialReceivedMapJson) partialReceivedMap = JSON.parse(l.partialReceivedMapJson);
           } catch {}
 
           return {
@@ -389,7 +407,8 @@ export const loanService = {
             borrowerName: l.borrowerName,
             borrowerPhone: l.borrowerPhone,
             borrowerNotes: l.borrowerNotes,
-            receivedScheduleIndices
+            receivedScheduleIndices,
+            partialReceivedMap
           };
         });
 

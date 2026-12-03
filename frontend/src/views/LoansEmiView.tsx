@@ -146,10 +146,50 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   };
 
   const [loanSortOption, setLoanSortOption] = useState<string>('latest');
+  const [loanTitleLenderFilter, setLoanTitleLenderFilter] = useState<string>('');
+  const [loanLenderSelect, setLoanLenderSelect] = useState<string>('all');
+  const [loanDueDayFilter, setLoanDueDayFilter] = useState<string>('all');
+  const [loanNetWorthFilter, setLoanNetWorthFilter] = useState<'all' | 'included' | 'excluded'>('all');
 
-  // Sorted loans list based on user selection
+  const uniqueLoanLenders = useMemo(() => {
+    const set = new Set<string>();
+    loans.forEach(l => {
+      if (l.lender && l.lender.trim()) set.add(l.lender.trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [loans]);
+
+  const uniqueLoanDueDays = useMemo(() => {
+    const set = new Set<number>();
+    loans.forEach(l => {
+      set.add(Number(l.dueDay) || 5);
+    });
+    return Array.from(set).sort((a, b) => a - b);
+  }, [loans]);
+
+  // Filtered + Sorted loans list based on user selection
   const sortedLoans = useMemo(() => {
-    const list = [...loans];
+    const q = loanTitleLenderFilter.trim().toLowerCase();
+    const list = loans.filter(l => {
+      if (q) {
+        const matchName = (l.name || '').toLowerCase().includes(q);
+        const matchLender = (l.lender || '').toLowerCase().includes(q);
+        if (!matchName && !matchLender) return false;
+      }
+      if (loanLenderSelect !== 'all' && (l.lender || '').trim() !== loanLenderSelect) {
+        return false;
+      }
+      if (loanDueDayFilter !== 'all' && String(Number(l.dueDay) || 5) !== loanDueDayFilter) {
+        return false;
+      }
+      if (loanNetWorthFilter === 'included' && l.includeInNetWorth === false) {
+        return false;
+      }
+      if (loanNetWorthFilter === 'excluded' && l.includeInNetWorth !== false) {
+        return false;
+      }
+      return true;
+    });
     list.sort((a, b) => {
       const metricsA = calculateLoanEMIs(a);
       const metricsB = calculateLoanEMIs(b);
@@ -193,7 +233,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       }
     });
     return list;
-  }, [loans, loanSortOption]);
+  }, [loans, loanSortOption, loanTitleLenderFilter, loanLenderSelect, loanDueDayFilter, loanNetWorthFilter]);
 
   // Add Loan Modal Form State
   const [isAddLoanOpen, setIsAddLoanOpen] = useState<boolean>(false);
@@ -872,6 +912,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     setTimeout(() => setBannerMsg(null), 3500);
   };
 
+  // Partial Received state for borrower EMI
+  const [partialEditKey, setPartialEditKey] = useState<string | null>(null);
+  const [partialEditAmount, setPartialEditAmount] = useState<string>('');
+
   // Mark / Unmark individual schedule item as Received from the borrower
   const handleToggleScheduleReceived = (loanId: string, monthIndex: number) => {
     const targetLoan = loans.find(l => l.id === loanId);
@@ -889,12 +933,16 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       newIndices = [...currentIndices, monthIndex].sort((a, b) => a - b);
     }
 
+    const nextPartialMap = { ...(targetLoan.partialReceivedMap || {}) };
+    delete nextPartialMap[monthIndex];
+
     const borrower = targetLoan.borrowerName || 'Borrower';
     const updated = loans.map(l => {
       if (l.id === loanId) {
         return {
           ...l,
-          receivedScheduleIndices: newIndices
+          receivedScheduleIndices: newIndices,
+          partialReceivedMap: nextPartialMap
         };
       }
       return l;
@@ -909,6 +957,67 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     });
     playNotificationChime();
     setTimeout(() => setBannerMsg(null), 3000);
+  };
+
+  // Save Partial Received Amount from Borrower
+  const handleSavePartialReceived = (loanId: string, monthIndex: number, emiAmount: number) => {
+    const targetLoan = loans.find(l => l.id === loanId);
+    if (!targetLoan) return;
+
+    const amt = Number(partialEditAmount);
+    if (isNaN(amt) || amt <= 0) {
+      setPartialEditKey(null);
+      setPartialEditAmount('');
+      return;
+    }
+
+    const borrower = targetLoan.borrowerName || 'Borrower';
+    let currentIndices: number[] = Array.isArray(targetLoan.receivedScheduleIndices)
+      ? [...targetLoan.receivedScheduleIndices]
+      : [];
+    const nextPartialMap = { ...(targetLoan.partialReceivedMap || {}) };
+
+    if (amt >= emiAmount) {
+      if (!currentIndices.includes(monthIndex)) {
+        currentIndices = [...currentIndices, monthIndex].sort((a, b) => a - b);
+      }
+      delete nextPartialMap[monthIndex];
+    } else {
+      currentIndices = currentIndices.filter(idx => idx !== monthIndex);
+      nextPartialMap[monthIndex] = Math.round(amt * 100) / 100;
+    }
+
+    const updated = loans.map(l => {
+      if (l.id === loanId) {
+        return {
+          ...l,
+          receivedScheduleIndices: currentIndices,
+          partialReceivedMap: nextPartialMap
+        };
+      }
+      return l;
+    });
+
+    saveLoans(updated);
+    setPartialEditKey(null);
+    setPartialEditAmount('');
+    setBannerMsg({
+      type: 'success',
+      text: amt >= emiAmount
+        ? `Month #${monthIndex} marked as Full Received from ${borrower}!`
+        : `Recorded partial receipt of ${currencyService.format(amt)} from ${borrower} for Month #${monthIndex}.`
+    });
+    playNotificationChime();
+    setTimeout(() => setBannerMsg(null), 3500);
+  };
+
+  const handleClearPartialReceived = (loanId: string, monthIndex: number) => {
+    const targetLoan = loans.find(l => l.id === loanId);
+    if (!targetLoan) return;
+    const nextPartialMap = { ...(targetLoan.partialReceivedMap || {}) };
+    delete nextPartialMap[monthIndex];
+    const updated = loans.map(l => (l.id === loanId ? { ...l, partialReceivedMap: nextPartialMap } : l));
+    saveLoans(updated);
   };
 
   // Mark all past due EMIs as received from the borrower in bulk
@@ -1394,6 +1503,92 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 transition: 'all 0.3s ease'
               }}
             >
+              {/* Loan Cards Filter Bar (Lender, Title, Due Date, Net Worth Checked/Unchecked) */}
+              <div
+                className="loans-filter-toolbar"
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 10,
+                  background: 'rgba(255, 255, 255, 0.02)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 12,
+                  padding: '10px 14px',
+                  marginBottom: 12
+                }}
+              >
+                <div style={{ flex: '1 1 180px', minWidth: 150, position: 'relative' }}>
+                  <input
+                    type="text"
+                    placeholder="Search title or lender..."
+                    value={loanTitleLenderFilter}
+                    onChange={e => setLoanTitleLenderFilter(e.target.value)}
+                    className="modal-input"
+                    style={{ padding: '6px 10px', fontSize: 12, borderRadius: 8, width: '100%', boxSizing: 'border-box' }}
+                  />
+                </div>
+
+                <select
+                  value={loanLenderSelect}
+                  onChange={e => setLoanLenderSelect(e.target.value)}
+                  className="modal-select"
+                  style={{ flex: '0 1 150px', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
+                >
+                  <option value="all">All Lenders</option>
+                  {uniqueLoanLenders.map(lender => (
+                    <option key={lender} value={lender}>{lender}</option>
+                  ))}
+                </select>
+
+                <select
+                  value={loanDueDayFilter}
+                  onChange={e => setLoanDueDayFilter(e.target.value)}
+                  className="modal-select"
+                  style={{ flex: '0 1 140px', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
+                >
+                  <option value="all">All Due Dates</option>
+                  {uniqueLoanDueDays.map(day => (
+                    <option key={day} value={String(day)}>Due: {day}th of month</option>
+                  ))}
+                </select>
+
+                <select
+                  value={loanNetWorthFilter}
+                  onChange={e => setLoanNetWorthFilter(e.target.value as 'all' | 'included' | 'excluded')}
+                  className="modal-select"
+                  style={{ flex: '0 1 170px', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
+                >
+                  <option value="all">Net Worth: All</option>
+                  <option value="included">✓ Net Worth Checked</option>
+                  <option value="excluded">✕ Net Worth Unchecked</option>
+                </select>
+
+                {(loanTitleLenderFilter || loanLenderSelect !== 'all' || loanDueDayFilter !== 'all' || loanNetWorthFilter !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoanTitleLenderFilter('');
+                      setLoanLenderSelect('all');
+                      setLoanDueDayFilter('all');
+                      setLoanNetWorthFilter('all');
+                    }}
+                    style={{
+                      background: 'rgba(239, 68, 68, 0.12)',
+                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                      color: '#F87171',
+                      borderRadius: 8,
+                      padding: '6px 10px',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
               {/* Sorting Toolbar (Responsive, No Overflow, More Options) - Desktop only */}
               <div
                 className="loans-sort-toolbar hide-on-mobile"
@@ -1560,7 +1755,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                 </div>
                               )}
                               {loan.description && (
-                                <span style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                                <span className="loan-card-description" style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
                                   {renderFormattedDescription(loan.description)}
                                 </span>
                               )}
@@ -2262,35 +2457,109 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                 )}
                               </div>
 
-                              {/* 2. From Person Receipt */}
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 8px', borderRadius: 6, background: 'var(--bg-primary)', border: '1px solid var(--border-color)' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                                  <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-secondary)' }}>From {selectedLoan.borrowerName || 'Person'}:</span>
-                                  {s.isReceived ? (
-                                    <span style={{ fontSize: 10, fontWeight: 800, color: '#10B981' }}>✓ RCVD</span>
-                                  ) : (
-                                    <span style={{ fontSize: 10, fontWeight: 700, color: '#F59E0B' }}>DUE</span>
+                              {/* 2. From Person Receipt (with Partial Received support) */}
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '4px 8px', borderRadius: 6, background: 'var(--bg-primary)', border: '1px solid var(--border-color)' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, flexWrap: 'wrap' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                                    <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-secondary)' }}>From {selectedLoan.borrowerName || 'Person'}:</span>
+                                    {s.isReceived ? (
+                                      <span style={{ fontSize: 10, fontWeight: 800, color: '#10B981' }}>✓ RCVD</span>
+                                    ) : s.isPartialReceived ? (
+                                      <span style={{ fontSize: 10, fontWeight: 800, color: '#38BDF8' }}>
+                                        ◐ PARTIAL ({currencyService.format(s.receivedAmount || 0)})
+                                      </span>
+                                    ) : (
+                                      <span style={{ fontSize: 10, fontWeight: 700, color: '#F59E0B' }}>DUE</span>
+                                    )}
+                                  </div>
+                                  {!isViewOnly && (
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                      {s.isReceived ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleToggleScheduleReceived(selectedLoan.id, s.index)}
+                                          title={`Revert received from ${selectedLoan.borrowerName || 'borrower'}`}
+                                          style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'inline-flex', alignItems: 'center' }}
+                                        >
+                                          <RotateCcw size={11} />
+                                        </button>
+                                      ) : (
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const rowKey = `${selectedLoan.id}-${s.index}`;
+                                              if (partialEditKey === rowKey) {
+                                                setPartialEditKey(null);
+                                              } else {
+                                                setPartialEditKey(rowKey);
+                                                setPartialEditAmount(s.receivedAmount ? String(s.receivedAmount) : '');
+                                              }
+                                            }}
+                                            style={{ background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.35)', color: '#38BDF8', padding: '2px 6px', borderRadius: 5, fontSize: 10, fontWeight: 700, cursor: 'pointer' }}
+                                          >
+                                            {s.isPartialReceived ? 'Edit Part' : 'Partial'}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => handleToggleScheduleReceived(selectedLoan.id, s.index)}
+                                            style={{ background: 'rgba(99, 102, 241, 0.15)', border: '1px solid rgba(99, 102, 241, 0.35)', color: '#6366F1', padding: '2px 6px', borderRadius: 5, fontSize: 10, fontWeight: 700, cursor: 'pointer' }}
+                                          >
+                                            {s.isPartialReceived ? 'Full Rcvd' : 'Mark Rcvd'}
+                                          </button>
+                                          {s.isPartialReceived && (
+                                            <button
+                                              type="button"
+                                              onClick={() => handleClearPartialReceived(selectedLoan.id, s.index)}
+                                              title="Clear partial receipt"
+                                              style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'inline-flex', alignItems: 'center' }}
+                                            >
+                                              <RotateCcw size={11} />
+                                            </button>
+                                          )}
+                                        </>
+                                      )}
+                                    </div>
                                   )}
                                 </div>
-                                {!isViewOnly && (
-                                  s.isReceived ? (
+
+                                {partialEditKey === `${selectedLoan.id}-${s.index}` && !isViewOnly && (
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingTop: 4, borderTop: '1px dashed var(--border-color)' }}>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={s.emiAmount}
+                                      step="any"
+                                      placeholder={`How much? (max ${Math.round(s.emiAmount)})`}
+                                      value={partialEditAmount}
+                                      onChange={e => setPartialEditAmount(e.target.value)}
+                                      style={{
+                                        flex: 1,
+                                        minWidth: 0,
+                                        background: 'var(--bg-secondary)',
+                                        border: '1px solid rgba(56, 189, 248, 0.4)',
+                                        color: 'var(--text-primary)',
+                                        borderRadius: 6,
+                                        padding: '4px 8px',
+                                        fontSize: 11
+                                      }}
+                                      autoFocus
+                                    />
                                     <button
                                       type="button"
-                                      onClick={() => handleToggleScheduleReceived(selectedLoan.id, s.index)}
-                                      title={`Revert received from ${selectedLoan.borrowerName || 'borrower'}`}
-                                      style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'inline-flex', alignItems: 'center' }}
+                                      onClick={() => handleSavePartialReceived(selectedLoan.id, s.index, s.emiAmount)}
+                                      style={{ background: '#0EA5E9', border: 'none', color: '#FFF', borderRadius: 6, padding: '4px 8px', fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}
                                     >
-                                      <RotateCcw size={11} />
+                                      Save
                                     </button>
-                                  ) : (
                                     <button
                                       type="button"
-                                      onClick={() => handleToggleScheduleReceived(selectedLoan.id, s.index)}
-                                      style={{ background: 'rgba(99, 102, 241, 0.15)', border: '1px solid rgba(99, 102, 241, 0.35)', color: '#6366F1', padding: '2px 6px', borderRadius: 5, fontSize: 10, fontWeight: 700, cursor: 'pointer' }}
+                                      onClick={() => setPartialEditKey(null)}
+                                      style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', fontSize: 11, cursor: 'pointer' }}
                                     >
-                                      Mark Rcvd
+                                      ✕
                                     </button>
-                                  )
+                                  </div>
                                 )}
                               </div>
                             </div>

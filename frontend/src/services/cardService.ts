@@ -12,6 +12,7 @@ export interface CardModel {
   expiryYear?: number;
   cvv?: string;
   limit: number;
+  availableBalance?: number | null;
   billingDay: number;
   dueDay: number;
   gradient: string;
@@ -177,6 +178,7 @@ export const cardService = {
           expiryYear: c.expiryYear,
           cvv: c.cvv,
           limit: c.limit || 0,
+          availableBalance: c.availableBalance !== undefined && c.availableBalance !== null ? Number(c.availableBalance) : null,
           billingDay: c.billingDay || 1,
           dueDay: c.dueDay || 1,
           gradient: c.gradient,
@@ -245,5 +247,64 @@ export const cardService = {
     this.saveCards(filtered, email);
     api.delete(`/credit-cards/${id}`).catch(() => {});
     return true;
+  },
+
+  /**
+   * Automatically adjusts a credit card's manually-tracked availableBalance
+   * when a credit card transaction or bill payment is created/deleted.
+   */
+  applyTransactionImpact(
+    tx: { amount?: number | string; type?: string; paymentMode?: string | null; card?: string | null; subcategory?: string | null; description?: string | null },
+    isDelete = false,
+    email?: string
+  ): void {
+    const amt = Number(tx.amount) || 0;
+    if (amt <= 0) return;
+
+    const pm = String(tx.paymentMode || '').toLowerCase().trim();
+    const sub = String(tx.subcategory || '').toLowerCase();
+    const desc = String(tx.description || '').toLowerCase();
+    const isBillPay =
+      sub.includes('credit card bill') ||
+      sub.includes('card bill payment') ||
+      desc.includes('credit card bill') ||
+      desc.includes('card bill payment') ||
+      (desc.includes('payment towards') && desc.includes('bill'));
+
+    const isCreditMode = pm === 'credit' || pm === 'credit card' || pm === 'credit_card' || pm === 'card';
+    if (!isCreditMode && !isBillPay) return;
+
+    const cards = this.getCards(email);
+    if (cards.length === 0) return;
+
+    const cardRef = String(tx.card || '').trim().toLowerCase();
+    let target = cards.find(
+      c => c.name.trim().toLowerCase() === cardRef || c.id.trim().toLowerCase() === cardRef || (c.last4 && cardRef.includes(c.last4))
+    );
+    if (!target && isCreditMode) {
+      target = cards.find(c => !c.isAddon) || cards[0];
+    }
+    if (!target) return;
+
+    // If add-on card, resolve primary card if it tracks availableBalance
+    let effectiveTarget = target;
+    if (target.isAddon && target.primaryCardId) {
+      const parent = cards.find(p => p.id === target!.primaryCardId);
+      if (parent) effectiveTarget = parent;
+    }
+
+    if (effectiveTarget.availableBalance === undefined || effectiveTarget.availableBalance === null) {
+      return;
+    }
+
+    let delta = 0;
+    if (isBillPay || tx.type === 'income') {
+      delta = isDelete ? -amt : amt;
+    } else {
+      delta = isDelete ? amt : -amt;
+    }
+
+    const nextAvail = Math.max(0, Math.min(effectiveTarget.limit || Infinity, effectiveTarget.availableBalance + delta));
+    this.updateCard(effectiveTarget.id, { availableBalance: nextAvail }, email);
   }
 };

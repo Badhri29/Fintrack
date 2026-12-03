@@ -154,6 +154,15 @@ export const toInputDate = (d?: string): string => {
   return str.substring(0, 10);
 };
 
+const UPI_APPS = [
+  { value: 'upi_gpay', label: 'GPay (Google Pay)' },
+  { value: 'upi_phonepe', label: 'PhonePe' },
+  { value: 'upi_bhim', label: 'BHIM UPI' },
+  { value: 'upi_paytm', label: 'Paytm' },
+  { value: 'upi_amazonpay', label: 'Amazon Pay' },
+  { value: 'upi', label: 'Other UPI' },
+];
+
 export const TransactionModal: React.FC<TransactionModalProps> = ({
   isOpen,
   onClose,
@@ -203,12 +212,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   }, [user?.email, isOpen]);
   const [isCustomSubcategory, setIsCustomSubcategory] = useState<boolean>(false);
   const [customSubcategoryText, setCustomSubcategoryText] = useState<string>('');
-  const [paymentMode, setPaymentMode] = useState<string>('upi');
-  const [paymentModeOptions, setPaymentModeOptions] = useState(() => bankAccountService.getPaymentModeOptions(user?.email));
+  const [paymentMode, setPaymentMode] = useState<'upi' | 'cash' | 'bank_transfer' | 'credit'>('upi');
+  const [upiApp, setUpiApp] = useState<string>('upi_gpay');
+  const [bankAccounts, setBankAccounts] = useState(() => bankAccountService.getAccounts(user?.email));
+  const [selectedBankMode, setSelectedBankMode] = useState<string>('');
 
   useEffect(() => {
     const handleAccUpdated = () => {
-      setPaymentModeOptions(bankAccountService.getPaymentModeOptions(user?.email));
+      setBankAccounts(bankAccountService.getAccounts(user?.email));
     };
     window.addEventListener('fintrack-accounts-updated', handleAccUpdated);
     return () => window.removeEventListener('fintrack-accounts-updated', handleAccUpdated);
@@ -298,16 +309,30 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         setCustomSubcategoryText('');
       }
 
-      const pm = transactionToEdit.paymentMode
-        ? transactionToEdit.paymentMode.toLowerCase()
-        : 'upi';
-      const isKnownPm =
-        paymentModeOptions.some(opt => opt.value.toLowerCase() === pm) ||
-        ['upi', 'credit', 'debit', 'netbanking', 'cash', 'bank_transfer', 'cheque', 'auto_debit'].includes(pm) ||
-        pm.startsWith('bank_') ||
-        pm.startsWith('debit_') ||
-        pm.startsWith('cc_');
-      setPaymentMode(isKnownPm ? pm : 'upi');
+      const pm = (transactionToEdit.paymentMode || 'upi').toLowerCase();
+      const accounts = bankAccountService.getAccounts(user?.email);
+      const firstBankVal = accounts[0]
+        ? `bank_${accounts[0].bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${accounts[0].accountNumberLast4}`
+        : 'bank_transfer';
+
+      if (pm === 'cash') {
+        setPaymentMode('cash');
+        setUpiApp('upi_gpay');
+        setSelectedBankMode(firstBankVal);
+      } else if (pm === 'credit' || pm === 'credit card' || pm === 'credit_card' || pm === 'card' || pm.startsWith('cc_')) {
+        setPaymentMode('credit');
+        setUpiApp('upi_gpay');
+        setSelectedBankMode(firstBankVal);
+      } else if (pm.startsWith('bank_') || pm === 'bank_transfer' || pm === 'netbanking' || pm.startsWith('debit_') || pm === 'debit') {
+        setPaymentMode('bank_transfer');
+        setSelectedBankMode(pm.startsWith('bank_') ? pm : firstBankVal);
+        setUpiApp('upi_gpay');
+      } else {
+        setPaymentMode('upi');
+        const matchedUpi = UPI_APPS.find(u => u.value === pm);
+        setUpiApp(matchedUpi ? matchedUpi.value : 'upi');
+        setSelectedBankMode(firstBankVal);
+      }
       setCard(transactionToEdit.card || '');
       setDescription(transactionToEdit.description || '');
       setError(null);
@@ -342,13 +367,30 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setCustomSubcategoryText('');
 
       const defaultMode = (initialPaymentMode || localStorage.getItem('fintrack-default-payment-mode') || 'upi').toLowerCase();
-      const isKnownDefault =
-        paymentModeOptions.some(opt => opt.value.toLowerCase() === defaultMode) ||
-        ['upi', 'credit', 'debit', 'netbanking', 'cash', 'bank_transfer', 'cheque', 'auto_debit'].includes(defaultMode) ||
-        defaultMode.startsWith('bank_') ||
-        defaultMode.startsWith('debit_') ||
-        defaultMode.startsWith('cc_');
-      setPaymentMode(isKnownDefault ? defaultMode : 'upi');
+      const accounts = bankAccountService.getAccounts(user?.email);
+      setBankAccounts(accounts);
+      const firstBankVal = accounts[0]
+        ? `bank_${accounts[0].bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${accounts[0].accountNumberLast4}`
+        : 'bank_transfer';
+
+      if (defaultMode === 'cash') {
+        setPaymentMode('cash');
+        setUpiApp('upi_gpay');
+        setSelectedBankMode(firstBankVal);
+      } else if (defaultMode === 'credit' || defaultMode === 'credit card' || defaultMode === 'credit_card' || defaultMode.startsWith('cc_')) {
+        setPaymentMode('credit');
+        setUpiApp('upi_gpay');
+        setSelectedBankMode(firstBankVal);
+      } else if (defaultMode.startsWith('bank_') || defaultMode === 'bank_transfer' || defaultMode === 'netbanking' || defaultMode.startsWith('debit_') || defaultMode === 'debit') {
+        setPaymentMode('bank_transfer');
+        setSelectedBankMode(defaultMode.startsWith('bank_') ? defaultMode : firstBankVal);
+        setUpiApp('upi_gpay');
+      } else {
+        setPaymentMode('upi');
+        const matchedUpi = UPI_APPS.find(u => u.value === defaultMode);
+        setUpiApp(matchedUpi ? matchedUpi.value : 'upi_gpay');
+        setSelectedBankMode(firstBankVal);
+      }
 
       const currentActiveCards = cardService.getActiveCards();
       const defCard = initialCard || localStorage.getItem('fintrack-default-card') || currentActiveCards[0]?.name || '';
@@ -419,13 +461,20 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     setSubmitting(true);
     setError(null);
 
+    const resolvedPaymentMode =
+      paymentMode === 'upi'
+        ? (upiApp || 'upi')
+        : paymentMode === 'bank_transfer'
+        ? (selectedBankMode || 'bank_transfer')
+        : paymentMode;
+
     const payload = {
       date: toInputDate(date),
       type,
       category,
       subcategory: finalSubcategory,
       amount: Math.round(currencyService.convertToBase(finalNumericAmount) * 100) / 100,
-      paymentMode,
+      paymentMode: resolvedPaymentMode,
       card: paymentMode === 'credit' ? (card || activeCards[0]?.name || null) : null,
       description,
     };
@@ -433,6 +482,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     try {
       if (isEditing && transactionToEdit?.id) {
         bankAccountService.applyTransactionImpact(transactionToEdit, true, user?.email);
+        cardService.applyTransactionImpact(transactionToEdit, true, user?.email);
         try {
           await api.put(`/transactions/${transactionToEdit.id}`, payload);
         } catch (err: any) {
@@ -444,6 +494,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         await api.post('/transactions', payload);
       }
       bankAccountService.applyTransactionImpact(payload, false, user?.email);
+      cardService.applyTransactionImpact(payload, false, user?.email);
       playNotificationChime();
       showToast({
         title: isEditing ? 'Transaction Updated' : 'Transaction Recorded',
@@ -895,11 +946,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </div>
           )}
 
-          {/* Row 3: Payment Mode & Card */}
+          {/* Row 3: Payment Mode & Contextual Sub-Selector */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: paymentMode === 'credit' ? '1fr 1fr' : '1fr',
+              gridTemplateColumns: paymentMode !== 'cash' ? '1fr 1fr' : '1fr',
               gap: 12,
             }}
           >
@@ -921,10 +972,18 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               <select
                 value={paymentMode}
                 onChange={(e) => {
-                  const newMode = e.target.value;
+                  const newMode = e.target.value as 'upi' | 'cash' | 'bank_transfer' | 'credit';
                   setPaymentMode(newMode);
                   if (newMode === 'credit' && (!card || !activeCards.some(c => c.name === card))) {
                     setCard(activeCards[0]?.name || '');
+                  }
+                  if (newMode === 'bank_transfer' && !selectedBankMode) {
+                    const firstAcc = bankAccounts[0];
+                    setSelectedBankMode(
+                      firstAcc
+                        ? `bank_${firstAcc.bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${firstAcc.accountNumberLast4}`
+                        : 'bank_transfer'
+                    );
                   }
                 }}
                 style={{
@@ -940,13 +999,79 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   e.currentTarget.style.boxShadow = 'none';
                 }}
               >
-                {paymentModeOptions.map(opt => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
+                <option value="upi">📱 UPI</option>
+                <option value="cash">💵 Cash</option>
+                <option value="bank_transfer">🏦 Bank Transfer</option>
+                <option value="credit">💳 Credit Card</option>
               </select>
             </div>
+
+            {paymentMode === 'upi' && (
+              <div>
+                <label
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: 'var(--text-secondary)',
+                    display: 'block',
+                    marginBottom: 6,
+                  }}
+                >
+                  Select UPI App
+                </label>
+                <select
+                  value={upiApp}
+                  onChange={(e) => setUpiApp(e.target.value)}
+                  style={{
+                    ...inputStyle,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {UPI_APPS.map((app) => (
+                    <option key={app.value} value={app.value}>
+                      {app.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {paymentMode === 'bank_transfer' && (
+              <div>
+                <label
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: 'var(--text-secondary)',
+                    display: 'block',
+                    marginBottom: 6,
+                  }}
+                >
+                  Select Bank Account
+                </label>
+                <select
+                  value={selectedBankMode}
+                  onChange={(e) => setSelectedBankMode(e.target.value)}
+                  style={{
+                    ...inputStyle,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {bankAccounts.length > 0 ? (
+                    bankAccounts.map((acc) => {
+                      const val = `bank_${acc.bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${acc.accountNumberLast4}`;
+                      return (
+                        <option key={acc.id} value={val}>
+                          {acc.bankName} ({acc.accountType} •••• {acc.accountNumberLast4})
+                        </option>
+                      );
+                    })
+                  ) : (
+                    <option value="bank_transfer">Bank Transfer (No banks added)</option>
+                  )}
+                </select>
+              </div>
+            )}
 
             {paymentMode === 'credit' && (
               <div>

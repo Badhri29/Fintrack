@@ -17,7 +17,8 @@ import {
   Settings,
   Clock,
   ShieldCheck,
-  Users
+  Users,
+  Compass
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
@@ -32,6 +33,7 @@ interface NavbarProps {
   activeTab: string;
   onTabChange: (tab: string) => void;
   onOpenProfile?: () => void;
+  onStartTour?: () => void;
   onGlobalSearch?: (query: string) => void;
 }
 
@@ -65,7 +67,7 @@ const TAB_ICONS: Record<string, React.FC<any>> = {
   'Settings': Settings
 };
 
-export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenProfile, onGlobalSearch }) => {
+export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenProfile, onStartTour, onGlobalSearch }) => {
   const { user, logout, isAdmin, demoTimeRemaining } = useAuth();
   const isMember = Boolean(user?.isMember || user?.parentUserId);
   const visibleTabs = TABS.filter(t => !((t === 'Access' || t === 'Settings') && isMember));
@@ -738,6 +740,31 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenPr
 
           <ChevronDown size={15} className="user-chevron" style={{ color: 'var(--text-secondary)' }} />
         </div>
+
+        {/* App Tour Button */}
+        {onStartTour && (
+          <button
+            type="button"
+            onClick={onStartTour}
+            style={{
+              background: 'rgba(99, 102, 241, 0.14)',
+              border: '1px solid rgba(99, 102, 241, 0.35)',
+              color: '#818CF8',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 32,
+              height: 32,
+              borderRadius: 8,
+              flexShrink: 0,
+              transition: 'all 0.15s ease'
+            }}
+            title="Take Guided App Tour"
+          >
+            <Compass size={16} />
+          </button>
+        )}
 
         {/* Logout */}
         <button

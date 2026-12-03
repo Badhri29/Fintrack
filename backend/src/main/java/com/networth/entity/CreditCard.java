@@ -48,6 +48,8 @@ public class CreditCard {
     @Builder.Default
     private Double limit = 0.0;
 
+    private Double availableBalance;
+
     @Column(nullable = false)
     @Builder.Default
     private Integer billingDay = 1;

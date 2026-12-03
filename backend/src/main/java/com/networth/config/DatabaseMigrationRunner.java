@@ -108,6 +108,20 @@ public class DatabaseMigrationRunner implements CommandLineRunner {
             logger.warn("DatabaseMigrationRunner: Error creating credit_cards table: {}", e.getMessage());
         }
 
+        try {
+            jdbcTemplate.execute("ALTER TABLE credit_cards ADD COLUMN availableBalance DOUBLE NULL");
+            logger.info("DatabaseMigrationRunner: Added availableBalance column to credit_cards table");
+        } catch (Exception e) {
+            logger.debug("DatabaseMigrationRunner: availableBalance column check: {}", e.getMessage());
+        }
+
+        try {
+            jdbcTemplate.execute("ALTER TABLE loans ADD COLUMN partialReceivedMapJson TEXT NULL");
+            logger.info("DatabaseMigrationRunner: Added partialReceivedMapJson column to loans table");
+        } catch (Exception e) {
+            logger.debug("DatabaseMigrationRunner: partialReceivedMapJson column check: {}", e.getMessage());
+        }
+
         // 4. Credit Card Transactions table
         try {
             jdbcTemplate.execute("""

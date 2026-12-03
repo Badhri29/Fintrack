@@ -20,6 +20,7 @@ import { InactivityTracker } from './components/InactivityTracker';
 import { ToastNotification, showToast } from './components/ToastNotification';
 import { GlobalDueTicker } from './components/GlobalDueTicker';
 import { AccountLockedScreen } from './components/AccountLockedScreen';
+import { AppTourModal } from './components/AppTourModal';
 import { AlertTriangle, Lock, Wallet } from 'lucide-react';
 import api from './services/api';
 import { bankAccountService } from './services/bankAccountService';
@@ -35,6 +36,7 @@ function AppContent() {
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [transactionDefaults, setTransactionDefaults] = useState<{ category?: string; subcategory?: string; type?: 'income' | 'expense' | 'savings' }>({});
   const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
+  const [isTourForceOpen, setIsTourForceOpen] = useState<boolean>(false);
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const [globalSearchQuery, setGlobalSearchQuery] = useState<string>('');
   const [requestSent, setRequestSent] = useState<boolean>(false);
@@ -305,6 +307,7 @@ function AppContent() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         onOpenProfile={() => setIsProfileOpen(true)}
+        onStartTour={() => setIsTourForceOpen(true)}
         onGlobalSearch={(query) => {
           setGlobalSearchQuery(query);
           setActiveTab('Budget & Transactions');
@@ -566,6 +569,12 @@ function AppContent() {
 
       <TempPasswordResetModal />
       <CurrencyOnboardingModal />
+      <AppTourModal
+        user={user}
+        onTabChange={setActiveTab}
+        forceOpen={isTourForceOpen}
+        onCloseForceOpen={() => setIsTourForceOpen(false)}
+      />
       <InactivityTracker />
       <ToastNotification />
     </div>

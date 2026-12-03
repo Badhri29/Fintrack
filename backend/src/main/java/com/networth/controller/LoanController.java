@@ -98,6 +98,7 @@ public class LoanController {
                 .borrowerPhone((String) body.get("borrowerPhone"))
                 .borrowerNotes((String) body.get("borrowerNotes"))
                 .receivedScheduleIndicesJson(body.get("receivedScheduleIndicesJson") != null ? body.get("receivedScheduleIndicesJson").toString() : null)
+                .partialReceivedMapJson(body.get("partialReceivedMapJson") != null ? body.get("partialReceivedMapJson").toString() : null)
                 .build();
 
         loan = loanRepository.save(loan);
@@ -171,6 +172,9 @@ public class LoanController {
         if (body.containsKey("borrowerNotes")) loan.setBorrowerNotes((String) body.get("borrowerNotes"));
         if (body.containsKey("receivedScheduleIndicesJson")) {
             loan.setReceivedScheduleIndicesJson(body.get("receivedScheduleIndicesJson") != null ? body.get("receivedScheduleIndicesJson").toString() : null);
+        }
+        if (body.containsKey("partialReceivedMapJson")) {
+            loan.setPartialReceivedMapJson(body.get("partialReceivedMapJson") != null ? body.get("partialReceivedMapJson").toString() : null);
         }
 
         loan = loanRepository.save(loan);
@@ -264,6 +268,7 @@ public class LoanController {
                     .borrowerPhone((String) body.get("borrowerPhone"))
                     .borrowerNotes((String) body.get("borrowerNotes"))
                     .receivedScheduleIndicesJson(body.get("receivedScheduleIndicesJson") != null ? body.get("receivedScheduleIndicesJson").toString() : null)
+                    .partialReceivedMapJson(body.get("partialReceivedMapJson") != null ? body.get("partialReceivedMapJson").toString() : null)
                     .build();
             saved.add(loan);
         }

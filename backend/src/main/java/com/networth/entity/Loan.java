@@ -93,6 +93,9 @@ public class Loan {
     @Column(columnDefinition = "TEXT")
     private String receivedScheduleIndicesJson;
 
+    @Column(columnDefinition = "TEXT")
+    private String partialReceivedMapJson;
+
     @CreationTimestamp
     @Column(name = "createdAt", updatable = false)
     private LocalDateTime createdAt;

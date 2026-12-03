@@ -689,9 +689,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     };
     window.addEventListener('mouseup', handleGlobalMouseUp);
     window.addEventListener('touchend', handleGlobalMouseUp);
+    window.addEventListener('blur', handleGlobalMouseUp);
     return () => {
       window.removeEventListener('mouseup', handleGlobalMouseUp);
       window.removeEventListener('touchend', handleGlobalMouseUp);
+      window.removeEventListener('blur', handleGlobalMouseUp);
     };
   }, []);
 
@@ -722,7 +724,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     yearService.setSelectedYear(yr);
   };
 
-  const handleYearMouseEnter = (yr: number) => {
+  const handleYearMouseEnter = (yr: number, event?: React.MouseEvent) => {
+    if (event && event.buttons !== 1) {
+      if (isDraggingYears) {
+        setIsDraggingYears(false);
+        setDragStartYear(null);
+      }
+      return;
+    }
     if (isDraggingYears && dragStartYear !== null) {
       const start = Math.min(dragStartYear, yr);
       const end = Math.max(dragStartYear, yr);
@@ -765,7 +774,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setSelectedDateRange({ start: newDate, end: newDate });
   };
 
-  const handleMonthMouseEnter = (mIdx: number) => {
+  const handleMonthMouseEnter = (mIdx: number, event?: React.MouseEvent) => {
+    if (event && event.buttons !== 1) {
+      if (isDraggingMonths) {
+        setIsDraggingMonths(false);
+        setDragStartMonth(null);
+      }
+      return;
+    }
     if (isDraggingMonths && dragStartMonth !== null) {
       const start = Math.min(dragStartMonth, mIdx);
       const end = Math.max(dragStartMonth, mIdx);
@@ -796,7 +812,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setSelectedDateRange({ start: dateObj, end: dateObj });
   };
 
-  const handleDateMouseEnter = (dateObj: Date) => {
+  const handleDateMouseEnter = (dateObj: Date, event?: React.MouseEvent) => {
+    if (event && event.buttons !== 1) {
+      if (isDraggingDates) {
+        setIsDraggingDates(false);
+        setDragStartDate(null);
+      }
+      return;
+    }
     if (isDraggingDates && dragStartDate !== null) {
       const s = dragStartDate <= dateObj ? dragStartDate : dateObj;
       const e = dragStartDate <= dateObj ? dateObj : dragStartDate;
@@ -1092,12 +1115,51 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   const filteredRangePlannedItems = useMemo(() => {
     if (!showExpectedAmounts) return [];
+
+    // Hide expected transactions that are already completed/recorded in actual transactions
+    const usedTxIndices = new Set<number>();
+    const isPlannedDone = (plan: PlannedItem) => {
+      const planYm = plan.dateStr.slice(0, 7);
+      const planNameLow = (plan.name || '').trim().toLowerCase();
+      const planCatLow = (plan.category || '').trim().toLowerCase();
+      const planSubLow = (plan.subcategory || '').trim().toLowerCase();
+
+      for (let i = 0; i < transactions.length; i++) {
+        if (usedTxIndices.has(i)) continue;
+        const t = transactions[i];
+        const txDate = String(t.date || '').slice(0, 10);
+        if (!txDate.startsWith(planYm)) continue;
+
+        const txType = String(t.type || 'expense').toLowerCase();
+        const txCatLow = String(t.category || '').trim().toLowerCase();
+        const txSubLow = String(t.subcategory || '').trim().toLowerCase();
+        const txDescLow = String(t.description || '').trim().toLowerCase();
+        const isTxSav = txType === 'savings' || txCatLow.includes('invest') || txCatLow.includes('saving');
+        const normalizedTxType = txType === 'income' ? 'income' : isTxSav ? 'savings' : 'expense';
+        if (normalizedTxType !== plan.type) continue;
+
+        const amtMatch = Math.abs((Number(t.amount) || 0) - plan.amount) < 1;
+        const nameMatch = Boolean(planNameLow && (txDescLow === planNameLow || txDescLow.includes(planNameLow) || planNameLow.includes(txDescLow)));
+        const catSubMatch = Boolean(
+          planCatLow && txCatLow === planCatLow &&
+          (!planSubLow || txSubLow === planSubLow)
+        );
+
+        if ((txDate === plan.dateStr && (nameMatch || catSubMatch)) || (nameMatch && amtMatch) || (catSubMatch && amtMatch)) {
+          usedTxIndices.add(i);
+          return true;
+        }
+      }
+      return false;
+    };
+
     return rangePlannedItems.filter(p => {
+      if (isPlannedDone(p)) return false;
       if (p.type === 'income') return filterIncome;
       if (p.type === 'savings') return filterSavings;
       return filterExpense;
     });
-  }, [showExpectedAmounts, rangePlannedItems, filterIncome, filterExpense, filterSavings]);
+  }, [showExpectedAmounts, rangePlannedItems, transactions, filterIncome, filterExpense, filterSavings]);
 
   const rangeActualIncome = useMemo(() => {
     if (!filterIncome) return 0;
@@ -1645,9 +1707,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     key={yr}
                     type="button"
                     className="fintrack-calendar-year-btn"
-                    onClick={(e) => handleYearMouseDown(yr, e)}
                     onMouseDown={(e) => handleYearMouseDown(yr, e)}
-                    onMouseEnter={() => handleYearMouseEnter(yr)}
+                    onMouseEnter={(e) => handleYearMouseEnter(yr, e)}
                     style={{
                       width: '100%',
                       padding: '4px 0',
@@ -1781,9 +1842,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       <div
                         key={mName}
                         className="fintrack-calendar-month-card"
-                        onClick={(e) => handleMonthMouseDown(mIdx, e)}
                         onMouseDown={(e) => handleMonthMouseDown(mIdx, e)}
-                        onMouseEnter={() => handleMonthMouseEnter(mIdx)}
+                        onMouseEnter={(e) => handleMonthMouseEnter(mIdx, e)}
                         style={{
                           background: isMonthSelected
                             ? 'linear-gradient(135deg, rgba(30, 58, 138, 0.4) 0%, rgba(15, 23, 42, 0.95) 100%)'
@@ -2131,9 +2191,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           <div
                             key={day}
                             className="fintrack-calendar-date-cell"
-                            onClick={(e) => handleDateMouseDown(dateObj, e)}
                             onMouseDown={(e) => handleDateMouseDown(dateObj, e)}
-                            onMouseEnter={() => handleDateMouseEnter(dateObj)}
+                            onMouseEnter={(e) => handleDateMouseEnter(dateObj, e)}
                             style={{
                               height: '100%',
                               minHeight: 0,

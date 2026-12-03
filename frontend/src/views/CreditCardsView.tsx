@@ -23,7 +23,10 @@ import {
   Calendar,
   RotateCcw,
   X,
-  Filter
+  Filter,
+  Share2,
+  Printer,
+  Copy
 } from 'lucide-react';
 import { playNotificationChime } from '../services/soundService';
 import {
@@ -423,6 +426,16 @@ export const CreditCardsView: React.FC = () => {
   const [editDueDay, setEditDueDay] = useState<number>(5);
   const [editGradient, setEditGradient] = useState<string>(CARD_GRADIENTS[0].gradient);
   const [editAccent, setEditAccent] = useState<string>(CARD_GRADIENTS[0].accent);
+  const [editAvailableBalance, setEditAvailableBalance] = useState<string>('');
+
+  // Share / Print Card Details Modal State
+  const [shareCard, setShareCard] = useState<CardModel | null>(null);
+  const [shareIncludeSensitive, setShareIncludeSensitive] = useState<boolean>(true);
+  const [shareCopied, setShareCopied] = useState<boolean>(false);
+
+  // Quick Manual Available Balance Update Modal State
+  const [balanceEditCard, setBalanceEditCard] = useState<CardModel | null>(null);
+  const [balanceEditValue, setBalanceEditValue] = useState<string>('');
 
   // Bill payment quick modal (Calculator amount & reduces outstanding)
   const [isPayBillOpen, setIsPayBillOpen] = useState<boolean>(false);
@@ -856,8 +869,14 @@ export const CreditCardsView: React.FC = () => {
       const netPurchases = Math.max(0, p + emi - pay);
       const unbilledPrincipal = Math.max(0, (map[c.name].blockedLoanPrincipal || 0) - emi);
       const loanBlocked = includeLoansInUtilization ? unbilledPrincipal : 0;
-      const net = Math.max(0, netPurchases + loanBlocked);
-      const avail = Math.max(0, c.limit - net);
+      let net = Math.max(0, netPurchases + loanBlocked);
+      let avail = Math.max(0, c.limit - net);
+
+      if (c.availableBalance !== undefined && c.availableBalance !== null && !isNaN(Number(c.availableBalance))) {
+        avail = Math.max(0, Math.min(c.limit || Infinity, Number(c.availableBalance)));
+        net = Math.max(0, (c.limit || 0) - avail);
+      }
+
       const util = c.limit > 0 ? (net / c.limit) * 100 : 0;
 
       map[c.name].netOutstanding = net;
@@ -1025,6 +1044,7 @@ export const CreditCardsView: React.FC = () => {
     setEditDueDay(card.dueDay || 5);
     setEditGradient(card.gradient);
     setEditAccent(card.accent);
+    setEditAvailableBalance(card.availableBalance !== undefined && card.availableBalance !== null ? String(card.availableBalance) : '');
   };
 
   // Submit Edit Card
@@ -1047,6 +1067,7 @@ export const CreditCardsView: React.FC = () => {
       expiryYear: Number(editExpiryYear) || 28,
       cvv: editCvv.trim() || undefined,
       limit: parentCard ? parentCard.limit : (Number(editLimit) || editingCard.limit),
+      availableBalance: editAvailableBalance.trim() !== '' ? Math.max(0, Number(editAvailableBalance)) : null,
       billingDay: Number(editBillingDay) || 15,
       dueDay: Number(editDueDay) || 5,
       gradient: editGradient,
@@ -1095,6 +1116,8 @@ export const CreditCardsView: React.FC = () => {
 
       const res = await api.post('/transactions', payload);
       if (res.data && res.data.success) {
+        cardService.applyTransactionImpact(payload, false, user?.email);
+        setCards(cardService.getCards(user?.email));
         setBannerMsg({
           type: 'success',
           text: `Credit spend of ${currencyService.format(baseAmount)} on ${spendCard} saved directly to your ledger!`
@@ -1126,6 +1149,8 @@ export const CreditCardsView: React.FC = () => {
       if (res.data && res.data.success) {
         if (txToDelete) {
           bankAccountService.applyTransactionImpact(txToDelete, true, user?.email);
+          cardService.applyTransactionImpact(txToDelete, true, user?.email);
+          setCards(cardService.getCards(user?.email));
         }
         setActualTransactions(prev => prev.filter(t => t.id !== id));
         window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
@@ -1225,6 +1250,8 @@ export const CreditCardsView: React.FC = () => {
 
       if (res.data && res.data.success) {
         bankAccountService.applyTransactionImpact(billPayload, false, user?.email);
+        cardService.applyTransactionImpact(billPayload, false, user?.email);
+        setCards(cardService.getCards(user?.email));
         // Automatically settle linked loan EMI with ZERO duplicate debit
         const cardObj = cards.find(c => c.name === payCardName);
         const cardIdToSettle = cardObj ? cardObj.id : selectedCardId;
@@ -2051,6 +2078,29 @@ export const CreditCardsView: React.FC = () => {
                         {isRevealed ? <EyeOff size={14} /> : <Eye size={14} />}
                       </button>
 
+                      {/* Share / Print Card Details Button */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShareCopied(false);
+                          setShareCard(c);
+                        }}
+                        title="Share or print card details"
+                        className="cc-action-btn"
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.12)',
+                          border: '1px solid rgba(255, 255, 255, 0.2)',
+                          color: 'rgba(255, 255, 255, 0.85)',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Share2 size={14} />
+                      </button>
+
                       {/* Edit Card Button */}
                       {!isViewOnly && (
                         <button
@@ -2135,8 +2185,38 @@ export const CreditCardsView: React.FC = () => {
                   {/* 4 & 5. Front-of-Card Stats: Available Limit, Used Percentage & Progress Bar */}
                   <div className="cc-front-stats-wrap">
                     <div className="cc-limit-line" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span className="cc-avail-limit-text">
-                        Avail: <strong style={{ color: '#10B981' }}>{currencyService.format(availOnCard)}</strong>
+                      <span className="cc-avail-limit-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <span>
+                          Avail: <strong style={{ color: '#10B981' }}>{currencyService.format(availOnCard)}</strong>
+                        </span>
+                        {!isViewOnly && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const target = c.isAddon && c.primaryCardId ? (cards.find(p => p.id === c.primaryCardId) || c) : c;
+                              setBalanceEditCard(target);
+                              setBalanceEditValue(String(Math.round(availOnCard)));
+                            }}
+                            title="Manually update available balance"
+                            style={{
+                              background: 'rgba(16, 185, 129, 0.18)',
+                              border: '1px solid rgba(16, 185, 129, 0.35)',
+                              color: '#34D399',
+                              borderRadius: 6,
+                              padding: '2px 5px',
+                              fontSize: 10,
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 3
+                            }}
+                          >
+                            <Edit3 size={10} />
+                            <span>Edit</span>
+                          </button>
+                        )}
                       </span>
                       <span
                         className="cc-used-badge"
@@ -3882,7 +3962,7 @@ export const CreditCardsView: React.FC = () => {
               </div>
 
               {/* Section 3: Credit Limit & Billing Cycle */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1fr', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 12 }}>
                 <div>
                   <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
                     LIMIT ({currencyService.getActiveCurrencyCode()})
@@ -3894,6 +3974,18 @@ export const CreditCardsView: React.FC = () => {
                     onChange={e => setEditLimit(e.target.value)}
                     className="modal-input"
                     required
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                    AVAIL. BAL <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(Opt)</span>
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="Auto"
+                    value={editAvailableBalance}
+                    onChange={e => setEditAvailableBalance(e.target.value)}
+                    className="modal-input"
                   />
                 </div>
                 <div>
@@ -4937,6 +5029,255 @@ export const CreditCardsView: React.FC = () => {
                 Apply Filters
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Share / Print Credit Card Details */}
+      {shareCard && (() => {
+        const fullNumber = shareCard.cardNumber && shareCard.cardNumber.length >= 12
+          ? shareCard.cardNumber.replace(/(\d{4})/g, '$1 ').trim()
+          : `•••• •••• •••• ${shareCard.last4}`;
+        const maskedNumber = `•••• •••• •••• ${shareCard.last4}`;
+        const displayNum = shareIncludeSensitive ? fullNumber : maskedNumber;
+        const expiryStr = shareCard.expiryMonth && shareCard.expiryYear
+          ? `${String(shareCard.expiryMonth).padStart(2, '0')}/${String(shareCard.expiryYear).padStart(2, '0')}`
+          : '--/--';
+        const cvvStr = shareIncludeSensitive ? (shareCard.cvv || '---') : '•••';
+        const holder = shareCard.holderName || user?.name || 'Cardholder';
+        const availBal = cardBalancesMap[shareCard.name]?.avail ?? Math.max(0, shareCard.limit);
+
+        const shareText = [
+          `Credit Card Payment Details`,
+          `Card: ${shareCard.name} (${shareCard.bank})`,
+          `Network: ${shareCard.network}`,
+          `Cardholder: ${holder}`,
+          `Card Number: ${displayNum}`,
+          `Expiry: ${expiryStr}`,
+          ...(shareIncludeSensitive && shareCard.cvv ? [`CVV: ${shareCard.cvv}`] : []),
+          `Available Limit: ${currencyService.format(availBal)}`
+        ].join('\n');
+
+        const handleCopyShare = async () => {
+          try {
+            await navigator.clipboard.writeText(shareText);
+            setShareCopied(true);
+            setTimeout(() => setShareCopied(false), 2500);
+          } catch {}
+        };
+
+        const handleNativeShare = async () => {
+          if (navigator.share) {
+            try {
+              await navigator.share({ title: `${shareCard.name} Details`, text: shareText });
+              return;
+            } catch {}
+          }
+          await handleCopyShare();
+        };
+
+        const handlePrintCard = () => {
+          const printWin = window.open('', '_blank', 'width=640,height=720');
+          if (!printWin) return;
+          printWin.document.write(`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <title>${shareCard.name} - Card Details</title>
+                <style>
+                  body { font-family: system-ui, -apple-system, sans-serif; padding: 32px; color: #0f172a; background: #fff; }
+                  .card-box { border: 2px solid #cbd5e1; border-radius: 16px; padding: 24px; max-width: 480px; margin: 0 auto; }
+                  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 12px; margin-bottom: 16px; }
+                  .title { font-size: 20px; font-weight: 800; margin: 0; }
+                  .sub { font-size: 13px; color: #64748b; }
+                  .row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #e2e8f0; font-size: 14px; }
+                  .label { color: #64748b; font-weight: 600; }
+                  .val { font-weight: 700; font-family: monospace; }
+                  .footer { margin-top: 16px; font-size: 11px; color: #94a3b8; text-align: center; }
+                  @media print { body { padding: 0; } }
+                </style>
+              </head>
+              <body>
+                <div class="card-box">
+                  <div class="header">
+                    <div>
+                      <h1 class="title">${shareCard.name}</h1>
+                      <div class="sub">${shareCard.bank} • ${shareCard.network}</div>
+                    </div>
+                  </div>
+                  <div class="row"><span class="label">Cardholder</span><span class="val">${holder}</span></div>
+                  <div class="row"><span class="label">Card Number</span><span class="val">${displayNum}</span></div>
+                  <div class="row"><span class="label">Expiry (MM/YY)</span><span class="val">${expiryStr}</span></div>
+                  ${shareIncludeSensitive && shareCard.cvv ? `<div class="row"><span class="label">CVV</span><span class="val">${shareCard.cvv}</span></div>` : ''}
+                  <div class="row"><span class="label">Credit Limit</span><span class="val">${currencyService.format(shareCard.limit)}</span></div>
+                  <div class="row"><span class="label">Available Balance</span><span class="val">${currencyService.format(availBal)}</span></div>
+                  <div class="row"><span class="label">Billing / Due Day</span><span class="val">${shareCard.billingDay}th / ${shareCard.dueDay}th</span></div>
+                  <div class="footer">Generated via FinTrack • ${new Date().toLocaleString()}</div>
+                </div>
+                <script>window.onload = () => { window.print(); };</script>
+              </body>
+            </html>
+          `);
+          printWin.document.close();
+        };
+
+        return (
+          <div className="modal-overlay" style={{ zIndex: 1200 }} onClick={() => setShareCard(null)}>
+            <div className="modal-content" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ width: 38, height: 38, borderRadius: 10, background: 'rgba(99, 102, 241, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#818CF8' }}>
+                    <Share2 size={18} />
+                  </div>
+                  <div>
+                    <h3 className="modal-title" style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Share or Print Card Details</h3>
+                    <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{shareCard.name} • {shareCard.bank}</span>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setShareCard(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 12, padding: 14, marginBottom: 14, fontSize: 13 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-color)' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Cardholder</span>
+                  <strong style={{ color: 'var(--text-primary)' }}>{holder}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-color)' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Card Number</span>
+                  <strong style={{ color: 'var(--text-primary)', fontFamily: 'monospace' }}>{displayNum}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-color)' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Expiry / CVV</span>
+                  <strong style={{ color: 'var(--text-primary)', fontFamily: 'monospace' }}>{expiryStr} • CVV: {cvvStr}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Available Balance</span>
+                  <strong style={{ color: '#10B981' }}>{currencyService.format(availBal)}</strong>
+                </div>
+              </div>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-secondary)', marginBottom: 16, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={shareIncludeSensitive}
+                  onChange={e => setShareIncludeSensitive(e.target.checked)}
+                />
+                <span>Include full card number &amp; CVV when sharing/printing</span>
+              </label>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={handleCopyShare}
+                  style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                    padding: '10px 12px', borderRadius: 10, border: '1px solid var(--border-color)',
+                    background: shareCopied ? 'rgba(16, 185, 129, 0.15)' : 'var(--bg-secondary)',
+                    color: shareCopied ? '#10B981' : 'var(--text-primary)', fontWeight: 700, fontSize: 12, cursor: 'pointer'
+                  }}
+                >
+                  <Copy size={14} />
+                  <span>{shareCopied ? 'Copied!' : 'Copy'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNativeShare}
+                  style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                    padding: '10px 12px', borderRadius: 10, border: 'none',
+                    background: 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)',
+                    color: '#FFF', fontWeight: 700, fontSize: 12, cursor: 'pointer'
+                  }}
+                >
+                  <Share2 size={14} />
+                  <span>Share</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintCard}
+                  style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                    padding: '10px 12px', borderRadius: 10, border: '1px solid rgba(16, 185, 129, 0.35)',
+                    background: 'rgba(16, 185, 129, 0.14)',
+                    color: '#10B981', fontWeight: 700, fontSize: 12, cursor: 'pointer'
+                  }}
+                >
+                  <Printer size={14} />
+                  <span>Print</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Modal: Manual Available Balance Update */}
+      {balanceEditCard && (
+        <div className="modal-overlay" style={{ zIndex: 1200 }} onClick={() => setBalanceEditCard(null)}>
+          <div className="modal-content" style={{ maxWidth: 400 }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <h3 className="modal-title" style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Update Available Balance</h3>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{balanceEditCard.name} • Limit: {currencyService.format(balanceEditCard.limit)}</span>
+              </div>
+              <button type="button" onClick={() => setBalanceEditCard(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                <X size={18} />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const parsed = Number(balanceEditValue);
+                if (isNaN(parsed) || parsed < 0) return;
+                const clamped = Math.min(balanceEditCard.limit || parsed, parsed);
+                cardService.updateCard(balanceEditCard.id, { availableBalance: clamped }, user?.email);
+                setCards(cardService.getCards(user?.email));
+                setBannerMsg({ type: 'success', text: `Available balance for ${balanceEditCard.name} updated to ${currencyService.format(clamped)}. Future CC transactions will update it automatically.` });
+                setTimeout(() => setBannerMsg(null), 4000);
+                setBalanceEditCard(null);
+              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+            >
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  AVAILABLE BALANCE ({currencyService.getActiveCurrencyCode()})
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={balanceEditCard.limit || undefined}
+                  step="any"
+                  value={balanceEditValue}
+                  onChange={e => setBalanceEditValue(e.target.value)}
+                  className="modal-input"
+                  autoFocus
+                  required
+                />
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
+                  Once set, any new Credit Card spend or Bill Payment will automatically adjust this balance.
+                </div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    cardService.updateCard(balanceEditCard.id, { availableBalance: null }, user?.email);
+                    setCards(cardService.getCards(user?.email));
+                    setBannerMsg({ type: 'success', text: `${balanceEditCard.name} reset to auto-calculated balance from transactions.` });
+                    setTimeout(() => setBannerMsg(null), 3500);
+                    setBalanceEditCard(null);
+                  }}
+                  style={{ padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Reset to Auto
+                </button>
+                <button type="submit" className="btn-primary" style={{ padding: '9px 18px', borderRadius: 8, fontSize: 12, fontWeight: 700 }}>
+                  Save Balance
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
