@@ -1056,8 +1056,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                 </div>
               )}
 
-              {/* Demo Account Access Tip (User tab only) */}
-              {activeTab === 'user' && (
+              {/* Demo Account Access Tip (Hidden from UI, kept intact for future use) */}
+              {false && activeTab === 'user' && (
                 <div
                   style={{
                     marginTop: 20,
