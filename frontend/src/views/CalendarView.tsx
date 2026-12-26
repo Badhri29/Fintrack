@@ -11,15 +11,12 @@ import {
   CalendarDays,
   Target,
   TrendingUp,
-  X,
-  Trash2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { budgetService } from '../services/budgetService';
 import { resolveSectionAndCategoryBudgets } from '../services/budgetAggregation';
 import { TransactionModal } from '../components/TransactionModal';
-import { bankAccountService } from '../services/bankAccountService';
 import { currencyService } from '../services/currencyService';
 import { cardService, type CardModel } from '../services/cardService';
 import { loanService, type LoanModel, calculateLoanEMIs, generateEmiSchedule } from '../services/loanService';
@@ -589,74 +586,58 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   // Editable Actual Transaction Modal State (uses full TransactionModal)
   const [editingActualTx, setEditingActualTx] = useState<any | null>(null);
 
-  // Add / Edit Expected (Planned) Item Modal State
+  // Add / Edit Expected (Planned) Item Modal State (uses full TransactionModal in expected mode)
   const [expectedModalMode, setExpectedModalMode] = useState<'add' | 'edit' | null>(null);
   const [editingExpectedItem, setEditingExpectedItem] = useState<PlannedItem | null>(null);
-  const [expectedPayGroup, setExpectedPayGroup] = useState<'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit'>('upi');
-  const [expectedForm, setExpectedForm] = useState({
-    date: '',
-    type: 'expense' as 'income' | 'expense' | 'savings',
-    category: '',
-    subcategory: '',
-    name: '',
-    amount: '',
-    paymentMode: 'upi_gpay'
-  });
+  const [expectedInitialDate, setExpectedInitialDate] = useState<string>(() => dateToYmd(today));
 
   const handleOpenEditActual = (t: any) => {
     setEditingActualTx(t);
   };
 
-  const resolvePayGroup = (pmRaw: string): 'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit' => {
-    const pm = String(pmRaw || '').toLowerCase().trim();
-    if (pm === 'cash') return 'cash';
-    if (pm === 'credit' || pm.startsWith('cc_') || pm.includes('credit')) return 'credit';
-    if (pm.startsWith('debit')) return 'debit';
-    if (pm.startsWith('bank_') || pm === 'bank_transfer' || pm === 'netbanking') return 'bank_transfer';
-    return 'upi';
-  };
-
   const handleOpenAddExpected = () => {
     const anchorDate = selectedDateRange?.end || new Date();
     setEditingExpectedItem(null);
-    setExpectedPayGroup('upi');
-    setExpectedForm({
-      date: dateToYmd(anchorDate),
-      type: 'expense',
-      category: 'General',
-      subcategory: '',
-      name: '',
-      amount: '',
-      paymentMode: 'upi_gpay'
-    });
+    setExpectedInitialDate(dateToYmd(anchorDate));
     setExpectedModalMode('add');
   };
 
   const handleOpenEditExpected = (plan: PlannedItem) => {
     setEditingExpectedItem(plan);
-    const rawPm = (plan.paymentMode && !/^\d+$/.test(String(plan.paymentMode).trim())) ? String(plan.paymentMode) : 'upi_gpay';
-    const grp = resolvePayGroup(rawPm);
-    setExpectedPayGroup(grp);
-    setExpectedForm({
-      date: plan.dateStr || dateToYmd(new Date()),
-      type: plan.type || 'expense',
-      category: plan.category || 'General',
-      subcategory: plan.subcategory || '',
-      name: plan.name || '',
-      amount: String(plan.amount || ''),
-      paymentMode: rawPm
-    });
+    setExpectedInitialDate(plan.dateStr || dateToYmd(new Date()));
     setExpectedModalMode('edit');
   };
 
-  const handleSaveExpected = (e: React.FormEvent) => {
-    e.preventDefault();
-    const parts = expectedForm.date.split('-').map(Number);
+  const handleSaveExpectedPayload = (payload: {
+    date: string;
+    type: 'income' | 'expense' | 'savings';
+    category: string;
+    subcategory: string;
+    amount: number;
+    paymentMode: string;
+    card: string | null;
+    description: string;
+  }) => {
+    const parts = payload.date.split('-').map(Number);
     const yr = parts[0] || new Date().getFullYear();
     const mo = (parts[1] || 1) - 1;
     const dy = parts[2] || 1;
-    const bMap = budgetService.getBudgetMap(yr, user?.email);
 
+    if (expectedModalMode === 'edit' && editingExpectedItem) {
+      const oldParts = (editingExpectedItem.dateStr || payload.date).split('-').map(Number);
+      const oldYr = oldParts[0] || yr;
+      if (oldYr !== yr) {
+        const oldMap = budgetService.getBudgetMap(oldYr, user?.email);
+        for (const k of Object.keys(oldMap)) {
+          if (Array.isArray(oldMap[k])) {
+            oldMap[k] = oldMap[k].filter((item: any) => String(item.id) !== String(editingExpectedItem.id));
+          }
+        }
+        budgetService.saveBudgetMap(oldYr, oldMap, user?.email);
+      }
+    }
+
+    const bMap = budgetService.getBudgetMap(yr, user?.email);
     if (expectedModalMode === 'edit' && editingExpectedItem) {
       for (const k of Object.keys(bMap)) {
         if (Array.isArray(bMap[k])) {
@@ -665,32 +646,32 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       }
     }
 
-    const targetKey = `${expectedForm.type}:${expectedForm.category || 'General'}:${expectedForm.subcategory || expectedForm.name || 'Planned'}`;
+    const resolvedName = payload.description?.trim() || payload.subcategory || payload.category || 'Planned Item';
+    const targetKey = `${payload.type}:${payload.category || 'General'}:${payload.subcategory || resolvedName}`;
     if (!Array.isArray(bMap[targetKey])) {
       bMap[targetKey] = [];
     }
     bMap[targetKey].push({
       id: editingExpectedItem?.id || `exp-${Date.now()}`,
-      name: expectedForm.name || expectedForm.category || 'Planned Item',
-      amount: Number(expectedForm.amount) || 0,
+      name: resolvedName,
+      amount: Number(payload.amount) || 0,
       month: mo,
       day: dy,
-      date: expectedForm.date,
-      type: expectedForm.type,
-      category: expectedForm.category || 'General',
-      subcategory: expectedForm.subcategory || '',
-      paymentMode: expectedForm.paymentMode || 'Bank Transfer'
+      date: payload.date,
+      type: payload.type,
+      category: payload.category || 'General',
+      subcategory: payload.subcategory || '',
+      paymentMode: payload.paymentMode === 'credit' && payload.card ? `cc_${payload.card}` : (payload.paymentMode || 'upi_gpay'),
+      card: payload.card || undefined,
     });
 
     budgetService.saveBudgetMap(yr, bMap, user?.email);
     window.dispatchEvent(new CustomEvent('fintrack-budget-changed'));
-    setExpectedModalMode(null);
-    setEditingExpectedItem(null);
   };
 
   const handleDeleteExpected = () => {
     if (!editingExpectedItem) return;
-    const parts = (editingExpectedItem.dateStr || expectedForm.date).split('-').map(Number);
+    const parts = (editingExpectedItem.dateStr || expectedInitialDate).split('-').map(Number);
     const yr = parts[0] || new Date().getFullYear();
     const bMap = budgetService.getBudgetMap(yr, user?.email);
     for (const k of Object.keys(bMap)) {
@@ -700,8 +681,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     }
     budgetService.saveBudgetMap(yr, bMap, user?.email);
     window.dispatchEvent(new CustomEvent('fintrack-budget-changed'));
-    setExpectedModalMode(null);
-    setEditingExpectedItem(null);
   };
 
   // Expected amounts display toggle (persisted in localStorage)
@@ -3356,184 +3335,43 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         transactionToEdit={editingActualTx}
       />
 
-      {/* Modal: Add / Edit / Delete Expected (Planned) Item */}
-      {expectedModalMode && (
-        <div
-          className="modal-overlay"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.65)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: 16 }}
-          onClick={() => setExpectedModalMode(null)}
-        >
-          <div
-            className="modal-content"
-            style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', borderRadius: 16, width: '100%', maxWidth: 460, padding: 24, boxShadow: 'var(--glass-shadow)' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--text-primary)' }}>
-                {expectedModalMode === 'add' ? 'Add Expected Transaction' : 'Edit Expected Transaction'}
-              </h3>
-              <button type="button" onClick={() => setExpectedModalMode(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveExpected} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Scheduled Date</label>
-                  <input type="date" className="modal-input" value={expectedForm.date} onChange={e => setExpectedForm(f => ({ ...f, date: e.target.value }))} required style={{ width: '100%' }} />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Type</label>
-                  <select className="modal-select" value={expectedForm.type} onChange={e => setExpectedForm(f => ({ ...f, type: e.target.value as any }))} style={{ width: '100%' }}>
-                    <option value="income">Expected Income</option>
-                    <option value="expense">Expected Expense</option>
-                    <option value="savings">Expected Savings</option>
-                  </select>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Category</label>
-                  <input type="text" className="modal-input" value={expectedForm.category} onChange={e => setExpectedForm(f => ({ ...f, category: e.target.value }))} required style={{ width: '100%' }} />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Subcategory</label>
-                  <input type="text" className="modal-input" value={expectedForm.subcategory} onChange={e => setExpectedForm(f => ({ ...f, subcategory: e.target.value }))} style={{ width: '100%' }} />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Expected Amount</label>
-                  <input type="number" step="0.01" className="modal-input" value={expectedForm.amount} onChange={e => setExpectedForm(f => ({ ...f, amount: e.target.value }))} required style={{ width: '100%' }} />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Payment Mode</label>
-                  <select
-                    className="modal-select"
-                    value={expectedPayGroup}
-                    onChange={e => {
-                      const grp = e.target.value as 'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit';
-                      setExpectedPayGroup(grp);
-                      const accs = bankAccountService.getAccounts(user?.email);
-                      if (grp === 'upi') setExpectedForm(f => ({ ...f, paymentMode: 'upi_gpay' }));
-                      else if (grp === 'cash') setExpectedForm(f => ({ ...f, paymentMode: 'cash' }));
-                      else if (grp === 'bank_transfer') {
-                        const firstAcc = accs[0];
-                        setExpectedForm(f => ({
-                          ...f,
-                          paymentMode: firstAcc ? `bank_${firstAcc.bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${firstAcc.accountNumberLast4}` : 'bank_transfer'
-                        }));
-                      } else if (grp === 'debit') {
-                        const firstDc = accs.flatMap(a => (a.debitCards || []).map(dc => `debit_${dc.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${dc.last4}`))[0];
-                        setExpectedForm(f => ({ ...f, paymentMode: firstDc || 'debit_card' }));
-                      } else if (grp === 'credit') {
-                        const firstCc = cards[0];
-                        setExpectedForm(f => ({ ...f, paymentMode: firstCc ? `cc_${firstCc.name}` : 'credit' }));
-                      }
-                    }}
-                    style={{ width: '100%' }}
-                  >
-                    <option value="upi">📱 UPI</option>
-                    <option value="cash">💵 Cash</option>
-                    <option value="bank_transfer">🏦 Bank Transfer</option>
-                    <option value="debit">💳 Debit Card</option>
-                    <option value="credit">💳 Credit Card</option>
-                  </select>
-                </div>
-              </div>
-
-              {expectedPayGroup === 'upi' && (
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Select UPI App</label>
-                  <select className="modal-select" value={expectedForm.paymentMode} onChange={e => setExpectedForm(f => ({ ...f, paymentMode: e.target.value }))} style={{ width: '100%' }}>
-                    <option value="upi_gpay">Google Pay (GPay)</option>
-                    <option value="upi_phonepe">PhonePe</option>
-                    <option value="upi_paytm">Paytm</option>
-                    <option value="upi_bhim">BHIM UPI</option>
-                    <option value="upi_amazon">Amazon Pay</option>
-                    <option value="upi">UPI (General)</option>
-                  </select>
-                </div>
-              )}
-
-              {expectedPayGroup === 'bank_transfer' && (
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Select Bank Account</label>
-                  <select className="modal-select" value={expectedForm.paymentMode} onChange={e => setExpectedForm(f => ({ ...f, paymentMode: e.target.value }))} style={{ width: '100%' }}>
-                    {bankAccountService.getAccounts(user?.email).length === 0 ? (
-                      <option value="bank_transfer">Bank Transfer</option>
-                    ) : (
-                      bankAccountService.getAccounts(user?.email).map(acc => {
-                        const val = `bank_${acc.bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${acc.accountNumberLast4}`;
-                        return <option key={acc.id} value={val}>{acc.bankName} (•••• {acc.accountNumberLast4})</option>;
-                      })
-                    )}
-                  </select>
-                </div>
-              )}
-
-              {expectedPayGroup === 'debit' && (
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Select Debit Card</label>
-                  <select className="modal-select" value={expectedForm.paymentMode} onChange={e => setExpectedForm(f => ({ ...f, paymentMode: e.target.value }))} style={{ width: '100%' }}>
-                    {(() => {
-                      const dcs = bankAccountService.getAccounts(user?.email).flatMap(acc =>
-                        (acc.debitCards || []).map(dc => ({
-                          value: `debit_${dc.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${dc.last4}`,
-                          label: `💳 ${dc.name} ••${dc.last4} (${acc.bankName})`
-                        }))
-                      );
-                      return dcs.length === 0
-                        ? <option value="debit_card">Debit Card</option>
-                        : dcs.map(dc => <option key={dc.value} value={dc.value}>{dc.label}</option>);
-                    })()}
-                  </select>
-                </div>
-              )}
-
-              {expectedPayGroup === 'credit' && (
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Select Credit Card</label>
-                  <select className="modal-select" value={expectedForm.paymentMode} onChange={e => setExpectedForm(f => ({ ...f, paymentMode: e.target.value }))} style={{ width: '100%' }}>
-                    {cards.length === 0 ? (
-                      <option value="credit">Credit Card</option>
-                    ) : (
-                      cards.map(c => <option key={c.id} value={`cc_${c.name}`}>{c.name} (•• {c.last4})</option>)
-                    )}
-                  </select>
-                </div>
-              )}
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Title / Description</label>
-                <input type="text" className="modal-input" placeholder="e.g. Monthly Rent, Salary..." value={expectedForm.name} onChange={e => setExpectedForm(f => ({ ...f, name: e.target.value }))} required style={{ width: '100%' }} />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-                {expectedModalMode === 'edit' ? (
-                  <button
-                    type="button"
-                    onClick={handleDeleteExpected}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(239, 68, 68, 0.35)', background: 'rgba(239, 68, 68, 0.12)', color: '#EF4444', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
-                  >
-                    <Trash2 size={14} />
-                    <span>Delete</span>
-                  </button>
-                ) : <div />}
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="btn-secondary" onClick={() => setExpectedModalMode(null)} style={{ padding: '8px 14px', fontSize: 12 }}>Cancel</button>
-                  <button type="submit" className="btn-primary" style={{ padding: '8px 16px', fontSize: 12 }}>
-                    {expectedModalMode === 'add' ? 'Add Expected' : 'Save Changes'}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Full TransactionModal for Adding / Editing / Deleting Expected (Planned) Items */}
+      <TransactionModal
+        isOpen={Boolean(expectedModalMode)}
+        entryKind="expected"
+        initialDate={expectedInitialDate}
+        onClose={() => {
+          setExpectedModalMode(null);
+          setEditingExpectedItem(null);
+        }}
+        onSuccess={() => {
+          setExpectedModalMode(null);
+          setEditingExpectedItem(null);
+        }}
+        onCustomSubmit={handleSaveExpectedPayload}
+        onDelete={expectedModalMode === 'edit' && editingExpectedItem ? handleDeleteExpected : undefined}
+        transactionToEdit={
+          expectedModalMode === 'edit' && editingExpectedItem
+            ? {
+                id: editingExpectedItem.id,
+                type: editingExpectedItem.type,
+                date: editingExpectedItem.dateStr,
+                amount: editingExpectedItem.amount,
+                category: editingExpectedItem.category,
+                subcategory: editingExpectedItem.subcategory || '',
+                paymentMode:
+                  editingExpectedItem.paymentMode && !/^\d+$/.test(String(editingExpectedItem.paymentMode).trim())
+                    ? editingExpectedItem.paymentMode
+                    : 'upi_gpay',
+                card:
+                  editingExpectedItem.paymentMode?.startsWith('cc_')
+                    ? editingExpectedItem.paymentMode.slice(3)
+                    : undefined,
+                description: editingExpectedItem.name || '',
+              }
+            : null
+        }
+      />
     </div>
   );
 };

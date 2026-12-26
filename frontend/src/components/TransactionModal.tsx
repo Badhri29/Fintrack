@@ -28,7 +28,7 @@ import { showToast } from './ToastNotification';
 export type TransactionType = 'expense' | 'income' | 'savings';
 
 export interface TransactionToEdit {
-  id: number;
+  id: number | string;
   type?: 'income' | 'expense' | 'savings' | string;
   date?: string;
   amount?: number | string;
@@ -48,6 +48,19 @@ interface TransactionModalProps {
   initialType?: 'income' | 'expense' | 'savings';
   initialPaymentMode?: string;
   initialCard?: string;
+  initialDate?: string;
+  entryKind?: 'actual' | 'expected';
+  onCustomSubmit?: (payload: {
+    date: string;
+    type: TransactionType;
+    category: string;
+    subcategory: string;
+    amount: number;
+    paymentMode: string;
+    card: string | null;
+    description: string;
+  }) => Promise<void> | void;
+  onDelete?: () => Promise<void> | void;
   transactionToEdit?: TransactionToEdit | null;
 }
 
@@ -172,9 +185,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   initialType,
   initialPaymentMode,
   initialCard,
+  initialDate,
+  entryKind = 'actual',
+  onCustomSubmit,
+  onDelete,
   transactionToEdit,
 }) => {
   const isEditing = Boolean(transactionToEdit && transactionToEdit.id);
+  const isExpectedMode = entryKind === 'expected';
   const { user } = useAuth();
 
   const [categoriesByType, setCategoriesByType] = useState<Record<TransactionType, Record<string, string[]>>>(() =>
@@ -417,11 +435,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       const defaultDesc = localStorage.getItem('fintrack-default-note') || '';
       setDescription(defaultDesc);
 
-      setDate(getTodayLocalDate());
+      setDate(initialDate ? toInputDate(initialDate) : getTodayLocalDate());
       setAmount('');
       setError(null);
     }
-  }, [isOpen, initialCategory, initialSubcategory, initialType, initialPaymentMode, initialCard, transactionToEdit, categoriesByType]);
+  }, [isOpen, initialCategory, initialSubcategory, initialType, initialPaymentMode, initialCard, initialDate, transactionToEdit, categoriesByType]);
 
   if (!isOpen) return null;
 
@@ -500,6 +518,21 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     };
 
     try {
+      if (onCustomSubmit) {
+        await onCustomSubmit(payload);
+        playNotificationChime();
+        showToast({
+          title: isExpectedMode
+            ? (isEditing ? 'Expected Transaction Updated' : 'Expected Transaction Added')
+            : (isEditing ? 'Transaction Updated' : 'Transaction Recorded'),
+          message: `${type.toUpperCase()}: ${currencyService.format(finalNumericAmount)} for ${category} (${finalSubcategory})`,
+          type: 'success'
+        });
+        onSuccess();
+        onClose();
+        return;
+      }
+
       if (isEditing && transactionToEdit?.id) {
         bankAccountService.applyTransactionImpact(transactionToEdit, true, user?.email);
         cardService.applyTransactionImpact(transactionToEdit, true, user?.email);
@@ -607,7 +640,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   letterSpacing: '-0.3px',
                 }}
               >
-                {isEditing ? 'Update Transaction' : 'Add New Transaction'}
+                {isExpectedMode
+                  ? (isEditing ? 'Update Expected Transaction' : 'Add Expected Transaction')
+                  : (isEditing ? 'Update Transaction' : 'Add New Transaction')}
               </h2>
               <p
                 style={{
@@ -616,9 +651,13 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   margin: '3px 0 0',
                 }}
               >
-                {isEditing
-                  ? 'Modify transaction details in your personal financial record'
-                  : 'Log income, savings, or expense into your personal financial record'}
+                {isExpectedMode
+                  ? (isEditing
+                      ? 'Modify planned transaction details in your budget forecast'
+                      : 'Plan an expected income, expense, or savings item')
+                  : (isEditing
+                      ? 'Modify transaction details in your personal financial record'
+                      : 'Log income, savings, or expense into your personal financial record')}
               </p>
             </div>
           </div>
@@ -1224,13 +1263,45 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             style={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'flex-end',
+              justifyContent: isEditing && onDelete ? 'space-between' : 'flex-end',
               gap: 12,
               marginTop: 8,
               paddingTop: 12,
               borderTop: '1px solid rgba(255, 255, 255, 0.07)',
             }}
           >
+            {isEditing && onDelete ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={async () => {
+                  setSubmitting(true);
+                  try {
+                    await onDelete();
+                    onSuccess();
+                    onClose();
+                  } catch (err: any) {
+                    setError(err?.message || 'Failed to delete item');
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                style={{
+                  background: 'rgba(239, 68, 68, 0.12)',
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  color: '#ef4444',
+                  padding: '10px 16px',
+                  borderRadius: 9,
+                  cursor: submitting ? 'not-allowed' : 'pointer',
+                  fontWeight: 700,
+                  fontSize: 13,
+                  transition: 'all 0.2s ease',
+                }}
+              >
+                Delete
+              </button>
+            ) : null}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <button
               type="button"
               onClick={onClose}
@@ -1280,11 +1351,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               <span>
                 {submitting
                   ? 'Saving...'
+                  : isExpectedMode
+                  ? (isEditing ? `Update Expected ${activeConfig.label}` : `Add Expected ${activeConfig.label}`)
                   : isEditing
                   ? `Update ${activeConfig.label}`
                   : `Add ${activeConfig.label}`}
               </span>
             </button>
+            </div>
           </div>
         </form>
       </div>
