@@ -1783,13 +1783,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               const activeYr = selectedYears[0] ?? todayYear;
               const minYr = 1950;
               const maxYr = 2100;
+              const ITEM_H = 28;
               const stepYear = (delta: number) => {
                 const next = Math.max(minYr, Math.min(maxYr, activeYr + delta));
                 if (next !== activeYr) {
                   setSelectedYears([next]);
                 }
               };
-              const visibleOffsets = [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7];
+              const allYears = Array.from({ length: maxYr - minYr + 1 }, (_, i) => minYr + i);
+              const trackTranslateY = -((activeYr - minYr) * ITEM_H + ITEM_H / 2);
 
               return (
                 <div
@@ -1831,57 +1833,80 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     <ChevronUp size={14} />
                   </button>
 
+                  {/* Continuous Smooth-Sliding Year Wheel Viewport */}
                   <div
                     className="fintrack-calendar-year-list no-scrollbar"
                     style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 2,
+                      position: 'relative',
                       width: '100%',
                       flex: 1,
                       minHeight: 0,
-                      overflow: 'hidden',
-                      padding: '2px 0'
+                      overflow: 'hidden'
                     }}
                   >
-                    {visibleOffsets.map(offset => {
-                      const yr = activeYr + offset;
-                      const isCenter = offset === 0;
-                      const absOff = Math.abs(offset);
-                      const distanceOpacity = absOff === 0 ? 1 : absOff <= 2 ? 0.85 : absOff <= 4 ? 0.6 : 0.38;
-                      return (
-                        <button
-                          key={yr}
-                          type="button"
-                          className="fintrack-calendar-year-btn"
-                          onClick={() => setSelectedYears([yr])}
-                          title={`Select year ${yr}`}
-                          style={{
-                            width: '100%',
-                            padding: isCenter ? '4px 0' : '2px 0',
-                            borderRadius: 6,
-                            border: isCenter ? '1.5px solid #3B82F6' : '1px solid transparent',
-                            background: isCenter
-                              ? 'linear-gradient(135deg, #1E40AF 0%, #2563EB 100%)'
-                              : 'transparent',
-                            color: isCenter ? '#FFFFFF' : 'var(--text-secondary)',
-                            opacity: distanceOpacity,
-                            fontSize: isCenter ? 10.5 : 10,
-                            fontWeight: isCenter ? 800 : 600,
-                            cursor: isCenter ? 'default' : 'pointer',
-                            transition: 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, background 0.2s ease',
-                            boxShadow: isCenter ? '0 3px 10px rgba(37, 99, 235, 0.35)' : 'none',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                          }}
-                        >
-                          <span>{yr}</span>
-                        </button>
-                      );
-                    })}
+                    {/* Fixed Center Highlight Pill */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        top: '50%',
+                        height: ITEM_H,
+                        transform: 'translateY(-50%)',
+                        borderRadius: 6,
+                        border: '1.5px solid #3B82F6',
+                        background: 'linear-gradient(135deg, #1E40AF 0%, #2563EB 100%)',
+                        boxShadow: '0 3px 10px rgba(37, 99, 235, 0.35)',
+                        pointerEvents: 'none',
+                        zIndex: 1
+                      }}
+                    />
+
+                    {/* Smoothly Translating Year Track */}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        right: 0,
+                        top: '50%',
+                        transform: `translateY(${trackTranslateY}px)`,
+                        transition: 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
+                        zIndex: 2
+                      }}
+                    >
+                      {allYears.map(yr => {
+                        const isCenter = yr === activeYr;
+                        const absOff = Math.abs(yr - activeYr);
+                        const distanceOpacity = absOff === 0 ? 1 : absOff <= 2 ? 0.85 : absOff <= 4 ? 0.6 : 0.38;
+                        return (
+                          <button
+                            key={yr}
+                            type="button"
+                            className="fintrack-calendar-year-btn"
+                            onClick={() => setSelectedYears([yr])}
+                            title={`Select year ${yr}`}
+                            style={{
+                              width: '100%',
+                              height: ITEM_H,
+                              padding: 0,
+                              border: 'none',
+                              background: 'transparent',
+                              color: isCenter ? '#FFFFFF' : 'var(--text-secondary)',
+                              opacity: distanceOpacity,
+                              fontSize: isCenter ? 10.5 : 10,
+                              fontWeight: isCenter ? 800 : 600,
+                              cursor: isCenter ? 'default' : 'pointer',
+                              transition: 'opacity 0.25s ease, color 0.2s ease',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center'
+                            }}
+                          >
+                            <span>{yr}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   <button
