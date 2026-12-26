@@ -1,4 +1,4 @@
-import { YearWheelPicker } from '../components/YearWheelPicker';
+﻿import { YearWheelPicker } from '../components/YearWheelPicker';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   CreditCard,
@@ -89,7 +89,7 @@ const CREDIT_CATEGORIES: Record<string, string[]> = {
  */
 export const evaluateMathExpression = (expr: string): number | null => {
   if (!expr) return null;
-  const clean = expr.replace(/[,\s₹]/g, '');
+  const clean = expr.replace(/[,\sâ‚¹]/g, '');
   if (!clean) return null;
   if (!/^[\d+\-*/.()]+$/.test(clean)) return null;
   try {
@@ -292,8 +292,8 @@ export const CreditCardsView: React.FC = () => {
   const getCcAmountFilterLabel = () => {
     const cur = currencyService.getActiveCurrencyConfig().symbol;
     if (ccMinAmount && ccMaxAmount) return `${cur}${ccMinAmount} - ${cur}${ccMaxAmount}`;
-    if (ccMinAmount) return `≥ ${cur}${ccMinAmount}`;
-    if (ccMaxAmount) return `≤ ${cur}${ccMaxAmount}`;
+    if (ccMinAmount) return `â‰¥ ${cur}${ccMinAmount}`;
+    if (ccMaxAmount) return `â‰¤ ${cur}${ccMaxAmount}`;
     return 'Amount Range';
   };
 
@@ -960,7 +960,7 @@ export const CreditCardsView: React.FC = () => {
       return 'No Month Selected';
     }
     const sorted = [...selectedMonths].sort((a, b) => a - b);
-    return `${sorted.length} Months (${MONTH_NAMES[sorted[0]]} – ${MONTH_NAMES[sorted[sorted.length - 1]]})`;
+    return `${sorted.length} Months (${MONTH_NAMES[sorted[0]]} â€“ ${MONTH_NAMES[sorted[sorted.length - 1]]})`;
   }, [selectedMonths, selectedYear]);
 
   const activePeriodSpend = useMemo(() => {
@@ -1281,8 +1281,8 @@ export const CreditCardsView: React.FC = () => {
 
   const activeSelectedCard = cards.find(c => c.id === selectedCardId);
   const chartCardTitle = selectedCardId === 'all'
-    ? 'Monthly Spending Flow — All Cards'
-    : `Monthly Spending Flow — ${activeSelectedCard?.name || 'Selected Card'}`;
+    ? 'Monthly Spending Flow â€” All Cards'
+    : `Monthly Spending Flow â€” ${activeSelectedCard?.name || 'Selected Card'}`;
 
   // TradeChart Smooth Flow Line Data
   const tradeChartData = {
@@ -1508,7 +1508,7 @@ export const CreditCardsView: React.FC = () => {
           <div className="kpi-desc-wrap kpi-util-footer" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>Recommended: &lt;30%</span>
             <span style={{ color: includeLoansInUtilization ? '#A78BFA' : '#60A5FA', fontWeight: 700 }}>
-              {includeLoansInUtilization ? '• Mode: With Loans & EMI' : '• Mode: Card Only'}
+              {includeLoansInUtilization ? 'â€¢ Mode: With Loans & EMI' : 'â€¢ Mode: Card Only'}
             </span>
           </div>
         </div>
@@ -1645,7 +1645,7 @@ export const CreditCardsView: React.FC = () => {
                     title={`Full Year ${selectedYear}: ${currencyService.format(annualTotalSpent)} (${annualUsagePct.toFixed(1)}%)`}
                   >
                     <span>Full Year</span>
-                    {isFullYear && <span style={{ color: 'var(--accent-indigo)', fontWeight: 800 }}>✓</span>}
+                    {isFullYear && <span style={{ color: 'var(--accent-indigo)', fontWeight: 800 }}>âœ“</span>}
                     <span style={{ fontSize: 8.5, color: annualTotalSpent > 0 ? '#EF4444' : 'var(--text-muted)', fontWeight: 700 }}>
                       {annualTotalSpent > 0 ? `${currencyService.getActiveCurrencyConfig().symbol}${Math.round(annualTotalSpent / 1000)}k` : '0'}
                     </span>
@@ -1661,7 +1661,7 @@ export const CreditCardsView: React.FC = () => {
               const monthSpend = monthlySpendingValues[idx] || 0;
               const monthUsagePct = totalCreditLimit > 0 ? (monthSpend / totalCreditLimit) * 100 : 0;
               const utilColor = monthUsagePct > 50 ? '#EF4444' : monthUsagePct > 30 ? '#F59E0B' : '#10B981';
-              const compactSpend = monthSpend > 0 ? `${currencyService.getActiveCurrencyConfig().symbol}${Math.round(monthSpend / 1000)}k` : '—';
+              const compactSpend = monthSpend > 0 ? `${currencyService.getActiveCurrencyConfig().symbol}${Math.round(monthSpend / 1000)}k` : 'â€”';
 
               return (
                 <button
@@ -1748,7 +1748,7 @@ export const CreditCardsView: React.FC = () => {
               transition: 'all 0.15s ease'
             }}
           >
-            <span>💳 Spends Only</span>
+            <span>ðŸ’³ Spends Only</span>
           </button>
 
           <button
@@ -1770,7 +1770,7 @@ export const CreditCardsView: React.FC = () => {
               transition: 'all 0.15s ease'
             }}
           >
-            <span>🏦 With Loans &amp; EMI</span>
+            <span>ðŸ¦ With Loans &amp; EMI</span>
           </button>
         </div>
       </div>
@@ -1783,7 +1783,7 @@ export const CreditCardsView: React.FC = () => {
               Your Active Cards ({cards.length})
             </h2>
             <span className="hide-on-mobile" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Front shows available limit, used %, due & bill dates • Hover over any card to view category spending & total limits
+              Front shows available limit, used %, due & bill dates â€¢ Hover over any card to view category spending & total limits
             </span>
           </div>
 
@@ -1849,10 +1849,10 @@ export const CreditCardsView: React.FC = () => {
                 color: 'var(--text-primary)'
               }}
             >
-              <option value="all">💳 All Cards ({cards.length})</option>
+              <option value="all">ðŸ’³ All Cards ({cards.length})</option>
               {cards.map(c => (
                 <option key={c.id} value={c.id}>
-                  {c.bank} - {c.name} (•• {c.last4})
+                  {c.bank} - {c.name} (â€¢â€¢ {c.last4})
                 </option>
               ))}
             </select>
@@ -1916,20 +1916,20 @@ export const CreditCardsView: React.FC = () => {
             const isExpanded = expandedCardId === c.id || hoveredCardId === c.id;
 
             // Sensitive data formatting
-            let displayedNumber = `•••• •••• •••• ${c.last4}`;
+            let displayedNumber = `â€¢â€¢â€¢â€¢ â€¢â€¢â€¢â€¢ â€¢â€¢â€¢â€¢ ${c.last4}`;
             if (isRevealed) {
               if (c.cardNumber && c.cardNumber.length >= 12) {
                 displayedNumber = c.cardNumber.replace(/(\d{4})/g, '$1 ').trim();
               } else {
-                displayedNumber = `•••• •••• •••• ${c.last4}`;
+                displayedNumber = `â€¢â€¢â€¢â€¢ â€¢â€¢â€¢â€¢ â€¢â€¢â€¢â€¢ ${c.last4}`;
               }
             }
 
             const displayedExpiry = isRevealed
               ? `${c.expiryMonth ? String(c.expiryMonth).padStart(2, '0') : '12'}/${c.expiryYear || '28'}`
-              : '••/••';
+              : 'â€¢â€¢/â€¢â€¢';
 
-            const displayedCvv = isRevealed ? (c.cvv || '742') : '•••';
+            const displayedCvv = isRevealed ? (c.cvv || '742') : 'â€¢â€¢â€¢';
 
             // Category usage for this card
             const cardCatData = getCardCategoryBreakdown(c);
@@ -2041,8 +2041,8 @@ export const CreditCardsView: React.FC = () => {
                       {c.isAddon && (
                         <div style={{ marginBottom: 2 }}>
                           <span className="credit-card-addon-badge">
-                            <span className="hide-on-mobile">🔗 ADD-ON CARD {c.holderName ? `(${c.holderName})` : ''} • SHARED LIMIT</span>
-                            <span className="hide-on-desktop">🔗 Add-on</span>
+                            <span className="hide-on-mobile">ðŸ”— ADD-ON CARD {c.holderName ? `(${c.holderName})` : ''} â€¢ SHARED LIMIT</span>
+                            <span className="hide-on-desktop">ðŸ”— Add-on</span>
                           </span>
                         </div>
                       )}
@@ -2249,7 +2249,7 @@ export const CreditCardsView: React.FC = () => {
                   <div className="cc-front-due-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div className="cc-due-info" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
                       <span className="cc-due-text">
-                        Bill: <strong>{c.billingDay}th</strong> • Due: <strong>{c.dueDay}th</strong>
+                        Bill: <strong>{c.billingDay}th</strong> â€¢ Due: <strong>{c.dueDay}th</strong>
                       </span>
                       {cardStats.activeLoanEmis > 0 && (
                         <span
@@ -2264,7 +2264,7 @@ export const CreditCardsView: React.FC = () => {
                           }}
                           title={`Active Loan EMI: ${currencyService.format(cardStats.activeLoanEmis)}/month`}
                         >
-                          💳 EMI: {currencyService.format(cardStats.activeLoanEmis)}/mo
+                          ðŸ’³ EMI: {currencyService.format(cardStats.activeLoanEmis)}/mo
                         </span>
                       )}
                     </div>
@@ -2329,8 +2329,8 @@ export const CreditCardsView: React.FC = () => {
                         {cardCatData.categories.length === 0 ? (
                           c.isAddon ? (
                             <div className="cc-drawer-empty-addon" style={{ padding: '12px 14px', background: 'rgba(99, 102, 241, 0.08)', borderRadius: 10, border: '1px solid rgba(99, 102, 241, 0.25)', fontSize: 11, color: 'var(--text-secondary)' }}>
-                              <div style={{ fontWeight: 800, color: '#818CF8', marginBottom: 3 }}>🔗 Independent Add-on Card Activity</div>
-                              <div>No direct spending recorded on this add-on card. Transactions from the parent card do not mix here — only purchases made with this add-on card appear in its breakdown.</div>
+                              <div style={{ fontWeight: 800, color: '#818CF8', marginBottom: 3 }}>ðŸ”— Independent Add-on Card Activity</div>
+                              <div>No direct spending recorded on this add-on card. Transactions from the parent card do not mix here â€” only purchases made with this add-on card appear in its breakdown.</div>
                             </div>
                           ) : (
                             <div className="cc-drawer-empty" style={{ padding: '8px 0', color: 'var(--text-muted)', fontStyle: 'italic', fontSize: 11 }}>
@@ -2378,7 +2378,7 @@ export const CreditCardsView: React.FC = () => {
               {linkedAddons.length > 0 && (
                 <div className="credit-card-addon-linked-strip" style={{ padding: '8px 12px', background: 'rgba(99, 102, 241, 0.1)', borderRadius: 10, border: '1px solid rgba(99, 102, 241, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 700, color: '#818CF8' }}>
-                    <span>🔗 {linkedAddons.length} Add-on Card{linkedAddons.length > 1 ? 's' : ''} Linked</span>
+                    <span>ðŸ”— {linkedAddons.length} Add-on Card{linkedAddons.length > 1 ? 's' : ''} Linked</span>
                   </div>
                   <span style={{ fontSize: 10.5, fontWeight: 800, color: '#10B981', background: 'rgba(16, 185, 129, 0.15)', padding: '2px 8px', borderRadius: 4 }}>
                     Shared Limit
@@ -2393,6 +2393,92 @@ export const CreditCardsView: React.FC = () => {
         </div>
       </div>
 
+      {/* 6. Expandable Category Breakdown Card (Dashboard Style) */}
+      <div className="summary-card" style={{ padding: '20px 26px', marginBottom: 28, borderRadius: 16 }}>
+        <div
+          onClick={() => setIsCategorySectionExpanded(prev => !prev)}
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', userSelect: 'none' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ width: 32, height: 32, borderRadius: 8, background: 'rgba(139, 92, 246, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8B5CF6' }}>
+              <PieChart size={16} />
+            </div>
+            <div>
+              <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span>Category Breakdown</span>
+                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', background: 'var(--bg-secondary)', padding: '2px 8px', borderRadius: 999 }}>
+                  {isCategorySectionExpanded ? 'Click to Collapse' : 'Click to Expand'}
+                </span>
+              </h3>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>
+              {creditTransactions.length} transaction{creditTransactions.length === 1 ? '' : 's'}
+            </span>
+            <ChevronDown
+              size={18}
+              style={{
+                color: 'var(--text-secondary)',
+                transform: isCategorySectionExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 0.25s ease'
+              }}
+            />
+          </div>
+        </div>
+
+        {isCategorySectionExpanded && (
+          <div style={{ marginTop: 18, animation: 'fadeIn 0.2s ease' }}>
+            {categoryBreakdown.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-muted)', fontSize: 13 }}>
+                0 transactions recorded for the selected period.
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
+                {categoryBreakdown.map(cat => (
+                  <div
+                    key={cat.name}
+                    style={{
+                      background: 'var(--bg-secondary)',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: 12,
+                      padding: '12px 16px'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {cat.name}
+                      </span>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: cat.name === 'Bill Payments' ? '#10B981' : '#EF4444' }}>
+                        {cat.name === 'Bill Payments' ? '+' : '-'}{currencyService.format(cat.total)}
+                      </span>
+                    </div>
+                    <div style={{ width: '100%', height: 6, background: 'var(--border-color)', borderRadius: 999, overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${Math.min(100, cat.percentage)}%`,
+                          height: '100%',
+                          background: cat.name === 'Bill Payments'
+                            ? 'linear-gradient(90deg, #10B981 0%, #059669 100%)'
+                            : 'linear-gradient(90deg, #6366F1 0%, #8B5CF6 100%)',
+                          borderRadius: 999
+                        }}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                      <span>{cat.count} spend{cat.count === 1 ? '' : 's'}</span>
+                      <span>{cat.percentage.toFixed(1)}% of total</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Modal: Add Credit Card Spend */}
       {/* 7. Actual Credit Card Transactions Ledger with Min/Max Height & Pagination Limits */}
       <div className="summary-card cc-ledger-card" style={{ padding: 24, borderRadius: 16, marginBottom: 28 }}>
         {/* Table Controls & Header */}
@@ -2611,7 +2697,7 @@ export const CreditCardsView: React.FC = () => {
                 <option value="all">All Cards ({cards.length})</option>
                 {cards.map(c => (
                   <option key={c.id} value={c.id}>
-                    {c.name} (•••• {c.last4})
+                    {c.name} (â€¢â€¢â€¢â€¢ {c.last4})
                   </option>
                 ))}
               </select>
@@ -2694,7 +2780,7 @@ export const CreditCardsView: React.FC = () => {
                   }}
                   title="Clear date filter"
                 >
-                  ✕
+                  âœ•
                 </span>
               )}
             </button>
@@ -2876,7 +2962,7 @@ export const CreditCardsView: React.FC = () => {
                   }}
                   title="Clear amount filter"
                 >
-                  ✕
+                  âœ•
                 </span>
               )}
             </button>
@@ -2950,7 +3036,7 @@ export const CreditCardsView: React.FC = () => {
                       fontSize: 12
                     }}
                   />
-                  <span style={{ color: 'var(--text-muted)' }}>—</span>
+                  <span style={{ color: 'var(--text-muted)' }}>â€”</span>
                   <input
                     type="number"
                     placeholder="Max"
@@ -3132,12 +3218,12 @@ export const CreditCardsView: React.FC = () => {
                             </span>
                             {isPayment && (
                               <span className="cc-badge cc-badge-paid" style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: 'rgba(16, 185, 129, 0.18)', color: '#10B981', flexShrink: 0 }}>
-                                Bill Paid ✓
+                                Bill Paid âœ“
                               </span>
                             )}
                             {tx.isEmiTx && (
                               <span className={`cc-badge ${tx.emiStatus === 'paid' ? 'cc-badge-paid' : 'cc-badge-emi'}`} style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: tx.emiStatus === 'paid' ? 'rgba(16, 185, 129, 0.18)' : 'rgba(139, 92, 246, 0.18)', color: tx.emiStatus === 'paid' ? '#10B981' : '#8B5CF6', flexShrink: 0 }}>
-                                {tx.emiStatus === 'paid' ? 'EMI Paid ✓' : 'Card EMI'}
+                                {tx.emiStatus === 'paid' ? 'EMI Paid âœ“' : 'Card EMI'}
                               </span>
                             )}
                           </div>
@@ -3433,92 +3519,6 @@ export const CreditCardsView: React.FC = () => {
         </div>
       </div>
 
-      {/* 6. Expandable Category Breakdown Card (Dashboard Style) */}
-      <div className="summary-card" style={{ padding: '20px 26px', marginBottom: 28, borderRadius: 16 }}>
-        <div
-          onClick={() => setIsCategorySectionExpanded(prev => !prev)}
-          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', userSelect: 'none' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 32, height: 32, borderRadius: 8, background: 'rgba(139, 92, 246, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8B5CF6' }}>
-              <PieChart size={16} />
-            </div>
-            <div>
-              <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span>Category Breakdown</span>
-                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', background: 'var(--bg-secondary)', padding: '2px 8px', borderRadius: 999 }}>
-                  {isCategorySectionExpanded ? 'Click to Collapse' : 'Click to Expand'}
-                </span>
-              </h3>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>
-              {creditTransactions.length} transaction{creditTransactions.length === 1 ? '' : 's'}
-            </span>
-            <ChevronDown
-              size={18}
-              style={{
-                color: 'var(--text-secondary)',
-                transform: isCategorySectionExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                transition: 'transform 0.25s ease'
-              }}
-            />
-          </div>
-        </div>
-
-        {isCategorySectionExpanded && (
-          <div style={{ marginTop: 18, animation: 'fadeIn 0.2s ease' }}>
-            {categoryBreakdown.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-muted)', fontSize: 13 }}>
-                0 transactions recorded for the selected period.
-              </div>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14 }}>
-                {categoryBreakdown.map(cat => (
-                  <div
-                    key={cat.name}
-                    style={{
-                      background: 'var(--bg-secondary)',
-                      border: '1px solid var(--border-color)',
-                      borderRadius: 12,
-                      padding: '12px 16px'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                        {cat.name}
-                      </span>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: cat.name === 'Bill Payments' ? '#10B981' : '#EF4444' }}>
-                        {cat.name === 'Bill Payments' ? '+' : '-'}{currencyService.format(cat.total)}
-                      </span>
-                    </div>
-                    <div style={{ width: '100%', height: 6, background: 'var(--border-color)', borderRadius: 999, overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${Math.min(100, cat.percentage)}%`,
-                          height: '100%',
-                          background: cat.name === 'Bill Payments'
-                            ? 'linear-gradient(90deg, #10B981 0%, #059669 100%)'
-                            : 'linear-gradient(90deg, #6366F1 0%, #8B5CF6 100%)',
-                          borderRadius: 999
-                        }}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                      <span>{cat.count} spend{cat.count === 1 ? '' : 's'}</span>
-                      <span>{cat.percentage.toFixed(1)}% of total</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Modal: Add Credit Card Spend */}
       {isAddSpendOpen && (
         <div className="modal-overlay">
           <div className="modal-container" style={{ width: '100%', maxWidth: 480 }}>
@@ -3539,7 +3539,7 @@ export const CreditCardsView: React.FC = () => {
                 onClick={() => setIsAddSpendOpen(false)}
                 style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 18 }}
               >
-                ✕
+                âœ•
               </button>
             </div>
 
@@ -3562,7 +3562,7 @@ export const CreditCardsView: React.FC = () => {
                   required
                 >
                   {cards.map(c => (
-                    <option key={c.id} value={c.name}>{c.name} (•••• {c.last4})</option>
+                    <option key={c.id} value={c.name}>{c.name} (â€¢â€¢â€¢â€¢ {c.last4})</option>
                   ))}
                 </select>
               </div>
@@ -3741,7 +3741,7 @@ export const CreditCardsView: React.FC = () => {
                 onClick={() => setEditingCard(null)}
                 style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 18 }}
               >
-                ✕
+                âœ•
               </button>
             </div>
 
@@ -3915,7 +3915,7 @@ export const CreditCardsView: React.FC = () => {
                     }}
                     style={{ width: 16, height: 16, accentColor: '#6366F1', cursor: 'pointer' }}
                   />
-                  <span>🔗 This is an Add-on / Supplementary Card</span>
+                  <span>ðŸ”— This is an Add-on / Supplementary Card</span>
                 </label>
 
                 {newIsAddon && (
@@ -3936,12 +3936,12 @@ export const CreditCardsView: React.FC = () => {
                       >
                         {cards.filter(c => !c.isAddon).map(c => (
                           <option key={c.id} value={c.id}>
-                            {c.name} ({c.bank} •••• {c.last4}) — Limit: {currencyService.format(c.limit)}
+                            {c.name} ({c.bank} â€¢â€¢â€¢â€¢ {c.last4}) â€” Limit: {currencyService.format(c.limit)}
                           </option>
                         ))}
                       </select>
                       <span style={{ fontSize: 11, color: '#10B981', marginTop: 4, display: 'block' }}>
-                        ✓ Add-on card shares the primary card's credit limit. Does NOT duplicate your total limit!
+                        âœ“ Add-on card shares the primary card's credit limit. Does NOT duplicate your total limit!
                       </span>
                     </div>
 
@@ -4090,7 +4090,7 @@ export const CreditCardsView: React.FC = () => {
                 onClick={() => setIsAddCardOpen(false)}
                 style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 18 }}
               >
-                ✕
+                âœ•
               </button>
             </div>
 
@@ -4112,7 +4112,7 @@ export const CreditCardsView: React.FC = () => {
                     color: !newIsAddon ? '#FFFFFF' : 'var(--text-secondary)'
                   }}
                 >
-                  💳 Primary Card
+                  ðŸ’³ Primary Card
                 </button>
                 <button
                   type="button"
@@ -4141,7 +4141,7 @@ export const CreditCardsView: React.FC = () => {
                     color: newIsAddon ? '#FFFFFF' : 'var(--text-secondary)'
                   }}
                 >
-                  🔗 Add-on / Supplementary Card
+                  ðŸ”— Add-on / Supplementary Card
                 </button>
               </div>
 
@@ -4167,12 +4167,12 @@ export const CreditCardsView: React.FC = () => {
                     >
                       {cards.filter(c => !c.isAddon).map(c => (
                         <option key={c.id} value={c.id}>
-                          {c.name} ({c.bank} •••• {c.last4}) — Limit: {currencyService.format(c.limit)}
+                          {c.name} ({c.bank} â€¢â€¢â€¢â€¢ {c.last4}) â€” Limit: {currencyService.format(c.limit)}
                         </option>
                       ))}
                     </select>
                     <span style={{ fontSize: 11, color: '#10B981', marginTop: 4, display: 'block' }}>
-                      ✓ Add-on card shares the primary card's credit limit and issuing bank. Does NOT duplicate your total credit limit!
+                      âœ“ Add-on card shares the primary card's credit limit and issuing bank. Does NOT duplicate your total credit limit!
                     </span>
                   </div>
 
@@ -4448,7 +4448,7 @@ export const CreditCardsView: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="modal-title" style={{ margin: 0, fontSize: 17 }}>Record Bill Payment</h3>
-                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>For {payCardName} • Reduces card balance</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>For {payCardName} â€¢ Reduces card balance</span>
                 </div>
               </div>
               <button
@@ -4456,7 +4456,7 @@ export const CreditCardsView: React.FC = () => {
                 onClick={() => setIsPayBillOpen(false)}
                 style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 18 }}
               >
-                ✕
+                âœ•
               </button>
             </div>
 
@@ -4486,7 +4486,7 @@ export const CreditCardsView: React.FC = () => {
                     <span style={{ color: '#EF4444' }}>{currencyService.format(cardBalancesMap[payCardName]?.netOutstanding || 0)}</span>
                   </div>
                   <div style={{ fontSize: 11, color: '#10B981', marginTop: 2 }}>
-                    ✓ Paying this bill automatically marks the loan EMI as Paid with ZERO duplicate bank debit!
+                    âœ“ Paying this bill automatically marks the loan EMI as Paid with ZERO duplicate bank debit!
                   </div>
                 </div>
               )}
@@ -4636,7 +4636,7 @@ export const CreditCardsView: React.FC = () => {
             >
               <div>
                 <div style={{ fontSize: 13, fontWeight: 700 }}>{cardToDelete.name}</div>
-                <div style={{ fontSize: 11, opacity: 0.8 }}>{cardToDelete.bank} • •••• {cardToDelete.last4}</div>
+                <div style={{ fontSize: 11, opacity: 0.8 }}>{cardToDelete.bank} â€¢ â€¢â€¢â€¢â€¢ {cardToDelete.last4}</div>
               </div>
               <div style={{ fontSize: 13, fontWeight: 800 }}>{currencyService.format(cardToDelete.limit)}</div>
             </div>
@@ -4750,7 +4750,7 @@ export const CreditCardsView: React.FC = () => {
                     lineHeight: 1.5
                   }}
                 >
-                  <div>✓ Upgrade request has been sent, approval is pending</div>
+                  <div>âœ“ Upgrade request has been sent, approval is pending</div>
                   <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-secondary)', marginTop: 4 }}>
                     Your subscription upgrade request is pending administrator review. You will receive an in-app and email notification once approved.
                   </div>
@@ -4976,15 +4976,15 @@ export const CreditCardsView: React.FC = () => {
                 </label>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
                   <button type="button" onClick={() => applyCcAmountPreset('all')} style={{ padding: '3px 8px', fontSize: 10, borderRadius: 5, border: '1px solid var(--border-color)', background: !ccMinAmount && !ccMaxAmount ? 'var(--accent-indigo)' : 'var(--bg-secondary)', color: !ccMinAmount && !ccMaxAmount ? '#fff' : 'var(--text-secondary)', cursor: 'pointer' }}>Any</button>
-                  <button type="button" onClick={() => applyCcAmountPreset('under_1k')} style={{ padding: '3px 8px', fontSize: 10, borderRadius: 5, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer' }}>&lt; ₹1k</button>
-                  <button type="button" onClick={() => applyCcAmountPreset('1k_5k')} style={{ padding: '3px 8px', fontSize: 10, borderRadius: 5, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer' }}>₹1k - 5k</button>
-                  <button type="button" onClick={() => applyCcAmountPreset('5k_20k')} style={{ padding: '3px 8px', fontSize: 10, borderRadius: 5, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer' }}>₹5k - 20k</button>
-                  <button type="button" onClick={() => applyCcAmountPreset('above_20k')} style={{ padding: '3px 8px', fontSize: 10, borderRadius: 5, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer' }}>&gt; ₹20k</button>
+                  <button type="button" onClick={() => applyCcAmountPreset('under_1k')} style={{ padding: '3px 8px', fontSize: 10, borderRadius: 5, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer' }}>&lt; â‚¹1k</button>
+                  <button type="button" onClick={() => applyCcAmountPreset('1k_5k')} style={{ padding: '3px 8px', fontSize: 10, borderRadius: 5, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer' }}>â‚¹1k - 5k</button>
+                  <button type="button" onClick={() => applyCcAmountPreset('5k_20k')} style={{ padding: '3px 8px', fontSize: 10, borderRadius: 5, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer' }}>â‚¹5k - 20k</button>
+                  <button type="button" onClick={() => applyCcAmountPreset('above_20k')} style={{ padding: '3px 8px', fontSize: 10, borderRadius: 5, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer' }}>&gt; â‚¹20k</button>
                 </div>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <input
                     type="number"
-                    placeholder="Min ₹"
+                    placeholder="Min â‚¹"
                     value={ccMinAmount}
                     onChange={e => setCcMinAmount(e.target.value)}
                     style={{ flex: 1, background: 'var(--bg-input)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', padding: '6px 8px', borderRadius: 6, fontSize: 11 }}
@@ -4992,7 +4992,7 @@ export const CreditCardsView: React.FC = () => {
                   <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>to</span>
                   <input
                     type="number"
-                    placeholder="Max ₹"
+                    placeholder="Max â‚¹"
                     value={ccMaxAmount}
                     onChange={e => setCcMaxAmount(e.target.value)}
                     style={{ flex: 1, background: 'var(--bg-input)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', padding: '6px 8px', borderRadius: 6, fontSize: 11 }}
@@ -5037,25 +5037,23 @@ export const CreditCardsView: React.FC = () => {
       {shareCard && (() => {
         const fullNumber = shareCard.cardNumber && shareCard.cardNumber.length >= 12
           ? shareCard.cardNumber.replace(/(\d{4})/g, '$1 ').trim()
-          : `•••• •••• •••• ${shareCard.last4}`;
-        const maskedNumber = `•••• •••• •••• ${shareCard.last4}`;
+          : `â€¢â€¢â€¢â€¢ â€¢â€¢â€¢â€¢ â€¢â€¢â€¢â€¢ ${shareCard.last4}`;
+        const maskedNumber = `â€¢â€¢â€¢â€¢ â€¢â€¢â€¢â€¢ â€¢â€¢â€¢â€¢ ${shareCard.last4}`;
         const displayNum = shareIncludeSensitive ? fullNumber : maskedNumber;
         const expiryStr = shareCard.expiryMonth && shareCard.expiryYear
           ? `${String(shareCard.expiryMonth).padStart(2, '0')}/${String(shareCard.expiryYear).padStart(2, '0')}`
           : '--/--';
-        const cvvStr = shareIncludeSensitive ? (shareCard.cvv || '---') : '•••';
+        const cvvStr = shareIncludeSensitive ? (shareCard.cvv || '---') : 'â€¢â€¢â€¢';
         const holder = shareCard.holderName || user?.name || 'Cardholder';
-        const availBal = cardBalancesMap[shareCard.name]?.avail ?? Math.max(0, shareCard.limit);
 
         const shareText = [
-          `Credit Card Payment Details`,
+          `Credit Card Details`,
           `Card: ${shareCard.name} (${shareCard.bank})`,
           `Network: ${shareCard.network}`,
           `Cardholder: ${holder}`,
           `Card Number: ${displayNum}`,
           `Expiry: ${expiryStr}`,
-          ...(shareIncludeSensitive && shareCard.cvv ? [`CVV: ${shareCard.cvv}`] : []),
-          `Available Limit: ${currencyService.format(availBal)}`
+          ...(shareIncludeSensitive && shareCard.cvv ? [`CVV: ${shareCard.cvv}`] : [])
         ].join('\n');
 
         const handleCopyShare = async () => {
@@ -5102,17 +5100,15 @@ export const CreditCardsView: React.FC = () => {
                   <div class="header">
                     <div>
                       <h1 class="title">${shareCard.name}</h1>
-                      <div class="sub">${shareCard.bank} • ${shareCard.network}</div>
+                      <div class="sub">${shareCard.bank} â€¢ ${shareCard.network}</div>
                     </div>
                   </div>
                   <div class="row"><span class="label">Cardholder</span><span class="val">${holder}</span></div>
                   <div class="row"><span class="label">Card Number</span><span class="val">${displayNum}</span></div>
                   <div class="row"><span class="label">Expiry (MM/YY)</span><span class="val">${expiryStr}</span></div>
                   ${shareIncludeSensitive && shareCard.cvv ? `<div class="row"><span class="label">CVV</span><span class="val">${shareCard.cvv}</span></div>` : ''}
-                  <div class="row"><span class="label">Credit Limit</span><span class="val">${currencyService.format(shareCard.limit)}</span></div>
-                  <div class="row"><span class="label">Available Balance</span><span class="val">${currencyService.format(availBal)}</span></div>
                   <div class="row"><span class="label">Billing / Due Day</span><span class="val">${shareCard.billingDay}th / ${shareCard.dueDay}th</span></div>
-                  <div class="footer">Generated via FinTrack • ${new Date().toLocaleString()}</div>
+                  <div class="footer">Generated via FinTrack â€¢ ${new Date().toLocaleString()}</div>
                 </div>
                 <script>window.onload = () => { window.print(); };</script>
               </body>
@@ -5131,7 +5127,7 @@ export const CreditCardsView: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="modal-title" style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Share or Print Card Details</h3>
-                    <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{shareCard.name} • {shareCard.bank}</span>
+                    <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{shareCard.name} â€¢ {shareCard.bank}</span>
                   </div>
                 </div>
                 <button type="button" onClick={() => setShareCard(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
@@ -5148,13 +5144,9 @@ export const CreditCardsView: React.FC = () => {
                   <span style={{ color: 'var(--text-secondary)' }}>Card Number</span>
                   <strong style={{ color: 'var(--text-primary)', fontFamily: 'monospace' }}>{displayNum}</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-color)' }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>Expiry / CVV</span>
-                  <strong style={{ color: 'var(--text-primary)', fontFamily: 'monospace' }}>{expiryStr} • CVV: {cvvStr}</strong>
-                </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>Available Balance</span>
-                  <strong style={{ color: '#10B981' }}>{currencyService.format(availBal)}</strong>
+                  <span style={{ color: 'var(--text-secondary)' }}>Expiry / CVV</span>
+                  <strong style={{ color: 'var(--text-primary)', fontFamily: 'monospace' }}>{expiryStr} â€¢ CVV: {cvvStr}</strong>
                 </div>
               </div>
 
@@ -5220,7 +5212,7 @@ export const CreditCardsView: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <div>
                 <h3 className="modal-title" style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Update Available Balance</h3>
-                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{balanceEditCard.name} • Limit: {currencyService.format(balanceEditCard.limit)}</span>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{balanceEditCard.name} â€¢ Limit: {currencyService.format(balanceEditCard.limit)}</span>
               </div>
               <button type="button" onClick={() => setBalanceEditCard(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
                 <X size={18} />
