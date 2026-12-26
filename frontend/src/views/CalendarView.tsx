@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -556,6 +556,25 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   // Multi-year selection state (defaults to [currentYear])
   const [selectedYears, setSelectedYears] = useState<number[]>([todayYear]);
   const [isDraggingYears, setIsDraggingYears] = useState<boolean>(false);
+  const yearViewportRef = useRef<HTMLDivElement | null>(null);
+  const [yearViewportHeight, setYearViewportHeight] = useState<number>(0);
+
+  useEffect(() => {
+    const el = yearViewportRef.current;
+    if (!el) return;
+    const updateHeight = () => {
+      const h = el.clientHeight;
+      if (h > 0) setYearViewportHeight(h);
+    };
+    updateHeight();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, []);
 
   // Multi-month selection state (defaults to [currentMonth])
   const [selectedMonths, setSelectedMonths] = useState<number[]>([todayMonth]);
@@ -1807,8 +1826,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               const activeYr = selectedYears[0] ?? todayYear;
               const minYr = 1950;
               const maxYr = 2100;
-              const ITEM_H = 34;
               const VISIBLE_COUNT = 11; // 5 above + 1 center + 5 below = 11 years
+              const ITEM_H = yearViewportHeight > 0 ? yearViewportHeight / VISIBLE_COUNT : 42;
+              const pillHeight = Math.min(34, Math.max(24, ITEM_H - 10));
               const stepYear = (delta: number) => {
                 const next = Math.max(minYr, Math.min(maxYr, activeYr + delta));
                 if (next !== activeYr) {
@@ -1829,7 +1849,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    justifyContent: 'center',
+                    justifyContent: 'space-between',
                     width: '100%',
                     flex: 1,
                     minHeight: 0,
@@ -1846,6 +1866,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       padding: '6px 0',
                       borderRadius: 6,
                       border: 'none',
+                      borderBottom: '1px solid var(--border-color)',
                       background: 'transparent',
                       color: 'var(--text-secondary)',
                       cursor: 'pointer',
@@ -1859,14 +1880,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     <ChevronUp size={15} />
                   </button>
 
-                  {/* Continuous Smooth-Sliding Year Wheel Viewport (Exactly 11 years visible: 5 above, 1 center, 5 below) */}
+                  {/* Continuous Smooth-Sliding Year Wheel Viewport (Fills space between fixed top/bottom buttons; 11 years visible) */}
                   <div
+                    ref={yearViewportRef}
                     className="fintrack-calendar-year-list no-scrollbar"
                     style={{
                       position: 'relative',
                       width: '100%',
-                      height: VISIBLE_COUNT * ITEM_H,
-                      flexShrink: 0,
+                      flex: 1,
+                      minHeight: 0,
                       overflow: 'hidden'
                     }}
                   >
@@ -1877,7 +1899,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         left: 0,
                         right: 0,
                         top: '50%',
-                        height: ITEM_H - 4,
+                        height: pillHeight,
                         transform: 'translateY(-50%)',
                         borderRadius: 7,
                         border: '1.5px solid #3B82F6',
@@ -1945,6 +1967,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       padding: '6px 0',
                       borderRadius: 6,
                       border: 'none',
+                      borderTop: '1px solid var(--border-color)',
                       background: 'transparent',
                       color: 'var(--text-secondary)',
                       cursor: 'pointer',
