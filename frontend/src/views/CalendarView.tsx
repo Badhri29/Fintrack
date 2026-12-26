@@ -2417,64 +2417,128 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Panel 3 Footer Summary Cards: Monthly Income, Monthly Outflow, Monthly Savings */}
+                  {/* Panel 3 Footer Summary Cards: Always show both Actual and Expected rows */}
                   <div
                     className="fintrack-calendar-month-summary"
                     style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(3, 1fr)',
-                      gap: 6,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 5,
                       marginTop: 6,
                       paddingTop: 6,
                       borderTop: '1px solid var(--border-color)',
                       flexShrink: 0
                     }}
                   >
-                    <div
-                      style={{
-                        background: 'var(--bg-card)',
-                        border: '1px solid rgba(16, 185, 129, 0.25)',
-                        borderRadius: 8,
-                        padding: '4px 8px'
-                      }}
-                    >
-                      <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1 }}>
-                        Monthly income
+                    {/* Row 1: Actual */}
+                    <div>
+                      <div style={{ fontSize: 9, fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 3 }}>
+                        Actual
                       </div>
-                      <div style={{ fontSize: 11.5, fontWeight: 900, color: '#10B981' }}>
-                        +{currencyService.format(showExpectedAmounts ? mData.expectedIncome : mData.income)}
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                        <div
+                          style={{
+                            background: 'var(--bg-card)',
+                            border: '1px solid rgba(16, 185, 129, 0.25)',
+                            borderRadius: 8,
+                            padding: '4px 8px'
+                          }}
+                        >
+                          <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1 }}>
+                            Monthly income
+                          </div>
+                          <div style={{ fontSize: 11.5, fontWeight: 900, color: '#10B981' }}>
+                            +{currencyService.format(mData.income)}
+                          </div>
+                        </div>
+
+                        <div
+                          style={{
+                            background: 'var(--bg-card)',
+                            border: '1px solid rgba(239, 68, 68, 0.25)',
+                            borderRadius: 8,
+                            padding: '4px 8px'
+                          }}
+                        >
+                          <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1 }}>
+                            Monthly outflow
+                          </div>
+                          <div style={{ fontSize: 11.5, fontWeight: 900, color: '#EF4444' }}>
+                            -{currencyService.format(mData.expense)}
+                          </div>
+                        </div>
+
+                        <div
+                          style={{
+                            background: 'var(--bg-card)',
+                            border: '1px solid rgba(139, 92, 246, 0.25)',
+                            borderRadius: 8,
+                            padding: '4px 8px'
+                          }}
+                        >
+                          <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1 }}>
+                            Monthly savings
+                          </div>
+                          <div style={{ fontSize: 11.5, fontWeight: 900, color: '#8B5CF6' }}>
+                            +{currencyService.format(mData.savings)}
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    <div
-                      style={{
-                        background: 'var(--bg-card)',
-                        border: '1px solid rgba(239, 68, 68, 0.25)',
-                        borderRadius: 8,
-                        padding: '4px 8px'
-                      }}
-                    >
-                      <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1 }}>
-                        Monthly outflow
+                    {/* Row 2: Expected */}
+                    <div>
+                      <div style={{ fontSize: 9, fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 3 }}>
+                        Expected
                       </div>
-                      <div style={{ fontSize: 11.5, fontWeight: 900, color: '#EF4444' }}>
-                        -{currencyService.format(showExpectedAmounts ? mData.expectedExpense : mData.expense)}
-                      </div>
-                    </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                        <div
+                          style={{
+                            background: 'var(--bg-card)',
+                            border: '1px solid rgba(16, 185, 129, 0.25)',
+                            borderRadius: 8,
+                            padding: '4px 8px'
+                          }}
+                        >
+                          <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1 }}>
+                            Monthly income
+                          </div>
+                          <div style={{ fontSize: 11.5, fontWeight: 900, color: '#10B981' }}>
+                            +{currencyService.format(mData.expectedIncome)}
+                          </div>
+                        </div>
 
-                    <div
-                      style={{
-                        background: 'var(--bg-card)',
-                        border: '1px solid rgba(139, 92, 246, 0.25)',
-                        borderRadius: 8,
-                        padding: '4px 8px'
-                      }}
-                    >
-                      <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1 }}>
-                        Monthly savings
-                      </div>
-                      <div style={{ fontSize: 11.5, fontWeight: 900, color: '#8B5CF6' }}>
-                        +{currencyService.format(showExpectedAmounts ? (mData.expectedSavings || mData.savings) : mData.savings)}
+                        <div
+                          style={{
+                            background: 'var(--bg-card)',
+                            border: '1px solid rgba(239, 68, 68, 0.25)',
+                            borderRadius: 8,
+                            padding: '4px 8px'
+                          }}
+                        >
+                          <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1 }}>
+                            Monthly outflow
+                          </div>
+                          <div style={{ fontSize: 11.5, fontWeight: 900, color: '#EF4444' }}>
+                            -{currencyService.format(mData.expectedExpense)}
+                          </div>
+                        </div>
+
+                        <div
+                          style={{
+                            background: 'var(--bg-card)',
+                            border: '1px solid rgba(139, 92, 246, 0.25)',
+                            borderRadius: 8,
+                            padding: '4px 8px'
+                          }}
+                        >
+                          <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1 }}>
+                            Monthly savings
+                          </div>
+                          <div style={{ fontSize: 11.5, fontWeight: 900, color: '#8B5CF6' }}>
+                            +{currencyService.format(mData.expectedSavings || mData.savings)}
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
