@@ -581,6 +581,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
   const inputStyle: React.CSSProperties = {
     width: '100%',
+    minWidth: 0,
+    maxWidth: '100%',
+    boxSizing: 'border-box',
     padding: '10px 14px',
     background: 'var(--bg-input, #161f30)',
     border: '1px solid var(--border-color, rgba(255, 255, 255, 0.1))',
@@ -591,6 +594,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
   };
 
+  const selectStyle: React.CSSProperties = {
+    ...inputStyle,
+    cursor: 'pointer',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  };
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
@@ -598,6 +609,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         style={{
           width: '100%',
           maxWidth: 520,
+          boxSizing: 'border-box',
+          overflowX: 'hidden',
           border: `1px solid ${activeConfig.cardBorder}`,
           boxShadow: activeConfig.cardShadow,
         }}
@@ -745,7 +758,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Row 1: Date & Amount */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
             <div>
               <label
                 style={{
@@ -893,7 +906,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           </div>
 
           {/* Row 2: Category & Subcategory */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
             <div>
               <label
                 style={{
@@ -1009,11 +1022,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: paymentMode !== 'cash' ? '1fr 1fr' : '1fr',
+              gridTemplateColumns: paymentMode !== 'cash' ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)',
               gap: 12,
             }}
           >
-            <div>
+            <div style={{ minWidth: 0 }}>
               <label
                 style={{
                   fontSize: 12,
@@ -1051,10 +1064,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     );
                   }
                 }}
-                style={{
-                  ...inputStyle,
-                  cursor: 'pointer',
-                }}
+                style={selectStyle}
                 onFocus={(e) => {
                   e.currentTarget.style.borderColor = activeConfig.borderColor;
                   e.currentTarget.style.boxShadow = `0 0 0 3px ${activeConfig.bg}`;
@@ -1073,7 +1083,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </div>
 
             {paymentMode === 'debit' && (
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label
                   style={{
                     fontSize: 12,
@@ -1088,10 +1098,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 <select
                   value={selectedDebitCard}
                   onChange={(e) => setSelectedDebitCard(e.target.value)}
-                  style={{
-                    ...inputStyle,
-                    cursor: 'pointer',
-                  }}
+                  style={selectStyle}
                 >
                   {(() => {
                     const allDebitCards = bankAccounts.flatMap(acc =>
@@ -1112,7 +1119,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             )}
 
             {paymentMode === 'upi' && (
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label
                   style={{
                     fontSize: 12,
@@ -1127,10 +1134,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 <select
                   value={upiApp}
                   onChange={(e) => setUpiApp(e.target.value)}
-                  style={{
-                    ...inputStyle,
-                    cursor: 'pointer',
-                  }}
+                  style={selectStyle}
                 >
                   {UPI_APPS.map((app) => (
                     <option key={app.value} value={app.value}>
@@ -1142,7 +1146,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             )}
 
             {paymentMode === 'bank_transfer' && (
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label
                   style={{
                     fontSize: 12,
@@ -1157,10 +1161,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 <select
                   value={selectedBankMode}
                   onChange={(e) => setSelectedBankMode(e.target.value)}
-                  style={{
-                    ...inputStyle,
-                    cursor: 'pointer',
-                  }}
+                  style={selectStyle}
                 >
                   {bankAccounts.length > 0 ? (
                     bankAccounts.map((acc) => {
@@ -1179,7 +1180,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             )}
 
             {paymentMode === 'credit' && (
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label
                   style={{
                     fontSize: 12,
@@ -1194,10 +1195,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 <select
                   value={card}
                   onChange={(e) => setCard(e.target.value)}
-                  style={{
-                    ...inputStyle,
-                    cursor: 'pointer',
-                  }}
+                  style={selectStyle}
                   onFocus={(e) => {
                     e.currentTarget.style.borderColor = activeConfig.borderColor;
                     e.currentTarget.style.boxShadow = `0 0 0 3px ${activeConfig.bg}`;
