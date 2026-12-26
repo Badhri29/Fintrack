@@ -9,9 +9,12 @@ import {
   CalendarDays,
   Target,
   TrendingUp,
+  X,
+  Trash2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { budgetService } from '../services/budgetService';
 import { currencyService } from '../services/currencyService';
 import { cardService, type CardModel } from '../services/cardService';
 import { loanService, type LoanModel, calculateLoanEMIs, generateEmiSchedule } from '../services/loanService';
@@ -560,6 +563,169 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [selectedDateRange, setSelectedDateRange] = useState<{ start: Date; end: Date }>({ start: today, end: today });
   const [isDraggingDates, setIsDraggingDates] = useState<boolean>(false);
   const [dragStartDate, setDragStartDate] = useState<Date | null>(null);
+
+  // Editable Actual Transaction Modal State
+  const [editingActualTx, setEditingActualTx] = useState<any | null>(null);
+  const [actualForm, setActualForm] = useState({
+    date: '',
+    type: 'expense' as 'income' | 'expense' | 'savings',
+    category: '',
+    subcategory: '',
+    amount: '',
+    description: '',
+    paymentMode: 'UPI'
+  });
+  const [isSavingActual, setIsSavingActual] = useState<boolean>(false);
+
+  // Add / Edit Expected (Planned) Item Modal State
+  const [expectedModalMode, setExpectedModalMode] = useState<'add' | 'edit' | null>(null);
+  const [editingExpectedItem, setEditingExpectedItem] = useState<PlannedItem | null>(null);
+  const [expectedForm, setExpectedForm] = useState({
+    date: '',
+    type: 'expense' as 'income' | 'expense' | 'savings',
+    category: '',
+    subcategory: '',
+    name: '',
+    amount: '',
+    paymentMode: 'Bank Transfer'
+  });
+
+  const handleOpenEditActual = (t: any) => {
+    const tType = String(t.type || 'expense').toLowerCase();
+    const normType: 'income' | 'expense' | 'savings' =
+      tType === 'income' ? 'income' : tType === 'savings' ? 'savings' : 'expense';
+    setEditingActualTx(t);
+    setActualForm({
+      date: String(t.date || '').slice(0, 10),
+      type: normType,
+      category: t.category || '',
+      subcategory: t.subcategory || '',
+      amount: String(t.amount || ''),
+      description: t.description || '',
+      paymentMode: t.paymentMode || 'UPI'
+    });
+  };
+
+  const handleSaveActualEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingActualTx) return;
+    setIsSavingActual(true);
+    try {
+      await api.put(`/transactions/${editingActualTx.id}`, {
+        date: actualForm.date,
+        type: actualForm.type,
+        category: actualForm.category,
+        subcategory: actualForm.subcategory,
+        amount: Number(actualForm.amount) || 0,
+        description: actualForm.description,
+        paymentMode: actualForm.paymentMode
+      });
+      window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
+      setEditingActualTx(null);
+    } catch (err) {
+      console.error('Failed to update transaction:', err);
+    } finally {
+      setIsSavingActual(false);
+    }
+  };
+
+  const handleDeleteActual = async () => {
+    if (!editingActualTx) return;
+    setIsSavingActual(true);
+    try {
+      await api.delete(`/transactions/${editingActualTx.id}`);
+      window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
+      setEditingActualTx(null);
+    } catch (err) {
+      console.error('Failed to delete transaction:', err);
+    } finally {
+      setIsSavingActual(false);
+    }
+  };
+
+  const handleOpenAddExpected = () => {
+    const anchorDate = selectedDateRange?.end || new Date();
+    setEditingExpectedItem(null);
+    setExpectedForm({
+      date: dateToYmd(anchorDate),
+      type: 'expense',
+      category: 'General',
+      subcategory: '',
+      name: '',
+      amount: '',
+      paymentMode: 'Bank Transfer'
+    });
+    setExpectedModalMode('add');
+  };
+
+  const handleOpenEditExpected = (plan: PlannedItem) => {
+    setEditingExpectedItem(plan);
+    setExpectedForm({
+      date: plan.dateStr || dateToYmd(new Date()),
+      type: plan.type || 'expense',
+      category: plan.category || 'General',
+      subcategory: plan.subcategory || '',
+      name: plan.name || '',
+      amount: String(plan.amount || ''),
+      paymentMode: plan.paymentMode || 'Bank Transfer'
+    });
+    setExpectedModalMode('edit');
+  };
+
+  const handleSaveExpected = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parts = expectedForm.date.split('-').map(Number);
+    const yr = parts[0] || new Date().getFullYear();
+    const mo = (parts[1] || 1) - 1;
+    const dy = parts[2] || 1;
+    const bMap = budgetService.getBudgetMap(yr, user?.email);
+
+    if (expectedModalMode === 'edit' && editingExpectedItem) {
+      for (const k of Object.keys(bMap)) {
+        if (Array.isArray(bMap[k])) {
+          bMap[k] = bMap[k].filter((item: any) => String(item.id) !== String(editingExpectedItem.id));
+        }
+      }
+    }
+
+    const targetKey = `${expectedForm.type}:${expectedForm.category || 'General'}:${expectedForm.subcategory || expectedForm.name || 'Planned'}`;
+    if (!Array.isArray(bMap[targetKey])) {
+      bMap[targetKey] = [];
+    }
+    bMap[targetKey].push({
+      id: editingExpectedItem?.id || `exp-${Date.now()}`,
+      name: expectedForm.name || expectedForm.category || 'Planned Item',
+      amount: Number(expectedForm.amount) || 0,
+      month: mo,
+      day: dy,
+      date: expectedForm.date,
+      type: expectedForm.type,
+      category: expectedForm.category || 'General',
+      subcategory: expectedForm.subcategory || '',
+      paymentMode: expectedForm.paymentMode || 'Bank Transfer'
+    });
+
+    budgetService.saveBudgetMap(yr, bMap, user?.email);
+    window.dispatchEvent(new CustomEvent('fintrack-budget-changed'));
+    setExpectedModalMode(null);
+    setEditingExpectedItem(null);
+  };
+
+  const handleDeleteExpected = () => {
+    if (!editingExpectedItem) return;
+    const parts = (editingExpectedItem.dateStr || expectedForm.date).split('-').map(Number);
+    const yr = parts[0] || new Date().getFullYear();
+    const bMap = budgetService.getBudgetMap(yr, user?.email);
+    for (const k of Object.keys(bMap)) {
+      if (Array.isArray(bMap[k])) {
+        bMap[k] = bMap[k].filter((item: any) => String(item.id) !== String(editingExpectedItem.id));
+      }
+    }
+    budgetService.saveBudgetMap(yr, bMap, user?.email);
+    window.dispatchEvent(new CustomEvent('fintrack-budget-changed'));
+    setExpectedModalMode(null);
+    setEditingExpectedItem(null);
+  };
 
   // Expected amounts display toggle (persisted in localStorage)
   const [showExpectedAmounts, setShowExpectedAmounts] = useState<boolean>(() => {
@@ -2778,6 +2944,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     return (
                       <div
                         key={t.id}
+                        onClick={() => handleOpenEditActual(t)}
+                        title="Click to edit or delete transaction"
                         style={{
                           background: 'var(--bg-card)',
                           border: '1px solid var(--border-color)',
@@ -2787,6 +2955,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           gap: 10,
+                          cursor: 'pointer',
                           transition: 'all 0.15s ease'
                         }}
                       >
@@ -2965,6 +3134,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     return (
                       <div
                         key={plan.id}
+                        onClick={() => handleOpenEditExpected(plan)}
+                        title="Click to edit or delete expected item"
                         style={{
                           background: 'var(--bg-secondary)',
                           border: '1px dashed rgba(148, 163, 184, 0.35)',
@@ -2974,6 +3145,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           gap: 10,
+                          cursor: 'pointer',
                           transition: 'all 0.15s ease'
                         }}
                       >
@@ -2998,7 +3170,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               style={{
                                 fontSize: 12.5,
                                 fontWeight: 600,
-                                color: '#CBD5E1',
+                                color: 'var(--text-secondary)',
                                 whiteSpace: 'nowrap',
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis'
@@ -3046,19 +3218,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             </div>
           </div>
 
-          {/* Bottom Action Button */}
-          <div style={{ marginTop: 6, flexShrink: 0 }}>
+          {/* Bottom Action Buttons: Record Actual + Add Expected */}
+          <div style={{ marginTop: 6, flexShrink: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <button
               type="button"
               onClick={() => onOpenNewTransaction?.()}
               style={{
                 width: '100%',
-                padding: '7px 12px',
+                padding: '7px 10px',
                 borderRadius: 8,
                 border: 'none',
                 background: 'linear-gradient(135deg, #1E40AF 0%, #2563EB 100%)',
                 color: '#FFFFFF',
-                fontSize: 11.5,
+                fontSize: 11,
                 fontWeight: 800,
                 cursor: 'pointer',
                 display: 'flex',
@@ -3069,16 +3241,209 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 transition: 'all 0.15s ease'
               }}
             >
-              <Plus size={15} />
-              <span>
-                {isSingleDateSelected
-                  ? `Record Transaction on ${singleDateFullMonthDay}`
-                  : `Record Transaction in Range`}
-              </span>
+              <Plus size={14} />
+              <span>Record Actual</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenAddExpected}
+              style={{
+                width: '100%',
+                padding: '7px 10px',
+                borderRadius: 8,
+                border: '1px dashed rgba(148, 163, 184, 0.5)',
+                background: 'var(--bg-secondary)',
+                color: 'var(--text-secondary)',
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <Plus size={14} />
+              <span>Add Expected</span>
             </button>
           </div>
         </div>
       </div>
+
+      {/* Modal: Edit / Delete Actual Transaction */}
+      {editingActualTx && (
+        <div
+          className="modal-overlay"
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.65)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: 16 }}
+          onClick={() => setEditingActualTx(null)}
+        >
+          <div
+            className="modal-content"
+            style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', borderRadius: 16, width: '100%', maxWidth: 460, padding: 24, boxShadow: 'var(--glass-shadow)' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--text-primary)' }}>
+                Edit Actual Transaction
+              </h3>
+              <button type="button" onClick={() => setEditingActualTx(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveActualEdit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Date</label>
+                  <input type="date" className="modal-input" value={actualForm.date} onChange={e => setActualForm(f => ({ ...f, date: e.target.value }))} required style={{ width: '100%' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Type</label>
+                  <select className="modal-select" value={actualForm.type} onChange={e => setActualForm(f => ({ ...f, type: e.target.value as any }))} style={{ width: '100%' }}>
+                    <option value="income">Income</option>
+                    <option value="expense">Expense</option>
+                    <option value="savings">Savings</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Category</label>
+                  <input type="text" className="modal-input" value={actualForm.category} onChange={e => setActualForm(f => ({ ...f, category: e.target.value }))} required style={{ width: '100%' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Subcategory</label>
+                  <input type="text" className="modal-input" value={actualForm.subcategory} onChange={e => setActualForm(f => ({ ...f, subcategory: e.target.value }))} style={{ width: '100%' }} />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Amount</label>
+                  <input type="number" step="0.01" className="modal-input" value={actualForm.amount} onChange={e => setActualForm(f => ({ ...f, amount: e.target.value }))} required style={{ width: '100%' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Payment Mode</label>
+                  <input type="text" className="modal-input" value={actualForm.paymentMode} onChange={e => setActualForm(f => ({ ...f, paymentMode: e.target.value }))} style={{ width: '100%' }} />
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Description</label>
+                <input type="text" className="modal-input" value={actualForm.description} onChange={e => setActualForm(f => ({ ...f, description: e.target.value }))} style={{ width: '100%' }} />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                <button
+                  type="button"
+                  onClick={handleDeleteActual}
+                  disabled={isSavingActual}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(239, 68, 68, 0.35)', background: 'rgba(239, 68, 68, 0.12)', color: '#EF4444', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  <Trash2 size={14} />
+                  <span>Delete</span>
+                </button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="btn-secondary" onClick={() => setEditingActualTx(null)} style={{ padding: '8px 14px', fontSize: 12 }}>Cancel</button>
+                  <button type="submit" className="btn-primary" disabled={isSavingActual} style={{ padding: '8px 16px', fontSize: 12 }}>
+                    {isSavingActual ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Add / Edit / Delete Expected (Planned) Item */}
+      {expectedModalMode && (
+        <div
+          className="modal-overlay"
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.65)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: 16 }}
+          onClick={() => setExpectedModalMode(null)}
+        >
+          <div
+            className="modal-content"
+            style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', borderRadius: 16, width: '100%', maxWidth: 460, padding: 24, boxShadow: 'var(--glass-shadow)' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--text-primary)' }}>
+                {expectedModalMode === 'add' ? 'Add Expected Transaction' : 'Edit Expected Transaction'}
+              </h3>
+              <button type="button" onClick={() => setExpectedModalMode(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveExpected} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Scheduled Date</label>
+                  <input type="date" className="modal-input" value={expectedForm.date} onChange={e => setExpectedForm(f => ({ ...f, date: e.target.value }))} required style={{ width: '100%' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Type</label>
+                  <select className="modal-select" value={expectedForm.type} onChange={e => setExpectedForm(f => ({ ...f, type: e.target.value as any }))} style={{ width: '100%' }}>
+                    <option value="income">Expected Income</option>
+                    <option value="expense">Expected Expense</option>
+                    <option value="savings">Expected Savings</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Category</label>
+                  <input type="text" className="modal-input" value={expectedForm.category} onChange={e => setExpectedForm(f => ({ ...f, category: e.target.value }))} required style={{ width: '100%' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Subcategory</label>
+                  <input type="text" className="modal-input" value={expectedForm.subcategory} onChange={e => setExpectedForm(f => ({ ...f, subcategory: e.target.value }))} style={{ width: '100%' }} />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Expected Amount</label>
+                  <input type="number" step="0.01" className="modal-input" value={expectedForm.amount} onChange={e => setExpectedForm(f => ({ ...f, amount: e.target.value }))} required style={{ width: '100%' }} />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Payment Mode</label>
+                  <input type="text" className="modal-input" value={expectedForm.paymentMode} onChange={e => setExpectedForm(f => ({ ...f, paymentMode: e.target.value }))} style={{ width: '100%' }} />
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Title / Description</label>
+                <input type="text" className="modal-input" placeholder="e.g. Monthly Rent, Salary..." value={expectedForm.name} onChange={e => setExpectedForm(f => ({ ...f, name: e.target.value }))} required style={{ width: '100%' }} />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                {expectedModalMode === 'edit' ? (
+                  <button
+                    type="button"
+                    onClick={handleDeleteExpected}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(239, 68, 68, 0.35)', background: 'rgba(239, 68, 68, 0.12)', color: '#EF4444', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    <Trash2 size={14} />
+                    <span>Delete</span>
+                  </button>
+                ) : <div />}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="btn-secondary" onClick={() => setExpectedModalMode(null)} style={{ padding: '8px 14px', fontSize: 12 }}>Cancel</button>
+                  <button type="submit" className="btn-primary" style={{ padding: '8px 16px', fontSize: 12 }}>
+                    {expectedModalMode === 'add' ? 'Add Expected' : 'Save Changes'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
