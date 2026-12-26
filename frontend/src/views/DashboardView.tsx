@@ -156,8 +156,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
   // Percentage Basis for Combined & Actual Modes: default to 'income' as requested
   const [pctBasis, setPctBasis] = useState<'estimate' | 'income'>('income');
 
-  // Smooth Trend Chart Metric: 'savings' | 'income' | 'expense' | 'net' (Point 5)
-  const [trendMetric, setTrendMetric] = useState<'savings' | 'income' | 'expense' | 'net'>('savings');
+  // Smooth Trend Chart Metric: 'income' | 'expense' | 'savings' | 'net' (Income first by default)
+  type GraphDuration = '3m' | '6m' | '12m' | '3y' | '5y' | 'overall';
+  const [trendMetric, setTrendMetric] = useState<'savings' | 'income' | 'expense' | 'net'>('income');
+  const [trendDuration, setTrendDuration] = useState<GraphDuration>('12m');
+
+  // Credit Card Overview Inner Section 2 (Expandable Graph, collapsed by default)
+  const [isCcGraphExpanded, setIsCcGraphExpanded] = useState<boolean>(false);
+  const [ccGraphDuration, setCcGraphDuration] = useState<GraphDuration>('12m');
+  const [selectedCcGraphCardId, setSelectedCcGraphCardId] = useState<string>('all');
 
   // Drag-to-select Months State (Point 1)
   const [isDraggingMonths, setIsDraggingMonths] = useState<boolean>(false);
@@ -896,49 +903,138 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
     };
   }, [monthlyTrades, currencyTick]);
 
-  // Smooth Cumulative Trend Chart Data (Jan..Dec) matching Image 3!
+  // Helper to build month timeline slots for 3M, 6M, 12M, 3Y, 5Y, Overall
+  const buildDurationMonths = (duration: GraphDuration) => {
+    const now = new Date();
+    const anchorMonth = selectedYear === now.getFullYear() ? now.getMonth() : 11;
+    const slots: { year: number; month: number; label: string }[] = [];
+
+    if (duration === '12m') {
+      for (let m = 0; m < 12; m++) {
+        slots.push({ year: selectedYear, month: m, label: MONTH_NAMES[m] });
+      }
+      return slots;
+    }
+
+    if (duration === '3m' || duration === '6m') {
+      const count = duration === '3m' ? 3 : 6;
+      for (let i = count - 1; i >= 0; i--) {
+        const d = new Date(selectedYear, anchorMonth - i, 1);
+        const y = d.getFullYear();
+        const m = d.getMonth();
+        const yrShort = String(y).slice(-2);
+        slots.push({
+          year: y,
+          month: m,
+          label: y === selectedYear ? MONTH_NAMES[m] : `${MONTH_NAMES[m]} '${yrShort}`
+        });
+      }
+      return slots;
+    }
+
+    if (duration === '3y' || duration === '5y') {
+      const yearsCount = duration === '3y' ? 3 : 5;
+      const startYear = selectedYear - (yearsCount - 1);
+      for (let y = startYear; y <= selectedYear; y++) {
+        const yrShort = String(y).slice(-2);
+        const maxM = y === selectedYear ? anchorMonth : 11;
+        for (let m = 0; m <= maxM; m++) {
+          slots.push({ year: y, month: m, label: `${MONTH_NAMES[m]} '${yrShort}` });
+        }
+      }
+      return slots;
+    }
+
+    // 'overall': from earliest transaction year up to selectedYear
+    let minYear = selectedYear;
+    transactions.forEach(t => {
+      const p = parseDate(t.date);
+      if (p && p.year >= 2000 && p.year < minYear) {
+        minYear = p.year;
+      }
+    });
+    for (let y = minYear; y <= selectedYear; y++) {
+      const yrShort = String(y).slice(-2);
+      const maxM = y === selectedYear ? 11 : 11;
+      for (let m = 0; m <= maxM; m++) {
+        slots.push({
+          year: y,
+          month: m,
+          label: minYear === selectedYear ? MONTH_NAMES[m] : `${MONTH_NAMES[m]} '${yrShort}`
+        });
+      }
+    }
+    return slots;
+  };
+
+  // Smooth Cumulative Trend Chart Data across selected duration
+  const trendMonths = useMemo(
+    () => buildDurationMonths(trendDuration),
+    [trendDuration, selectedYear, transactions]
+  );
+
   const smoothTrendChartData = useMemo(() => {
     let cumEst = 0;
     let cumAct = 0;
     const estCumulative: number[] = [];
     const actCumulative: number[] = [];
 
-    for (let m = 0; m < 12; m++) {
+    // Cache resolved budgets per year for multi-year durations
+    const budgetsByYear: Record<number, ReturnType<typeof resolveSectionAndCategoryBudgets>> = {
+      [selectedYear]: resolvedBudgets
+    };
+    const getYearBudgets = (yr: number) => {
+      if (!budgetsByYear[yr]) {
+        const txMap = budgetService.getBudgetMap(yr, user?.email);
+        budgetsByYear[yr] = resolveSectionAndCategoryBudgets({
+          userEmail: user?.email,
+          apiCategories: backendCategories,
+          apiSubcategories: backendSubcategories,
+          transactions,
+          budgetTxMap: txMap,
+          budgetDirectMap: {}
+        });
+      }
+      return budgetsByYear[yr];
+    };
+
+    trendMonths.forEach(({ year: yr, month: m }) => {
       let mEst = 0;
       let mAct = 0;
+      const yrBudgets = getYearBudgets(yr);
 
       if (trendMetric === 'income') {
-        mEst += resolvedBudgets.sectionMonthlyTotals.income[m] || 0;
+        mEst += yrBudgets.sectionMonthlyTotals.income[m] || 0;
         transactions.forEach(t => {
           const p = parseDate(t.date);
-          if (p && p.year === selectedYear && p.month === m && getSectionForTransaction(t) === 'income') {
+          if (p && p.year === yr && p.month === m && getSectionForTransaction(t) === 'income') {
             mAct += (Number(t.amount) || 0);
           }
         });
       } else if (trendMetric === 'expense') {
-        mEst += resolvedBudgets.sectionMonthlyTotals.expense[m] || 0;
+        mEst += yrBudgets.sectionMonthlyTotals.expense[m] || 0;
         transactions.forEach(t => {
           const p = parseDate(t.date);
-          if (p && p.year === selectedYear && p.month === m && getSectionForTransaction(t) === 'expense') {
+          if (p && p.year === yr && p.month === m && getSectionForTransaction(t) === 'expense') {
             mAct += (Number(t.amount) || 0);
           }
         });
       } else if (trendMetric === 'savings') {
-        mEst += resolvedBudgets.sectionMonthlyTotals.savings[m] || 0;
+        mEst += yrBudgets.sectionMonthlyTotals.savings[m] || 0;
         transactions.forEach(t => {
           const p = parseDate(t.date);
-          if (p && p.year === selectedYear && p.month === m && getSectionForTransaction(t) === 'savings') {
+          if (p && p.year === yr && p.month === m && getSectionForTransaction(t) === 'savings') {
             mAct += (Number(t.amount) || 0);
           }
         });
       } else {
         // Net Surplus (Income - Expense)
-        let incEst = resolvedBudgets.sectionMonthlyTotals.income[m] || 0;
-        let expEst = resolvedBudgets.sectionMonthlyTotals.expense[m] || 0;
+        const incEst = yrBudgets.sectionMonthlyTotals.income[m] || 0;
+        const expEst = yrBudgets.sectionMonthlyTotals.expense[m] || 0;
         let incAct = 0, expAct = 0;
         transactions.forEach(t => {
           const p = parseDate(t.date);
-          if (p && p.year === selectedYear && p.month === m) {
+          if (p && p.year === yr && p.month === m) {
             const sec = getSectionForTransaction(t);
             if (sec === 'income') incAct += (Number(t.amount) || 0);
             if (sec === 'expense') expAct += (Number(t.amount) || 0);
@@ -953,7 +1049,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
 
       estCumulative.push(Math.round(cumEst));
       actCumulative.push(Math.round(cumAct));
-    }
+    });
 
     const primaryColor = trendMetric === 'income' ? '#10B981' : trendMetric === 'expense' ? '#EF4444' : '#3B82F6';
     const metricName = trendMetric === 'savings' ? 'Savings' : trendMetric === 'income' ? 'Income' : trendMetric === 'expense' ? 'Expenses' : 'Net Surplus';
@@ -1048,10 +1144,63 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
     }
 
     return {
-      labels: MONTH_NAMES,
+      labels: trendMonths.map(s => s.label),
       datasets
     };
-  }, [resolvedBudgets, transactions, selectedYear, trendMetric, dashboardMode, currencyTick]);
+  }, [resolvedBudgets, transactions, selectedYear, trendMetric, trendMonths, dashboardMode, currencyTick, backendCategories, backendSubcategories, user?.email]);
+
+  // Credit Card Usage Graph Data (Inner Section 2 of Credit Card Overview)
+  const ccGraphMonths = useMemo(
+    () => buildDurationMonths(ccGraphDuration),
+    [ccGraphDuration, selectedYear, transactions]
+  );
+
+  const ccUsageChartData = useMemo(() => {
+    const targetCards = selectedCcGraphCardId === 'all'
+      ? cardStats
+      : cardStats.filter(c => c.id === selectedCcGraphCardId);
+
+    const datasets = targetCards.map(card => {
+      const accent = card.accent || '#3B82F6';
+      const monthlyData = ccGraphMonths.map(({ year: yr, month: m }) => {
+        const spent = transactions.reduce((sum, t) => {
+          const pm = String(t.paymentMode || '').toLowerCase();
+          if (pm !== 'credit') return sum;
+          const p = parseDate(t.date);
+          if (!p || p.year !== yr || p.month !== m) return sum;
+          const cardField = String(t.card || t.description || '').toLowerCase();
+          const cardNameLower = card.name.toLowerCase();
+          const isCardMatch = cardField.includes(cardNameLower) ||
+            (card.name.includes('Regalia') && cardField.includes('regalia')) ||
+            (card.name.includes('Amazon') && (cardField.includes('amazon') || cardField.includes('icici'))) ||
+            (card.name.includes('SBI') && (cardField.includes('sbi') || cardField.includes('blinkit'))) ||
+            (card.name.includes('Magnus') && (cardField.includes('magnus') || cardField.includes('axis')));
+          return isCardMatch ? sum + (Number(t.amount) || 0) : sum;
+        }, 0);
+        return Math.round(currencyService.convertFromBase(spent));
+      });
+
+      const isSingle = targetCards.length === 1;
+      return {
+        label: `${card.name} (••${card.last4})`,
+        data: monthlyData,
+        borderColor: accent,
+        borderWidth: 2.5,
+        fill: isSingle,
+        backgroundColor: isSingle ? `${accent}26` : 'transparent',
+        tension: 0.4,
+        cubicInterpolationMode: 'monotone' as const,
+        pointRadius: ccGraphMonths.length <= 12 ? 3 : 0,
+        pointHoverRadius: 6,
+        pointBackgroundColor: accent
+      };
+    });
+
+    return {
+      labels: ccGraphMonths.map(s => s.label),
+      datasets
+    };
+  }, [cardStats, selectedCcGraphCardId, ccGraphMonths, transactions, currencyTick]);
 
   // Smooth Chart config
   const smoothChartOptions: any = {
@@ -1106,26 +1255,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
   // High-level statistics for the Full-Width Growth Trend Panel (Point 4)
   const trendStats = useMemo(() => {
     const monthlyVals: number[] = [];
-    for (let m = 0; m < 12; m++) {
+    trendMonths.forEach(({ year: yr, month: m }) => {
       let val = 0;
       if (trendMetric === 'income') {
         transactions.forEach(t => {
           const p = parseDate(t.date);
-          if (p && p.year === selectedYear && p.month === m && getSectionForTransaction(t) === 'income') {
+          if (p && p.year === yr && p.month === m && getSectionForTransaction(t) === 'income') {
             val += (Number(t.amount) || 0);
           }
         });
       } else if (trendMetric === 'expense') {
         transactions.forEach(t => {
           const p = parseDate(t.date);
-          if (p && p.year === selectedYear && p.month === m && getSectionForTransaction(t) === 'expense') {
+          if (p && p.year === yr && p.month === m && getSectionForTransaction(t) === 'expense') {
             val += (Number(t.amount) || 0);
           }
         });
       } else if (trendMetric === 'savings') {
         transactions.forEach(t => {
           const p = parseDate(t.date);
-          if (p && p.year === selectedYear && p.month === m && getSectionForTransaction(t) === 'savings') {
+          if (p && p.year === yr && p.month === m && getSectionForTransaction(t) === 'savings') {
             val += (Number(t.amount) || 0);
           }
         });
@@ -1134,7 +1283,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
         let inc = 0, exp = 0;
         transactions.forEach(t => {
           const p = parseDate(t.date);
-          if (p && p.year === selectedYear && p.month === m) {
+          if (p && p.year === yr && p.month === m) {
             const sec = getSectionForTransaction(t);
             if (sec === 'income') inc += (Number(t.amount) || 0);
             else if (sec === 'expense') exp += (Number(t.amount) || 0);
@@ -1143,10 +1292,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
         val = inc - exp;
       }
       monthlyVals.push(val);
-    }
+    });
 
     const total = monthlyVals.reduce((a, b) => a + b, 0);
-    const avg = Math.round(total / 12);
+    const avg = monthlyVals.length > 0 ? Math.round(total / monthlyVals.length) : 0;
     let peakVal = -Infinity;
     let peakMonthIdx = 0;
     monthlyVals.forEach((v, idx) => {
@@ -1160,9 +1309,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
       total,
       avg,
       peakVal: peakVal === -Infinity ? 0 : peakVal,
-      peakMonth: MONTH_NAMES[peakMonthIdx]
+      peakMonth: trendMonths[peakMonthIdx]?.label || MONTH_NAMES[0]
     };
-  }, [transactions, selectedYear, trendMetric, currencyTick]);
+  }, [transactions, trendMonths, trendMetric, currencyTick]);
 
   if (loading && transactions.length === 0) {
     return (
@@ -2814,16 +2963,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
         })}
       </div>
 
-      {/* 5. CREDIT CARD OVERVIEW PANEL (Point 3 - Matching User Image 2 Mockup!) */}
+      {/* 5. CREDIT CARD OVERVIEW PANEL (Section 1: Outer tinted container -> Inner Section 1: Cards Row + Inner Section 2: Expandable Usage Graph) */}
       <div
         className="credit-card-overview-panel"
         style={{
-          background: 'var(--bg-secondary)',
-          border: '1px solid var(--border-color)',
-          borderRadius: 14,
+          background: isLight
+            ? 'linear-gradient(135deg, rgba(99, 102, 241, 0.06) 0%, rgba(241, 245, 249, 0.95) 100%)'
+            : 'linear-gradient(135deg, rgba(99, 102, 241, 0.10) 0%, rgba(15, 23, 42, 0.78) 100%)',
+          border: '1px solid rgba(99, 102, 241, 0.25)',
+          borderRadius: 16,
           padding: '18px 22px',
           marginBottom: 28,
-          boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
+          boxShadow: isLight ? '0 4px 18px rgba(15, 23, 42, 0.05)' : '0 8px 24px rgba(0, 0, 0, 0.22)'
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
@@ -2838,24 +2989,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
           </div>
         </div>
 
-        {/* Horizontal Card Grid matching Image 2 */}
+        {/* Inner Section 1: Horizontal Card Row (each card with its own distinct background) */}
         {creditCards.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '28px 16px', color: 'var(--text-secondary)', background: 'var(--card-bg)', borderRadius: 12, border: '1px dashed var(--border-color)' }}>
+          <div style={{ textAlign: 'center', padding: '28px 16px', color: 'var(--text-secondary)', background: 'var(--bg-card)', borderRadius: 12, border: '1px dashed var(--border-color)' }}>
             <p style={{ margin: '0 0 6px', fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>No credit cards added yet</p>
             <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
               Visit the Credit Cards tab to add your cards and track limits and expenditures.
             </p>
           </div>
         ) : (
+        <>
         <div className="dashboard-credit-cards-grid">
           {cardStats.map(card => {
             const accent = card.accent || '#3B82F6';
+            const isCardSelectedForGraph = selectedCcGraphCardId === card.id;
             return (
               <div
                 key={card.id}
+                onClick={() => setSelectedCcGraphCardId(prev => prev === card.id ? 'all' : card.id)}
+                title="Click to filter usage graph for this card"
                 style={{
-                  background: 'rgba(255, 255, 255, 0.02)',
-                  border: '1px solid var(--border-color)',
+                  background: isLight
+                    ? `linear-gradient(135deg, #FFFFFF 0%, ${accent}12 100%)`
+                    : `linear-gradient(135deg, rgba(30, 41, 59, 0.78) 0%, ${accent}1A 100%)`,
+                  border: isCardSelectedForGraph ? `1.5px solid ${accent}` : '1px solid var(--border-color)',
                   borderRadius: 12,
                   padding: '14px 16px',
                   display: 'flex',
@@ -2863,7 +3020,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                   gap: 8,
                   position: 'relative',
                   minWidth: 0,
-                  overflow: 'hidden'
+                  overflow: 'hidden',
+                  cursor: 'pointer',
+                  boxShadow: isCardSelectedForGraph
+                    ? `0 4px 16px ${accent}2E`
+                    : isLight
+                    ? '0 2px 8px rgba(15, 23, 42, 0.04)'
+                    : '0 2px 8px rgba(0, 0, 0, 0.18)',
+                  transition: 'all 0.2s ease'
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -2899,7 +3063,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                 </div>
 
                 {/* Card mini progress bar */}
-                <div style={{ height: 4, width: '100%', background: 'rgba(255, 255, 255, 0.08)', borderRadius: 2, overflow: 'hidden' }}>
+                <div style={{ height: 4, width: '100%', background: isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.08)', borderRadius: 2, overflow: 'hidden' }}>
                   <div
                     style={{
                       width: `${Math.min(100, card.usedPct)}%`,
@@ -2913,6 +3077,167 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
             );
           })}
         </div>
+
+        {/* Inner Section 2: Expandable / Collapsible Credit Card Usage Graph (Collapsed by default) */}
+        <div
+          style={{
+            marginTop: 16,
+            background: isLight ? 'rgba(255, 255, 255, 0.85)' : 'rgba(15, 23, 42, 0.55)',
+            border: '1px solid var(--border-color)',
+            borderRadius: 12,
+            overflow: 'hidden'
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setIsCcGraphExpanded(prev => !prev)}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '11px 16px',
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              color: 'var(--text-primary)',
+              gap: 10
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <TrendingUp size={15} color="var(--accent-indigo)" />
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+                Credit Card Usage Graph
+              </span>
+              <span
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: 'rgba(99, 102, 241, 0.14)',
+                  color: 'var(--accent-indigo)'
+                }}
+              >
+                {selectedCcGraphCardId === 'all'
+                  ? 'All Cards Combined'
+                  : (cardStats.find(c => c.id === selectedCcGraphCardId)?.name || 'Selected Card')} • {ccGraphDuration.toUpperCase()}
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
+              <span>{isCcGraphExpanded ? 'Hide Graph' : 'Show Graph'}</span>
+              <ChevronDown
+                size={15}
+                style={{
+                  transform: isCcGraphExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.2s ease'
+                }}
+              />
+            </div>
+          </button>
+
+          {isCcGraphExpanded && (
+            <div style={{ padding: '4px 16px 16px', borderTop: '1px solid var(--border-color)' }}>
+              {/* Controls: Card Filter + Duration Filter */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, margin: '12px 0 14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCcGraphCardId('all')}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 7,
+                      fontSize: 11.5,
+                      fontWeight: selectedCcGraphCardId === 'all' ? 700 : 500,
+                      cursor: 'pointer',
+                      border: selectedCcGraphCardId === 'all' ? '1px solid rgba(99, 102, 241, 0.5)' : '1px solid var(--border-color)',
+                      background: selectedCcGraphCardId === 'all' ? 'rgba(99, 102, 241, 0.16)' : 'transparent',
+                      color: selectedCcGraphCardId === 'all' ? 'var(--accent-indigo)' : 'var(--text-secondary)'
+                    }}
+                  >
+                    All Cards (Combined)
+                  </button>
+                  {cardStats.map(c => {
+                    const accent = c.accent || '#3B82F6';
+                    const active = selectedCcGraphCardId === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setSelectedCcGraphCardId(c.id)}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: 7,
+                          fontSize: 11.5,
+                          fontWeight: active ? 700 : 500,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          border: active ? `1px solid ${accent}` : '1px solid var(--border-color)',
+                          background: active ? `${accent}20` : 'transparent',
+                          color: active ? 'var(--text-primary)' : 'var(--text-secondary)'
+                        }}
+                      >
+                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: accent }} />
+                        <span>{c.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Duration Filter Pills */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    background: isLight ? 'rgba(0, 0, 0, 0.04)' : 'rgba(0, 0, 0, 0.25)',
+                    padding: '3px 4px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border-color)',
+                    flexWrap: 'wrap'
+                  }}
+                >
+                  {[
+                    { id: '3m', label: '3M' },
+                    { id: '6m', label: '6M' },
+                    { id: '12m', label: '12M' },
+                    { id: '3y', label: '3Y' },
+                    { id: '5y', label: '5Y' },
+                    { id: 'overall', label: 'Overall' }
+                  ].map(d => {
+                    const active = ccGraphDuration === d.id;
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setCcGraphDuration(d.id as GraphDuration)}
+                        style={{
+                          padding: '4px 9px',
+                          borderRadius: 6,
+                          fontSize: 11,
+                          fontWeight: active ? 700 : 500,
+                          border: 'none',
+                          cursor: 'pointer',
+                          background: active ? 'var(--accent-indigo)' : 'transparent',
+                          color: active ? '#FFFFFF' : 'var(--text-secondary)'
+                        }}
+                      >
+                        {d.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="dashboard-chart-canvas-container" style={{ width: '100%', height: 240, position: 'relative' }}>
+                <Line data={ccUsageChartData} options={smoothChartOptions} />
+              </div>
+            </div>
+          )}
+        </div>
+        </>
         )}
       </div>
 
@@ -2956,53 +3281,101 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                 Financial Growth & Trajectory Analytics
               </span>
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Continuous 12-month cumulative progression trajectory across {selectedYear} • {dashboardMode.toUpperCase()} MODE
+                Continuous {trendMonths.length}-month cumulative progression trajectory ({trendDuration === 'overall' ? 'Overall' : trendDuration.toUpperCase()}) • {dashboardMode.toUpperCase()} MODE
               </span>
             </div>
           </div>
 
-          {/* Quick Metric Pills */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              background: isLight ? 'rgba(0, 0, 0, 0.05)' : 'rgba(0, 0, 0, 0.25)',
-              padding: '4px 6px',
-              borderRadius: 10,
-              border: '1px solid var(--border-color)',
-              backdropFilter: 'blur(8px)'
-            }}
-          >
-            {[
-              { id: 'savings', label: 'Savings', color: '#3B82F6' },
-              { id: 'income', label: 'Income', color: '#10B981' },
-              { id: 'expense', label: 'Expenses', color: '#EF4444' },
-              { id: 'net', label: 'Net Surplus', color: '#8B5CF6' }
-            ].map(tab => {
-              const isActive = trendMetric === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setTrendMetric(tab.id as any)}
-                  style={{
-                    background: isActive ? `${tab.color}25` : 'transparent',
-                    border: isActive ? `1px solid ${tab.color}60` : '1px solid transparent',
-                    color: isActive ? tab.color : 'var(--text-secondary)',
-                    fontWeight: isActive ? 700 : 500,
-                    fontSize: 12,
-                    padding: '6px 14px',
-                    borderRadius: 8,
-                    cursor: 'pointer',
-                    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                    boxShadow: isActive ? `0 2px 10px ${tab.color}30` : 'none'
-                  }}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+          {/* Quick Category Pills (Income first by default) + Duration Filter Pills */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                background: isLight ? 'rgba(0, 0, 0, 0.05)' : 'rgba(0, 0, 0, 0.25)',
+                padding: '4px 6px',
+                borderRadius: 10,
+                border: '1px solid var(--border-color)',
+                backdropFilter: 'blur(8px)',
+                flexWrap: 'wrap'
+              }}
+            >
+              {[
+                { id: 'income', label: 'Income', color: '#10B981' },
+                { id: 'expense', label: 'Expenses', color: '#EF4444' },
+                { id: 'savings', label: 'Savings', color: '#3B82F6' },
+                { id: 'net', label: 'Net Surplus', color: '#8B5CF6' }
+              ].map(tab => {
+                const isActive = trendMetric === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setTrendMetric(tab.id as any)}
+                    style={{
+                      background: isActive ? `${tab.color}25` : 'transparent',
+                      border: isActive ? `1px solid ${tab.color}60` : '1px solid transparent',
+                      color: isActive ? tab.color : 'var(--text-secondary)',
+                      fontWeight: isActive ? 700 : 500,
+                      fontSize: 12,
+                      padding: '6px 14px',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                      boxShadow: isActive ? `0 2px 10px ${tab.color}30` : 'none'
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Duration Filter Pills: 3M, 6M, 12M (default), 3Y, 5Y, Overall */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                background: isLight ? 'rgba(0, 0, 0, 0.05)' : 'rgba(0, 0, 0, 0.25)',
+                padding: '4px 5px',
+                borderRadius: 10,
+                border: '1px solid var(--border-color)',
+                flexWrap: 'wrap'
+              }}
+            >
+              {[
+                { id: '3m', label: '3M' },
+                { id: '6m', label: '6M' },
+                { id: '12m', label: '12M' },
+                { id: '3y', label: '3Y' },
+                { id: '5y', label: '5Y' },
+                { id: 'overall', label: 'Overall' }
+              ].map(d => {
+                const active = trendDuration === d.id;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setTrendDuration(d.id as GraphDuration)}
+                    style={{
+                      padding: '5px 10px',
+                      borderRadius: 7,
+                      fontSize: 11.5,
+                      fontWeight: active ? 700 : 500,
+                      border: 'none',
+                      cursor: 'pointer',
+                      background: active ? 'var(--accent-indigo)' : 'transparent',
+                      color: active ? '#FFFFFF' : 'var(--text-secondary)',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    {d.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
@@ -3020,7 +3393,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
             }}
           >
             <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Cumulative Annual {trendMetric === 'savings' ? 'Savings' : trendMetric === 'income' ? 'Income' : trendMetric === 'expense' ? 'Expenses' : 'Surplus'}
+              Cumulative {trendDuration === 'overall' ? 'Overall' : trendDuration.toUpperCase()} {trendMetric === 'savings' ? 'Savings' : trendMetric === 'income' ? 'Income' : trendMetric === 'expense' ? 'Expenses' : 'Surplus'}
             </span>
             <span style={{ fontSize: 20, fontWeight: 800, color: 'var(--text-primary)' }}>
               {currencyService.format(trendStats.total)}
