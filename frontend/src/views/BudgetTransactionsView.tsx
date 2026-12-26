@@ -3596,7 +3596,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               <CalendarDays size={18} />
             </div>
             <div>
-              <h1 style={{ fontSize: 16, fontWeight: 800, margin: 0, color: '#F8FAFC' }}>
+              <h1 style={{ fontSize: 16, fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>
                 Budget & transactions
               </h1>
               <p style={{ fontSize: 10.5, color: '#94A3B8', margin: '2px 0 0' }}>
@@ -4004,7 +4004,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 return (
                   <div key={acc.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', background: 'rgba(59, 130, 246, 0.07)', borderRadius: 8, border: '1px solid rgba(59, 130, 246, 0.12)' }}>
                     <div>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: '#F1F5F9' }}>🏦 {acc.bankName}</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>🏦 {acc.bankName}</div>
                       <div style={{ fontSize: 10, color: '#64748B' }}>{acc.accountType} •••• {acc.accountNumberLast4}</div>
                     </div>
                     <div style={{ fontSize: 14, fontWeight: 800, color: isLive ? '#60A5FA' : 'var(--text-muted)' }}>
@@ -4024,7 +4024,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 return (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', background: 'rgba(16, 185, 129, 0.07)', borderRadius: 8, border: '1px solid rgba(16, 185, 129, 0.12)' }}>
                     <div>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: '#F1F5F9' }}>💵 Cash in Hand</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>💵 Cash in Hand</div>
                       <div style={{ fontSize: 10, color: '#64748B' }}>Wallet / Physical Cash</div>
                     </div>
                     <div style={{ fontSize: 14, fontWeight: 800, color: isLive ? '#10B981' : 'var(--text-muted)' }}>
@@ -4061,7 +4061,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                       </div>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, marginTop: 4, paddingTop: 4, borderTop: '1px dashed rgba(255,255,255,0.08)' }}>
-                      <span style={{ color: '#F1F5F9' }}>Total Available (Reserves + Net - Savings)</span>
+                      <span style={{ color: 'var(--text-primary)' }}>Total Available (Reserves + Net - Savings)</span>
                       <span style={{ color: finalAvailable >= 0 ? '#10B981' : '#EF4444' }}>{currencyService.format(finalAvailable)}</span>
                     </div>
                   </div>
@@ -4130,7 +4130,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                       {secIcon}
                     </div>
                     <div>
-                      <div style={{ fontSize: 14, fontWeight: 800, color: '#F8FAFC' }}>{secTitle}</div>
+                      <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-primary)' }}>{secTitle}</div>
                       <div style={{ fontSize: 10.5, color: '#94A3B8' }}>{secSubtitle}</div>
                     </div>
                   </div>
@@ -4272,7 +4272,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                             }}
                           >
                             <div style={{ minWidth: 0, flex: 1, paddingRight: 6 }}>
-                              <div style={{ fontSize: 13, fontWeight: 700, color: '#F1F5F9', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {cat.name}
                               </div>
                               <div style={{ fontSize: 10, color: '#64748B' }}>
@@ -4435,7 +4435,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                                       </div>
 
                                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                                        <div style={{ fontSize: 12, fontWeight: 800, color: '#F1F5F9' }}>
+                                        <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-primary)' }}>
                                           {currencyService.format(subcatDisplayTotal)}
                                         </div>
 
@@ -4686,7 +4686,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               <ReceiptText size={16} />
             </div>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 800, color: '#F8FAFC' }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-primary)' }}>
                 Transactions Ledger
               </div>
               <div style={{ fontSize: 10.5, color: '#94A3B8', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -4909,7 +4909,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                         width: '100%',
                         background: 'rgba(15, 23, 42, 0.9)',
                         border: '1px solid rgba(255, 255, 255, 0.1)',
-                        color: '#F8FAFC',
+                        color: 'var(--text-primary)',
                         borderRadius: 6,
                         padding: '6px 8px',
                         fontSize: 11.5
@@ -4926,7 +4926,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                         width: '100%',
                         background: 'rgba(15, 23, 42, 0.9)',
                         border: '1px solid rgba(255, 255, 255, 0.1)',
-                        color: '#F8FAFC',
+                        color: 'var(--text-primary)',
                         borderRadius: 6,
                         padding: '6px 8px',
                         fontSize: 11.5
@@ -5047,7 +5047,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                         borderRadius: 6,
                         border: '1px solid rgba(255, 255, 255, 0.08)',
                         background: 'rgba(255, 255, 255, 0.04)',
-                        color: '#F8FAFC',
+                        color: 'var(--text-primary)',
                         fontSize: 11,
                         cursor: 'pointer'
                       }}
@@ -5066,7 +5066,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                       flex: 1,
                       background: 'rgba(15, 23, 42, 0.9)',
                       border: '1px solid rgba(255, 255, 255, 0.1)',
-                      color: '#F8FAFC',
+                      color: 'var(--text-primary)',
                       borderRadius: 6,
                       padding: '5px 8px',
                       fontSize: 11.5
@@ -5082,7 +5082,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                       flex: 1,
                       background: 'rgba(15, 23, 42, 0.9)',
                       border: '1px solid rgba(255, 255, 255, 0.1)',
-                      color: '#F8FAFC',
+                      color: 'var(--text-primary)',
                       borderRadius: 6,
                       padding: '5px 8px',
                       fontSize: 11.5
@@ -5235,7 +5235,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                               {section.toUpperCase()}
                             </span>
                           </td>
-                          <td style={{ fontWeight: 600, color: '#F1F5F9', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 0, padding: '10px 8px' }}>
+                          <td style={{ fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 0, padding: '10px 8px' }}>
                             <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.category}</div>
                             {t.subcategory ? (
                               <div style={{ fontSize: 10, color: '#64748B', fontWeight: 400, marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -5402,7 +5402,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   style={{
                     background: 'rgba(15, 23, 42, 0.8)',
                     border: '1px solid rgba(255, 255, 255, 0.1)',
-                    color: '#F8FAFC',
+                    color: 'var(--text-primary)',
                     borderRadius: 6,
                     padding: '3px 6px',
                     fontSize: 11,
@@ -5432,7 +5432,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                     >
                       Prev
                     </button>
-                    <span style={{ fontSize: 11, color: '#F1F5F9' }}>
+                    <span style={{ fontSize: 11, color: 'var(--text-primary)' }}>
                       {safeCurrentPage}/{totalPages}
                     </span>
                     <button
@@ -5564,7 +5564,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
           </div>
 
           {/* Header Title: Dec Transactions */}
-          <h2 style={{ fontSize: 18, fontWeight: 900, color: '#F8FAFC', margin: '2px 0 6px' }}>
+          <h2 style={{ fontSize: 18, fontWeight: 900, color: 'var(--text-primary)', margin: '2px 0 6px' }}>
             {mobileDrilldown.monthIdx !== null ? `${MONTHS[mobileDrilldown.monthIdx]} Transactions` : `${selectedYear} Transactions`}
           </h2>
 
@@ -5714,7 +5714,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                           style={{
                             fontSize: 13,
                             fontWeight: 700,
-                            color: '#F8FAFC',
+                            color: 'var(--text-primary)',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis'
@@ -5922,7 +5922,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 {isNew ? <Plus size={16} /> : <Pencil size={15} />}
               </div>
               <div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: '#F8FAFC' }}>
+                <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
                   {isNew ? 'Add Planned Budget' : 'Edit Planned Budget'}
                 </div>
                 <div style={{ fontSize: 11, color: '#94A3B8' }}>
@@ -5978,7 +5978,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   border: '1px solid rgba(255, 255, 255, 0.12)',
                   borderRadius: 8,
                   padding: '9px 12px',
-                  color: '#F8FAFC',
+                  color: 'var(--text-primary)',
                   fontSize: 13,
                   outline: 'none'
                 }}
@@ -6034,7 +6034,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                     border: '1px solid rgba(255, 255, 255, 0.12)',
                     borderRadius: 8,
                     padding: '9px 10px',
-                    color: '#F8FAFC',
+                    color: 'var(--text-primary)',
                     fontSize: 12.5,
                     outline: 'none',
                     cursor: 'pointer'
@@ -6069,7 +6069,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                     border: '1px solid rgba(255, 255, 255, 0.12)',
                     borderRadius: 8,
                     padding: '9px 12px',
-                    color: '#F8FAFC',
+                    color: 'var(--text-primary)',
                     fontSize: 13,
                     outline: 'none'
                   }}
@@ -6094,7 +6094,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   border: '1px solid rgba(255, 255, 255, 0.12)',
                   borderRadius: 8,
                   padding: '9px 10px',
-                  color: '#F8FAFC',
+                  color: 'var(--text-primary)',
                   fontSize: 12.5,
                   outline: 'none',
                   cursor: 'pointer'
@@ -6164,7 +6164,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               <div key={item.id} className="undo-delete-toast" role="status" aria-live="polite">
                 <div className="undo-countdown-badge">{item.secondsLeft}s</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minWidth: 0 }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: '#f8fafc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {item.name}
                   </span>
                   <span style={{ fontSize: 10.5, color: '#94a3b8' }}>Tap undo to restore</span>
@@ -8091,7 +8091,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   style={{
                     fontSize: 13,
                     fontWeight: 600,
-                    color: '#f8fafc',
+                    color: 'var(--text-primary)',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',

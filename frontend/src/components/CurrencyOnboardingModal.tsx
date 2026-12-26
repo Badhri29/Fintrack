@@ -94,13 +94,13 @@ export const CurrencyOnboardingModal: React.FC = () => {
     >
       <div
         style={{
-          background: '#0F131D',
-          border: '1px solid #2B354C',
+          background: 'var(--bg-input)',
+          border: '1px solid var(--border-color)',
           borderRadius: 20,
           padding: 28,
           maxWidth: 540,
           width: '100%',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.9)',
+          boxShadow: 'var(--glass-shadow)',
           boxSizing: 'border-box'
         }}
       >

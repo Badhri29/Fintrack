@@ -843,13 +843,13 @@ export const AccountsView: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {/* Bank Name Selector */}
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                     Bank Name *
                   </label>
                   <select
                     value={formBankName}
                     onChange={e => setFormBankName(e.target.value)}
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 13 }}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
                   >
                     {POPULAR_BANKS.map(b => (
                       <option key={b} value={b}>{b}</option>
@@ -863,7 +863,7 @@ export const AccountsView: React.FC = () => {
                       value={customBankName}
                       onChange={e => setCustomBankName(e.target.value)}
                       required
-                      style={{ width: '100%', marginTop: 8, padding: '10px 14px', borderRadius: 8, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 13 }}
+                      style={{ width: '100%', marginTop: 8, padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
                     />
                   )}
                 </div>
@@ -871,13 +871,13 @@ export const AccountsView: React.FC = () => {
                 {/* Account Type & Number */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                       Account Type *
                     </label>
                     <select
                       value={formAccountType}
                       onChange={e => setFormAccountType(e.target.value as any)}
-                      style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 13 }}
+                      style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
                     >
                       <option value="Savings">Savings Account</option>
                       <option value="Salary">Salary Account</option>
@@ -885,7 +885,7 @@ export const AccountsView: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                       Account Number (or Last 4) *
                     </label>
                     <input
@@ -894,14 +894,14 @@ export const AccountsView: React.FC = () => {
                       value={formAccountNumber}
                       onChange={e => setFormAccountNumber(e.target.value)}
                       required
-                      style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 13 }}
+                      style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
                     />
                   </div>
                 </div>
 
                 {/* Current Balance */}
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                     Current Available Balance (₹) *
                   </label>
                   <input
@@ -919,7 +919,7 @@ export const AccountsView: React.FC = () => {
                 {/* Holder Name & IFSC */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                   <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                       Holder Name
                     </label>
                     <input
@@ -927,11 +927,11 @@ export const AccountsView: React.FC = () => {
                       placeholder="e.g. John Doe"
                       value={formHolderName}
                       onChange={e => setFormHolderName(e.target.value)}
-                      style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 13 }}
+                      style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
                     />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                       IFSC Code
                     </label>
                     <input
@@ -939,14 +939,14 @@ export const AccountsView: React.FC = () => {
                       placeholder="e.g. HDFC0001234"
                       value={formIfsc}
                       onChange={e => setFormIfsc(e.target.value.toUpperCase())}
-                      style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 13 }}
+                      style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
                     />
                   </div>
                 </div>
 
                 {/* Optional Branch */}
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                     Branch Location (Optional)
                   </label>
                   <input
@@ -954,7 +954,7 @@ export const AccountsView: React.FC = () => {
                     placeholder="e.g. MG Road, Bengaluru"
                     value={formBranch}
                     onChange={e => setFormBranch(e.target.value)}
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 13 }}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
                   />
                 </div>
 
@@ -984,7 +984,7 @@ export const AccountsView: React.FC = () => {
                             placeholder="e.g. Millennia Debit"
                             value={formDebitName}
                             onChange={e => setFormDebitName(e.target.value)}
-                            style={{ width: '100%', padding: '8px 10px', borderRadius: 6, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 12 }}
+                            style={{ width: '100%', padding: '8px 10px', borderRadius: 6, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 12 }}
                           />
                         </div>
                         <div>
@@ -995,7 +995,7 @@ export const AccountsView: React.FC = () => {
                             maxLength={4}
                             value={formDebitLast4}
                             onChange={e => setFormDebitLast4(e.target.value)}
-                            style={{ width: '100%', padding: '8px 10px', borderRadius: 6, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 12 }}
+                            style={{ width: '100%', padding: '8px 10px', borderRadius: 6, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 12 }}
                           />
                         </div>
                         <div>
@@ -1005,7 +1005,7 @@ export const AccountsView: React.FC = () => {
                             placeholder="08/29"
                             value={formDebitExpiry}
                             onChange={e => setFormDebitExpiry(e.target.value)}
-                            style={{ width: '100%', padding: '8px 10px', borderRadius: 6, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 12 }}
+                            style={{ width: '100%', padding: '8px 10px', borderRadius: 6, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 12 }}
                           />
                         </div>
                       </div>
@@ -1206,13 +1206,13 @@ export const AccountsView: React.FC = () => {
                   placeholder="e.g. HDFC Millennia Platinum Debit"
                   value={newDebitCardName}
                   onChange={e => setNewDebitCardName(e.target.value)}
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 13 }}
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
                 />
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                     Card Last 4 Digits
                   </label>
                   <input
@@ -1221,11 +1221,11 @@ export const AccountsView: React.FC = () => {
                     placeholder="e.g. 8834"
                     value={newDebitCardLast4}
                     onChange={e => setNewDebitCardLast4(e.target.value)}
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 13 }}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                     Expiry (MM/YY)
                   </label>
                   <input
@@ -1233,7 +1233,7 @@ export const AccountsView: React.FC = () => {
                     placeholder="e.g. 11/29"
                     value={newDebitCardExpiry}
                     onChange={e => setNewDebitCardExpiry(e.target.value)}
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 13 }}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
                   />
                 </div>
               </div>

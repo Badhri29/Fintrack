@@ -209,8 +209,8 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
         maxHeight: 32,
         width: '100%',
         maxWidth: '100vw',
-        background: 'linear-gradient(90deg, #0A0E1A 0%, #0F172A 50%, #0A0E1A 100%)',
-        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+        background: 'var(--bg-secondary)',
+        borderBottom: '1px solid var(--border-color)',
         display: 'flex',
         alignItems: 'center',
         overflow: 'hidden',
@@ -391,7 +391,7 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
           style={{
             fontSize: 10,
             fontWeight: 900,
-            color: '#F8FAFC',
+            color: 'var(--text-primary)',
             letterSpacing: 1,
             textTransform: 'uppercase'
           }}
@@ -404,7 +404,7 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
             display: 'none',
             fontSize: 8.5,
             fontWeight: 900,
-            color: '#F8FAFC',
+            color: 'var(--text-primary)',
             letterSpacing: 0.5,
             textTransform: 'uppercase'
           }}
@@ -481,9 +481,9 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
                     {item.type === 'card' ? (
                       <CreditCard size={12} className="global-ticker-icon" style={{ color: '#38BDF8' }} />
                     ) : (
-                      <Landmark size={12} className="global-ticker-icon" style={{ color: '#FCD34D' }} />
+                      <Landmark size={12} className="global-ticker-icon" style={{ color: '#D97706' }} />
                     )}
-                    <span style={{ fontSize: 11, fontWeight: 700, color: '#F1F5F9' }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)' }}>
                       {item.title}
                     </span>
                   </span>

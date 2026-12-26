@@ -71,10 +71,10 @@ export const TempPasswordResetModal: React.FC = () => {
         style={{
           width: '100%',
           maxWidth: 480,
-          background: '#0D111A',
+          background: 'var(--bg-input)',
           border: '1px solid rgba(99, 102, 241, 0.35)',
           borderRadius: 18,
-          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.7), 0 0 30px rgba(99, 102, 241, 0.15)',
+          boxShadow: 'var(--glass-shadow), 0 0 30px rgba(99, 102, 241, 0.15)',
           overflow: 'hidden'
         }}
       >

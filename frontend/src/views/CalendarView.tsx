@@ -1206,7 +1206,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       className="fintrack-calendar-outer"
       style={{
         padding: '4px 10px 6px',
-        color: '#E2E8F0',
+        color: 'var(--text-primary)',
         fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         userSelect: isDraggingYears || isDraggingMonths || isDraggingDates ? 'none' : 'auto',
         boxSizing: 'border-box',
@@ -1520,7 +1520,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <CalendarDays size={16} />
           </div>
           <div>
-            <h1 style={{ fontSize: 15, fontWeight: 900, color: '#F8FAFC', margin: 0, letterSpacing: -0.3 }}>
+            <h1 style={{ fontSize: 15, fontWeight: 900, color: 'var(--text-primary)', margin: 0, letterSpacing: -0.3 }}>
               Financial calendar
             </h1>
             <p style={{ fontSize: 10.5, color: '#94A3B8', margin: '1px 0 0' }}>
@@ -1798,7 +1798,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   }}
                 >
                   <div>
-                    <h2 style={{ fontSize: 14, fontWeight: 900, color: '#F8FAFC', margin: 0 }}>
+                    <h2 style={{ fontSize: 14, fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
                       {year}
                     </h2>
                     <span style={{ fontSize: 9, color: '#64748B' }}>
@@ -2059,7 +2059,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       </button>
 
                       <div style={{ textAlign: 'center' }}>
-                        <h2 style={{ fontSize: 17, fontWeight: 800, color: '#F8FAFC', margin: 0 }}>
+                        <h2 style={{ fontSize: 17, fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
                           {monthName} {year}
                         </h2>
                         <p style={{ fontSize: 11, color: '#64748B', margin: '2px 0 0' }}>
@@ -2531,7 +2531,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   style={{
                     fontSize: isSingleDateSelected ? 18 : 16,
                     fontWeight: 900,
-                    color: '#F8FAFC',
+                    color: 'var(--text-primary)',
                     margin: '2px 0 1px'
                   }}
                 >
