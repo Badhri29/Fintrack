@@ -18,6 +18,8 @@ import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { budgetService } from '../services/budgetService';
 import { resolveSectionAndCategoryBudgets } from '../services/budgetAggregation';
+import { TransactionModal } from '../components/TransactionModal';
+import { bankAccountService } from '../services/bankAccountService';
 import { currencyService } from '../services/currencyService';
 import { cardService, type CardModel } from '../services/cardService';
 import { loanService, type LoanModel, calculateLoanEMIs, generateEmiSchedule } from '../services/loanService';
@@ -342,7 +344,7 @@ const getPlannedTransactionsForMonth = (
             type: txType,
             category: finalCat,
             subcategory: t.subcategory || (subMapped ? subMapped.subcategoryName : (mapped ? mapped.subcategoryName : undefined)),
-            paymentMode: t.paymentMode || 'Bank Transfer'
+            paymentMode: (t.paymentMode && !/^\d+$/.test(String(t.paymentMode).trim())) ? String(t.paymentMode) : 'upi_gpay'
           });
         });
       });
@@ -565,22 +567,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [isDraggingDates, setIsDraggingDates] = useState<boolean>(false);
   const [dragStartDate, setDragStartDate] = useState<Date | null>(null);
 
-  // Editable Actual Transaction Modal State
+  // Editable Actual Transaction Modal State (uses full TransactionModal)
   const [editingActualTx, setEditingActualTx] = useState<any | null>(null);
-  const [actualForm, setActualForm] = useState({
-    date: '',
-    type: 'expense' as 'income' | 'expense' | 'savings',
-    category: '',
-    subcategory: '',
-    amount: '',
-    description: '',
-    paymentMode: 'UPI'
-  });
-  const [isSavingActual, setIsSavingActual] = useState<boolean>(false);
 
   // Add / Edit Expected (Planned) Item Modal State
   const [expectedModalMode, setExpectedModalMode] = useState<'add' | 'edit' | null>(null);
   const [editingExpectedItem, setEditingExpectedItem] = useState<PlannedItem | null>(null);
+  const [expectedPayGroup, setExpectedPayGroup] = useState<'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit'>('upi');
   const [expectedForm, setExpectedForm] = useState({
     date: '',
     type: 'expense' as 'income' | 'expense' | 'savings',
@@ -588,65 +581,26 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     subcategory: '',
     name: '',
     amount: '',
-    paymentMode: 'Bank Transfer'
+    paymentMode: 'upi_gpay'
   });
 
   const handleOpenEditActual = (t: any) => {
-    const tType = String(t.type || 'expense').toLowerCase();
-    const normType: 'income' | 'expense' | 'savings' =
-      tType === 'income' ? 'income' : tType === 'savings' ? 'savings' : 'expense';
     setEditingActualTx(t);
-    setActualForm({
-      date: String(t.date || '').slice(0, 10),
-      type: normType,
-      category: t.category || '',
-      subcategory: t.subcategory || '',
-      amount: String(t.amount || ''),
-      description: t.description || '',
-      paymentMode: t.paymentMode || 'UPI'
-    });
   };
 
-  const handleSaveActualEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingActualTx) return;
-    setIsSavingActual(true);
-    try {
-      await api.put(`/transactions/${editingActualTx.id}`, {
-        date: actualForm.date,
-        type: actualForm.type,
-        category: actualForm.category,
-        subcategory: actualForm.subcategory,
-        amount: Number(actualForm.amount) || 0,
-        description: actualForm.description,
-        paymentMode: actualForm.paymentMode
-      });
-      window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
-      setEditingActualTx(null);
-    } catch (err) {
-      console.error('Failed to update transaction:', err);
-    } finally {
-      setIsSavingActual(false);
-    }
-  };
-
-  const handleDeleteActual = async () => {
-    if (!editingActualTx) return;
-    setIsSavingActual(true);
-    try {
-      await api.delete(`/transactions/${editingActualTx.id}`);
-      window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
-      setEditingActualTx(null);
-    } catch (err) {
-      console.error('Failed to delete transaction:', err);
-    } finally {
-      setIsSavingActual(false);
-    }
+  const resolvePayGroup = (pmRaw: string): 'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit' => {
+    const pm = String(pmRaw || '').toLowerCase().trim();
+    if (pm === 'cash') return 'cash';
+    if (pm === 'credit' || pm.startsWith('cc_') || pm.includes('credit')) return 'credit';
+    if (pm.startsWith('debit')) return 'debit';
+    if (pm.startsWith('bank_') || pm === 'bank_transfer' || pm === 'netbanking') return 'bank_transfer';
+    return 'upi';
   };
 
   const handleOpenAddExpected = () => {
     const anchorDate = selectedDateRange?.end || new Date();
     setEditingExpectedItem(null);
+    setExpectedPayGroup('upi');
     setExpectedForm({
       date: dateToYmd(anchorDate),
       type: 'expense',
@@ -654,13 +608,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       subcategory: '',
       name: '',
       amount: '',
-      paymentMode: 'Bank Transfer'
+      paymentMode: 'upi_gpay'
     });
     setExpectedModalMode('add');
   };
 
   const handleOpenEditExpected = (plan: PlannedItem) => {
     setEditingExpectedItem(plan);
+    const rawPm = (plan.paymentMode && !/^\d+$/.test(String(plan.paymentMode).trim())) ? String(plan.paymentMode) : 'upi_gpay';
+    const grp = resolvePayGroup(rawPm);
+    setExpectedPayGroup(grp);
     setExpectedForm({
       date: plan.dateStr || dateToYmd(new Date()),
       type: plan.type || 'expense',
@@ -668,7 +625,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       subcategory: plan.subcategory || '',
       name: plan.name || '',
       amount: String(plan.amount || ''),
-      paymentMode: plan.paymentMode || 'Bank Transfer'
+      paymentMode: rawPm
     });
     setExpectedModalMode('edit');
   };
@@ -3314,91 +3271,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         </div>
       </div>
 
-      {/* Modal: Edit / Delete Actual Transaction */}
-      {editingActualTx && (
-        <div
-          className="modal-overlay"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.65)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: 16 }}
-          onClick={() => setEditingActualTx(null)}
-        >
-          <div
-            className="modal-content"
-            style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', borderRadius: 16, width: '100%', maxWidth: 460, padding: 24, boxShadow: 'var(--glass-shadow)' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: 'var(--text-primary)' }}>
-                Edit Actual Transaction
-              </h3>
-              <button type="button" onClick={() => setEditingActualTx(null)} style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveActualEdit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Date</label>
-                  <input type="date" className="modal-input" value={actualForm.date} onChange={e => setActualForm(f => ({ ...f, date: e.target.value }))} required style={{ width: '100%' }} />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Type</label>
-                  <select className="modal-select" value={actualForm.type} onChange={e => setActualForm(f => ({ ...f, type: e.target.value as any }))} style={{ width: '100%' }}>
-                    <option value="income">Income</option>
-                    <option value="expense">Expense</option>
-                    <option value="savings">Savings</option>
-                  </select>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Category</label>
-                  <input type="text" className="modal-input" value={actualForm.category} onChange={e => setActualForm(f => ({ ...f, category: e.target.value }))} required style={{ width: '100%' }} />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Subcategory</label>
-                  <input type="text" className="modal-input" value={actualForm.subcategory} onChange={e => setActualForm(f => ({ ...f, subcategory: e.target.value }))} style={{ width: '100%' }} />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Amount</label>
-                  <input type="number" step="0.01" className="modal-input" value={actualForm.amount} onChange={e => setActualForm(f => ({ ...f, amount: e.target.value }))} required style={{ width: '100%' }} />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Payment Mode</label>
-                  <input type="text" className="modal-input" value={actualForm.paymentMode} onChange={e => setActualForm(f => ({ ...f, paymentMode: e.target.value }))} style={{ width: '100%' }} />
-                </div>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Description</label>
-                <input type="text" className="modal-input" value={actualForm.description} onChange={e => setActualForm(f => ({ ...f, description: e.target.value }))} style={{ width: '100%' }} />
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-                <button
-                  type="button"
-                  onClick={handleDeleteActual}
-                  disabled={isSavingActual}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(239, 68, 68, 0.35)', background: 'rgba(239, 68, 68, 0.12)', color: '#EF4444', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
-                >
-                  <Trash2 size={14} />
-                  <span>Delete</span>
-                </button>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="btn-secondary" onClick={() => setEditingActualTx(null)} style={{ padding: '8px 14px', fontSize: 12 }}>Cancel</button>
-                  <button type="submit" className="btn-primary" disabled={isSavingActual} style={{ padding: '8px 16px', fontSize: 12 }}>
-                    {isSavingActual ? 'Saving...' : 'Save Changes'}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Full TransactionModal for Editing Actual Transactions */}
+      <TransactionModal
+        isOpen={Boolean(editingActualTx)}
+        onClose={() => setEditingActualTx(null)}
+        onSuccess={() => {
+          window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
+          setEditingActualTx(null);
+        }}
+        transactionToEdit={editingActualTx}
+      />
 
       {/* Modal: Add / Edit / Delete Expected (Planned) Item */}
       {expectedModalMode && (
@@ -3455,9 +3337,101 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Payment Mode</label>
-                  <input type="text" className="modal-input" value={expectedForm.paymentMode} onChange={e => setExpectedForm(f => ({ ...f, paymentMode: e.target.value }))} style={{ width: '100%' }} />
+                  <select
+                    className="modal-select"
+                    value={expectedPayGroup}
+                    onChange={e => {
+                      const grp = e.target.value as 'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit';
+                      setExpectedPayGroup(grp);
+                      const accs = bankAccountService.getAccounts(user?.email);
+                      if (grp === 'upi') setExpectedForm(f => ({ ...f, paymentMode: 'upi_gpay' }));
+                      else if (grp === 'cash') setExpectedForm(f => ({ ...f, paymentMode: 'cash' }));
+                      else if (grp === 'bank_transfer') {
+                        const firstAcc = accs[0];
+                        setExpectedForm(f => ({
+                          ...f,
+                          paymentMode: firstAcc ? `bank_${firstAcc.bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${firstAcc.accountNumberLast4}` : 'bank_transfer'
+                        }));
+                      } else if (grp === 'debit') {
+                        const firstDc = accs.flatMap(a => (a.debitCards || []).map(dc => `debit_${dc.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${dc.last4}`))[0];
+                        setExpectedForm(f => ({ ...f, paymentMode: firstDc || 'debit_card' }));
+                      } else if (grp === 'credit') {
+                        const firstCc = cards[0];
+                        setExpectedForm(f => ({ ...f, paymentMode: firstCc ? `cc_${firstCc.name}` : 'credit' }));
+                      }
+                    }}
+                    style={{ width: '100%' }}
+                  >
+                    <option value="upi">📱 UPI</option>
+                    <option value="cash">💵 Cash</option>
+                    <option value="bank_transfer">🏦 Bank Transfer</option>
+                    <option value="debit">💳 Debit Card</option>
+                    <option value="credit">💳 Credit Card</option>
+                  </select>
                 </div>
               </div>
+
+              {expectedPayGroup === 'upi' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Select UPI App</label>
+                  <select className="modal-select" value={expectedForm.paymentMode} onChange={e => setExpectedForm(f => ({ ...f, paymentMode: e.target.value }))} style={{ width: '100%' }}>
+                    <option value="upi_gpay">Google Pay (GPay)</option>
+                    <option value="upi_phonepe">PhonePe</option>
+                    <option value="upi_paytm">Paytm</option>
+                    <option value="upi_bhim">BHIM UPI</option>
+                    <option value="upi_amazon">Amazon Pay</option>
+                    <option value="upi">UPI (General)</option>
+                  </select>
+                </div>
+              )}
+
+              {expectedPayGroup === 'bank_transfer' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Select Bank Account</label>
+                  <select className="modal-select" value={expectedForm.paymentMode} onChange={e => setExpectedForm(f => ({ ...f, paymentMode: e.target.value }))} style={{ width: '100%' }}>
+                    {bankAccountService.getAccounts(user?.email).length === 0 ? (
+                      <option value="bank_transfer">Bank Transfer</option>
+                    ) : (
+                      bankAccountService.getAccounts(user?.email).map(acc => {
+                        const val = `bank_${acc.bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${acc.accountNumberLast4}`;
+                        return <option key={acc.id} value={val}>{acc.bankName} (•••• {acc.accountNumberLast4})</option>;
+                      })
+                    )}
+                  </select>
+                </div>
+              )}
+
+              {expectedPayGroup === 'debit' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Select Debit Card</label>
+                  <select className="modal-select" value={expectedForm.paymentMode} onChange={e => setExpectedForm(f => ({ ...f, paymentMode: e.target.value }))} style={{ width: '100%' }}>
+                    {(() => {
+                      const dcs = bankAccountService.getAccounts(user?.email).flatMap(acc =>
+                        (acc.debitCards || []).map(dc => ({
+                          value: `debit_${dc.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${dc.last4}`,
+                          label: `💳 ${dc.name} ••${dc.last4} (${acc.bankName})`
+                        }))
+                      );
+                      return dcs.length === 0
+                        ? <option value="debit_card">Debit Card</option>
+                        : dcs.map(dc => <option key={dc.value} value={dc.value}>{dc.label}</option>);
+                    })()}
+                  </select>
+                </div>
+              )}
+
+              {expectedPayGroup === 'credit' && (
+                <div>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Select Credit Card</label>
+                  <select className="modal-select" value={expectedForm.paymentMode} onChange={e => setExpectedForm(f => ({ ...f, paymentMode: e.target.value }))} style={{ width: '100%' }}>
+                    {cards.length === 0 ? (
+                      <option value="credit">Credit Card</option>
+                    ) : (
+                      cards.map(c => <option key={c.id} value={`cc_${c.name}`}>{c.name} (•• {c.last4})</option>)
+                    )}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>Title / Description</label>
