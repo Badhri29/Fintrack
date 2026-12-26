@@ -271,7 +271,7 @@ const ContainedSelect: React.FC<{
             maxHeight: 190,
             overflowY: 'auto',
             overflowX: 'hidden',
-            background: 'var(--bg-card, var(--bg-input))',
+            background: 'var(--bg-input)',
             border: '1px solid var(--border-color)',
             borderRadius: 10,
             boxShadow: 'var(--glass-shadow)',
