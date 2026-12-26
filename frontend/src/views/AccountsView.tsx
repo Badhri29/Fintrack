@@ -912,7 +912,7 @@ export const AccountsView: React.FC = () => {
                     value={formBalance}
                     onChange={e => setFormBalance(e.target.value)}
                     required
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#1E2638', border: '1px solid #2A364F', color: '#10B981', fontWeight: 700, fontSize: 15 }}
+                    style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: '#10B981', fontWeight: 700, fontSize: 15 }}
                   />
                 </div>
 
@@ -1057,7 +1057,7 @@ export const AccountsView: React.FC = () => {
                 value={newBalanceValue}
                 onChange={e => setNewBalanceValue(e.target.value)}
                 autoFocus
-                style={{ width: '100%', padding: '12px 14px', borderRadius: 10, background: '#1E2638', border: '1px solid #10B981', color: '#10B981', fontWeight: 800, fontSize: 18 }}
+                style={{ width: '100%', padding: '12px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid #10B981', color: '#10B981', fontWeight: 800, fontSize: 18 }}
               />
             </div>
 

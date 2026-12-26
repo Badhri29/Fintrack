@@ -1540,8 +1540,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 5,
-                background: filterIncome ? 'rgba(16, 185, 129, 0.15)' : 'rgba(255, 255, 255, 0.04)',
-                border: filterIncome ? '1.5px solid rgba(16, 185, 129, 0.45)' : '1px solid rgba(255, 255, 255, 0.08)',
+                background: filterIncome ? 'rgba(16, 185, 129, 0.15)' : 'var(--bg-secondary)',
+                border: filterIncome ? '1.5px solid rgba(16, 185, 129, 0.45)' : '1px solid var(--border-color)',
                 color: filterIncome ? '#10B981' : '#64748B',
                 borderRadius: 20,
                 padding: '4px 10px',
@@ -1563,8 +1563,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 5,
-                background: filterExpense ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255, 255, 255, 0.04)',
-                border: filterExpense ? '1.5px solid rgba(239, 68, 68, 0.45)' : '1px solid rgba(255, 255, 255, 0.08)',
+                background: filterExpense ? 'rgba(239, 68, 68, 0.15)' : 'var(--bg-secondary)',
+                border: filterExpense ? '1.5px solid rgba(239, 68, 68, 0.45)' : '1px solid var(--border-color)',
                 color: filterExpense ? '#EF4444' : '#64748B',
                 borderRadius: 20,
                 padding: '4px 10px',
@@ -1586,8 +1586,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 5,
-                background: filterSavings ? 'rgba(139, 92, 246, 0.15)' : 'rgba(255, 255, 255, 0.04)',
-                border: filterSavings ? '1.5px solid rgba(139, 92, 246, 0.45)' : '1px solid rgba(255, 255, 255, 0.08)',
+                background: filterSavings ? 'rgba(139, 92, 246, 0.15)' : 'var(--bg-secondary)',
+                border: filterSavings ? '1.5px solid rgba(139, 92, 246, 0.45)' : '1px solid var(--border-color)',
                 color: filterSavings ? '#8B5CF6' : '#64748B',
                 borderRadius: 20,
                 padding: '4px 10px',
@@ -1609,8 +1609,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 5,
-                background: filterDues ? 'rgba(245, 158, 11, 0.15)' : 'rgba(255, 255, 255, 0.04)',
-                border: filterDues ? '1.5px solid rgba(245, 158, 11, 0.45)' : '1px solid rgba(255, 255, 255, 0.08)',
+                background: filterDues ? 'rgba(245, 158, 11, 0.15)' : 'var(--bg-secondary)',
+                border: filterDues ? '1.5px solid rgba(245, 158, 11, 0.45)' : '1px solid var(--border-color)',
                 color: filterDues ? '#F59E0B' : '#64748B',
                 borderRadius: 20,
                 padding: '4px 10px',
@@ -1629,8 +1629,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             type="button"
             onClick={toggleShowExpectedAmounts}
             style={{
-              background: showExpectedAmounts ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255, 255, 255, 0.05)',
-              border: showExpectedAmounts ? '1.5px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(255, 255, 255, 0.08)',
+              background: showExpectedAmounts ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-secondary)',
+              border: showExpectedAmounts ? '1.5px solid rgba(16, 185, 129, 0.4)' : '1px solid var(--border-color)',
               color: showExpectedAmounts ? '#10B981' : '#94A3B8',
               borderRadius: 20,
               padding: '5px 12px',
@@ -1670,9 +1670,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         <div
           className="fintrack-calendar-year-panel"
           style={{
-            background: '#0D1322',
+            background: 'var(--bg-card)',
             borderRadius: 12,
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            border: '1px solid var(--border-color)',
             padding: '8px 4px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
             display: 'flex',
@@ -1751,7 +1751,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             style={{
               textAlign: 'center',
               paddingTop: 6,
-              borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+              borderTop: '1px solid var(--border-color)',
               width: '100%'
             }}
           >
@@ -1770,9 +1770,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         <div
           className="fintrack-calendar-month-panel"
           style={{
-            background: '#0D1322',
+            background: 'var(--bg-card)',
             borderRadius: 14,
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            border: '1px solid var(--border-color)',
             padding: '10px 8px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
             display: 'flex',
@@ -1811,7 +1811,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       fontSize: 9.5,
                       fontWeight: 700,
                       color: '#94A3B8',
-                      background: 'rgba(255, 255, 255, 0.05)',
+                      background: 'var(--bg-secondary)',
                       padding: '2px 7px',
                       borderRadius: 8
                     }}
@@ -1968,7 +1968,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         {/* Mini Month Footer Metrics in clean single row with compact Lakh formatting */}
                         <div
                           style={{
-                            borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                            borderTop: '1px solid var(--border-color)',
                             paddingTop: 3,
                             display: 'flex',
                             alignItems: 'center',
@@ -2006,9 +2006,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         <div
           className="fintrack-calendar-dates-panel"
           style={{
-            background: '#0D1322',
+            background: 'var(--bg-card)',
             borderRadius: 14,
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            border: '1px solid var(--border-color)',
             padding: '12px 14px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
             overflowY: 'auto',
@@ -2042,8 +2042,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         type="button"
                         onClick={handlePrevMonth}
                         style={{
-                          background: 'rgba(255, 255, 255, 0.06)',
-                          border: '1px solid rgba(255, 255, 255, 0.08)',
+                          background: 'var(--bg-secondary)',
+                          border: '1px solid var(--border-color)',
                           color: '#94A3B8',
                           borderRadius: 8,
                           width: 30,
@@ -2071,8 +2071,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         type="button"
                         onClick={handleNextMonth}
                         style={{
-                          background: 'rgba(255, 255, 255, 0.06)',
-                          border: '1px solid rgba(255, 255, 255, 0.08)',
+                          background: 'var(--bg-secondary)',
+                          border: '1px solid var(--border-color)',
                           color: '#94A3B8',
                           borderRadius: 8,
                           width: 30,
@@ -2132,7 +2132,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             height: '100%',
                             minHeight: 0,
                             minWidth: 0,
-                            background: 'rgba(15, 23, 42, 0.2)',
+                            background: 'var(--bg-secondary)',
                             borderRadius: 8
                           }}
                         />
@@ -2426,7 +2426,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       gap: 6,
                       marginTop: 6,
                       paddingTop: 6,
-                      borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                      borderTop: '1px solid var(--border-color)',
                       flexShrink: 0
                     }}
                   >
@@ -2490,9 +2490,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         <div
           className="fintrack-calendar-day-panel"
           style={{
-            background: '#0D1322',
+            background: 'var(--bg-card)',
             borderRadius: 14,
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            border: '1px solid var(--border-color)',
             padding: '12px 14px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)',
             display: 'flex',
@@ -2512,7 +2512,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 justifyContent: 'space-between',
                 marginBottom: 10,
                 paddingBottom: 8,
-                borderBottom: '1px solid rgba(255, 255, 255, 0.08)'
+                borderBottom: '1px solid var(--border-color)'
               }}
             >
               <div>
@@ -2550,8 +2550,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   type="button"
                   onClick={handlePrevDay}
                   style={{
-                    background: 'rgba(255, 255, 255, 0.06)',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid var(--border-color)',
                     color: '#94A3B8',
                     borderRadius: 7,
                     width: 26,
@@ -2588,8 +2588,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   type="button"
                   onClick={handleNextDay}
                   style={{
-                    background: 'rgba(255, 255, 255, 0.06)',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid var(--border-color)',
                     color: '#94A3B8',
                     borderRadius: 7,
                     width: 26,

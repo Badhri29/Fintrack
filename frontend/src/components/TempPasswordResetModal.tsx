@@ -192,8 +192,8 @@ export const TempPasswordResetModal: React.FC = () => {
                     width: '100%',
                     padding: '12px 42px 12px 42px',
                     borderRadius: 10,
-                    border: '1px solid #1E2638',
-                    background: '#07090E',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-secondary)',
                     color: '#FFF',
                     fontSize: 14,
                     outline: 'none'
@@ -234,8 +234,8 @@ export const TempPasswordResetModal: React.FC = () => {
                     width: '100%',
                     padding: '12px 14px 12px 42px',
                     borderRadius: 10,
-                    border: '1px solid #1E2638',
-                    background: '#07090E',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-secondary)',
                     color: '#FFF',
                     fontSize: 14,
                     outline: 'none'

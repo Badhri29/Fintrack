@@ -4168,7 +4168,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       type="button"
                       onClick={() => insertFormatting(loanDescription, setLoanDescription, '<b>', '</b>', 'Important')}
                       title="Insert Bold Text"
-                      style={{ padding: '2px 8px', borderRadius: 4, background: '#1E293B', border: '1px solid var(--border-color)', color: '#FFF', fontWeight: 800, fontSize: 11, cursor: 'pointer' }}
+                      style={{ padding: '2px 8px', borderRadius: 4, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontWeight: 800, fontSize: 11, cursor: 'pointer' }}
                     >
                       B
                     </button>
@@ -4464,7 +4464,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       type="button"
                       onClick={() => insertFormatting(editDescription, setEditDescription, '<b>', '</b>', 'Important')}
                       title="Insert Bold Text"
-                      style={{ padding: '2px 8px', borderRadius: 4, background: '#1E293B', border: '1px solid var(--border-color)', color: '#FFF', fontWeight: 800, fontSize: 11, cursor: 'pointer' }}
+                      style={{ padding: '2px 8px', borderRadius: 4, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontWeight: 800, fontSize: 11, cursor: 'pointer' }}
                     >
                       B
                     </button>

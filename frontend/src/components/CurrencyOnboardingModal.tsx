@@ -222,8 +222,8 @@ export const CurrencyOnboardingModal: React.FC = () => {
                   justifyContent: 'space-between',
                   padding: '10px 12px',
                   borderRadius: 12,
-                  border: isSelected ? '2px solid #7C3AED' : '1px solid #1E2638',
-                  background: isSelected ? 'rgba(124, 58, 237, 0.12)' : '#090C13',
+                  border: isSelected ? '2px solid #7C3AED' : '1px solid var(--border-color)',
+                  background: isSelected ? 'rgba(124, 58, 237, 0.12)' : 'var(--bg-secondary)',
                   cursor: 'pointer',
                   transition: 'all 0.15s ease'
                 }}
@@ -236,7 +236,7 @@ export const CurrencyOnboardingModal: React.FC = () => {
                       width: 28,
                       height: 28,
                       borderRadius: 6,
-                      background: isSelected ? '#7C3AED' : '#1E2638',
+                      background: isSelected ? '#7C3AED' : 'var(--bg-card)',
                       color: '#FFF',
                       display: 'flex',
                       alignItems: 'center',

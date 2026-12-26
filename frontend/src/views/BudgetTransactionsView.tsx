@@ -3984,7 +3984,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
 
           {showMobileAccountSummary && (
             <div style={{
-              background: '#0D1322',
+              background: 'var(--bg-card)',
               border: '1px solid rgba(255,255,255,0.08)',
               borderRadius: 10,
               marginTop: 6,
@@ -4092,7 +4092,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               <div
                 key={sec}
                 style={{
-                  background: '#0D1322',
+                  background: 'var(--bg-card)',
                   border: '1px solid rgba(255, 255, 255, 0.08)',
                   borderRadius: 14,
                   padding: 14,
@@ -4662,7 +4662,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 10,
-            background: '#0D1322',
+            background: 'var(--bg-card)',
             border: '1px solid rgba(255, 255, 255, 0.08)',
             borderRadius: 14,
             padding: '12px 14px',
@@ -4884,7 +4884,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   right: 0,
                   width: 280,
                   maxWidth: 'calc(100vw - 32px)',
-                  background: '#0D1322',
+                  background: 'var(--bg-card)',
                   border: '1px solid rgba(255, 255, 255, 0.12)',
                   borderRadius: 12,
                   padding: 14,
@@ -5016,7 +5016,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   right: 0,
                   width: 280,
                   maxWidth: 'calc(100vw - 32px)',
-                  background: '#0D1322',
+                  background: 'var(--bg-card)',
                   border: '1px solid rgba(255, 255, 255, 0.12)',
                   borderRadius: 12,
                   padding: 14,
@@ -5142,7 +5142,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
         {/* Transactions Table */}
         <div
           style={{
-            background: '#0D1322',
+            background: 'var(--bg-card)',
             border: '1px solid rgba(255, 255, 255, 0.08)',
             borderRadius: 14,
             overflow: 'hidden',
@@ -5513,7 +5513,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
         <div
           onClick={(e) => e.stopPropagation()}
           style={{
-            background: '#0D1322',
+            background: 'var(--bg-card)',
             borderTop: '1px solid rgba(255, 255, 255, 0.15)',
             borderTopLeftRadius: 20,
             borderTopRightRadius: 20,
@@ -6152,7 +6152,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   // Conditional Rendering: Figma Mobile View when on mobile or when toggled
   if (isMobileEffective) {
     return (
-      <main className="budget-planning-page" style={{ paddingBottom: 60, minHeight: '100vh', background: '#0B0F19' }}>
+      <main className="budget-planning-page" style={{ paddingBottom: 60, minHeight: '100vh', background: 'var(--bg-primary)' }}>
         {renderMobileView()}
         {renderMobileDrilldownSheet()}
         {renderEditingBudgetPlanModal()}

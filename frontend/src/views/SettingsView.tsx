@@ -26,7 +26,11 @@ import {
   Upload,
   ChevronDown,
   Calendar,
-  CreditCard
+  CreditCard,
+  Smartphone,
+  Copy,
+  Key,
+  Check
 } from 'lucide-react';
 import { playNotificationChime, NOTIFICATION_SOUNDS, getActiveSoundTone, setActiveSoundTone } from '../services/soundService';
 import { useAuth } from '../context/AuthContext';
@@ -276,13 +280,106 @@ export const SettingsView: React.FC = () => {
   const [passChanging, setPassChanging] = useState<boolean>(false);
   const [passMessage, setPassMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // SMS Auto-Track Webhook State
+  const [smsEnabled, setSmsEnabled] = useState<boolean>(false);
+  const [smsToken, setSmsToken] = useState<string>('');
+  const [smsWebhookUrl, setSmsWebhookUrl] = useState<string>('');
+  const [smsLoading, setSmsLoading] = useState<boolean>(false);
+  const [smsCopiedField, setSmsCopiedField] = useState<'url' | 'token' | 'body' | null>(null);
+  const [smsPlatformTab, setSmsPlatformTab] = useState<'ios' | 'android'>('ios');
+  const [smsSampleText, setSmsSampleText] = useState<string>(
+    'Rs. 450.00 debited from A/c **1234 on 08-12-2026 via UPI to Swiggy. Ref 634219801.'
+  );
+  const [smsTestResult, setSmsTestResult] = useState<any>(null);
+  const [smsTestLoading, setSmsTestLoading] = useState<boolean>(false);
+  const [smsMsg, setSmsMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
   useEffect(() => {
     fetchProfile();
     fetchNotificationSettings();
     fetchUserPreferences();
     fetchSubscriptionPlans();
     fetchMyAccessRequests();
+    fetchSmsSyncConfig();
   }, []);
+
+  const fetchSmsSyncConfig = async () => {
+    try {
+      const res = await api.get('/sms-sync/config');
+      if (res.data?.success && res.data.data) {
+        setSmsEnabled(Boolean(res.data.data.enabled));
+        setSmsToken(res.data.data.token || '');
+        setSmsWebhookUrl(res.data.data.webhookUrl || '');
+      }
+    } catch {
+      // Ignore if endpoint not yet available or view-only
+    }
+  };
+
+  const handleGenerateSmsToken = async () => {
+    setSmsLoading(true);
+    setSmsMsg(null);
+    try {
+      const res = await api.post('/sms-sync/token');
+      if (res.data?.success && res.data.data) {
+        setSmsEnabled(Boolean(res.data.data.enabled));
+        setSmsToken(res.data.data.token || '');
+        setSmsWebhookUrl(res.data.data.webhookUrl || '');
+        setSmsMsg({ type: 'success', text: 'Personal SMS Sync token generated & enabled!' });
+      }
+    } catch (err: any) {
+      setSmsMsg({ type: 'error', text: err.response?.data?.message || 'Failed to generate SMS token.' });
+    } finally {
+      setSmsLoading(false);
+    }
+  };
+
+  const handleToggleSmsSync = async () => {
+    setSmsLoading(true);
+    setSmsMsg(null);
+    const next = !smsEnabled;
+    try {
+      const res = await api.put('/sms-sync/toggle', { enabled: next });
+      if (res.data?.success) {
+        setSmsEnabled(next);
+        if (res.data.data?.token) setSmsToken(res.data.data.token);
+        await fetchSmsSyncConfig();
+        setSmsMsg({ type: 'success', text: next ? 'SMS Auto-Tracking enabled.' : 'SMS Auto-Tracking paused.' });
+      }
+    } catch (err: any) {
+      setSmsMsg({ type: 'error', text: err.response?.data?.message || 'Failed to update SMS Auto-Tracking.' });
+    } finally {
+      setSmsLoading(false);
+    }
+  };
+
+  const handleCopySmsValue = async (field: 'url' | 'token' | 'body', text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setSmsCopiedField(field);
+      setTimeout(() => setSmsCopiedField(null), 2000);
+    } catch {}
+  };
+
+  const handleTestSmsParse = async (save: boolean) => {
+    if (!smsSampleText.trim()) return;
+    setSmsTestLoading(true);
+    setSmsMsg(null);
+    setSmsTestResult(null);
+    try {
+      const res = await api.post('/sms-sync/test', { message: smsSampleText, save });
+      if (res.data?.success) {
+        setSmsTestResult(res.data);
+        if (save && res.data.saved) {
+          setSmsMsg({ type: 'success', text: 'Parsed SMS and saved as a real transaction!' });
+        }
+      }
+    } catch (err: any) {
+      setSmsMsg({ type: 'error', text: err.response?.data?.message || 'Failed to test SMS parser.' });
+    } finally {
+      setSmsTestLoading(false);
+    }
+  };
 
   const fetchUserPreferences = async () => {
     try {
@@ -1877,7 +1974,7 @@ export const SettingsView: React.FC = () => {
                   gap: 8,
                   padding: '8px 14px',
                   borderRadius: 8,
-                  background: '#1E293B',
+                  background: 'var(--bg-secondary)',
                   color: '#38BDF8',
                   border: '1px solid rgba(56, 189, 248, 0.3)',
                   fontSize: 12,
@@ -2859,6 +2956,296 @@ export const SettingsView: React.FC = () => {
               </button>
             </div>
           </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 8.5 SMS Auto-Track (iOS / Android Webhook) */}
+      <div className="summary-card" style={{ marginTop: isMobile ? 22 : 26, padding: isMobile ? '16px 14px' : 28, width: '100%', boxSizing: 'border-box' }}>
+        {renderSectionHeader(
+          'sms_sync',
+          <Smartphone size={22} />,
+          'SMS Auto-Track (Automatic Transactions)',
+          'Automatically log bank/UPI/card SMS into your real transactions with actual date & debit/credit type',
+          'rgba(16, 185, 129, 0.15)',
+          '#10B981'
+        )}
+        <div style={{ display: (!isMobile || expandedSections.has('sms_sync')) ? 'block' : 'none' }}>
+          <div style={{
+            padding: 14,
+            borderRadius: 12,
+            background: 'rgba(99, 102, 241, 0.08)',
+            border: '1px solid rgba(99, 102, 241, 0.25)',
+            fontSize: 13,
+            lineHeight: 1.55,
+            color: 'var(--text-primary)',
+            marginBottom: 18
+          }}>
+            <strong>How FinTrack knows it&apos;s your account without browser login:</strong> Because websites cannot read phone SMS directly, you generate a <strong>personal secret token</strong> below while logged in. Your phone&apos;s automation (iOS Shortcuts or Android SMS Forwarder / MacroDroid) sends incoming payment SMS to your personal Webhook URL with this token — FinTrack matches the token to your user account, extracts the <strong>actual date</strong>, <strong>Debit/Credit</strong> type, <strong>amount</strong>, and <strong>payment mode</strong>, and saves the real transaction automatically.
+          </div>
+
+          {smsMsg && (
+            <div style={{
+              marginBottom: 14,
+              padding: '10px 14px',
+              borderRadius: 10,
+              fontSize: 13,
+              fontWeight: 600,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              background: smsMsg.type === 'success' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+              border: `1px solid ${smsMsg.type === 'success' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`,
+              color: smsMsg.type === 'success' ? '#10B981' : '#EF4444'
+            }}>
+              {smsMsg.type === 'success' ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
+              <span>{smsMsg.text}</span>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>Status:</span>
+              <span style={{
+                fontSize: 12,
+                fontWeight: 800,
+                padding: '4px 12px',
+                borderRadius: 999,
+                background: smsEnabled ? 'rgba(16, 185, 129, 0.15)' : 'rgba(100, 116, 139, 0.15)',
+                color: smsEnabled ? '#10B981' : 'var(--text-secondary)',
+                border: `1px solid ${smsEnabled ? 'rgba(16, 185, 129, 0.35)' : 'var(--border-color)'}`
+              }}>
+                {smsEnabled ? 'ACTIVE' : 'PAUSED'}
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <button
+                type="button"
+                disabled={smsLoading}
+                onClick={handleToggleSmsSync}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 10,
+                  border: '1px solid var(--border-color)',
+                  background: 'var(--bg-secondary)',
+                  color: 'var(--text-primary)',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                {smsEnabled ? 'Pause Auto-Track' : 'Enable Auto-Track'}
+              </button>
+              <button
+                type="button"
+                disabled={smsLoading}
+                onClick={handleGenerateSmsToken}
+                className="btn-primary"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '8px 14px',
+                  borderRadius: 10,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                <Key size={14} />
+                <span>{smsToken ? 'Regenerate Personal Token' : 'Generate Personal Token'}</span>
+              </button>
+            </div>
+          </div>
+
+          {smsToken && (
+            <div style={{ display: 'grid', gap: 12, marginBottom: 20 }}>
+              <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 10, padding: 12 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>PERSONAL WEBHOOK URL (POST)</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <code style={{ flex: 1, fontSize: 12, wordBreak: 'break-all', color: 'var(--text-primary)' }}>{smsWebhookUrl}</code>
+                  <button
+                    type="button"
+                    onClick={() => handleCopySmsValue('url', smsWebhookUrl)}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', borderRadius: 8,
+                      border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)',
+                      fontSize: 11, fontWeight: 700, cursor: 'pointer', flexShrink: 0
+                    }}
+                  >
+                    {smsCopiedField === 'url' ? <Check size={13} color="#10B981" /> : <Copy size={13} />}
+                    <span>{smsCopiedField === 'url' ? 'Copied' : 'Copy URL'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 10, padding: 12 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>YOUR SECRET SMS TOKEN (Header: X-SMS-Token)</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <code style={{ flex: 1, fontSize: 12, wordBreak: 'break-all', color: '#10B981' }}>{smsToken}</code>
+                  <button
+                    type="button"
+                    onClick={() => handleCopySmsValue('token', smsToken)}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 4, padding: '6px 10px', borderRadius: 8,
+                      border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)',
+                      fontSize: 11, fontWeight: 700, cursor: 'pointer', flexShrink: 0
+                    }}
+                  >
+                    {smsCopiedField === 'token' ? <Check size={13} color="#10B981" /> : <Copy size={13} />}
+                    <span>{smsCopiedField === 'token' ? 'Copied' : 'Copy Token'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Setup Guide Tabs */}
+          <div style={{ border: '1px solid var(--border-color)', borderRadius: 12, padding: 14, marginBottom: 18 }}>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+              <button
+                type="button"
+                onClick={() => setSmsPlatformTab('ios')}
+                style={{
+                  padding: '6px 14px', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                  border: smsPlatformTab === 'ios' ? '1px solid #6366F1' : '1px solid var(--border-color)',
+                  background: smsPlatformTab === 'ios' ? 'rgba(99, 102, 241, 0.15)' : 'var(--bg-secondary)',
+                  color: smsPlatformTab === 'ios' ? '#818CF8' : 'var(--text-secondary)'
+                }}
+              >
+                iPhone (iOS Shortcuts)
+              </button>
+              <button
+                type="button"
+                onClick={() => setSmsPlatformTab('android')}
+                style={{
+                  padding: '6px 14px', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                  border: smsPlatformTab === 'android' ? '1px solid #10B981' : '1px solid var(--border-color)',
+                  background: smsPlatformTab === 'android' ? 'rgba(16, 185, 129, 0.15)' : 'var(--bg-secondary)',
+                  color: smsPlatformTab === 'android' ? '#10B981' : 'var(--text-secondary)'
+                }}
+              >
+                Android (SMS Forwarder / MacroDroid)
+              </button>
+            </div>
+
+            {smsPlatformTab === 'ios' ? (
+              <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.7, color: 'var(--text-secondary)' }}>
+                <li>Open the built-in <strong>Shortcuts</strong> app on your iPhone → <strong>Automation</strong> → <strong>+</strong> → <strong>Message</strong>.</li>
+                <li>Choose <strong>Message Contains</strong> (e.g., <code>debited</code> or <code>credited</code>, or leave sender filter for your bank) and select <strong>Run Immediately</strong>.</li>
+                <li>Add action <strong>Get Contents of URL</strong> → paste your <strong>Personal Webhook URL</strong> above.</li>
+                <li>Set Method to <strong>POST</strong>, Request Body to <strong>JSON</strong>, and add key <code>message</code> = <strong>Shortcut Input (Message Content)</strong>.</li>
+              </ol>
+            ) : (
+              <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.7, color: 'var(--text-secondary)' }}>
+                <li>Install <strong>SMS Forwarder</strong> or <strong>MacroDroid</strong> on Android.</li>
+                <li>Create a rule triggered on <strong>Incoming SMS</strong> containing keywords like <code>debited</code>, <code>credited</code>, <code>UPI</code>, or <code>spent</code>.</li>
+                <li>Action: <strong>HTTP POST Request</strong> to your <strong>Personal Webhook URL</strong> above with <code>Content-Type: application/json</code>.</li>
+                <li>JSON Body: <code>{`{"message": "{sms_body}", "sender": "{sms_sender}"}`}</code>.</li>
+              </ol>
+            )}
+          </div>
+
+          {/* Live SMS Parser Tester */}
+          <div style={{ border: '1px solid var(--border-color)', borderRadius: 12, padding: 14 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>
+              Test SMS Parser (Preview or Save Real Transaction)
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+              <button
+                type="button"
+                onClick={() => setSmsSampleText('Rs. 450.00 debited from A/c **1234 on 08-12-2026 via UPI to Swiggy. Ref 634219801.')}
+                style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer' }}
+              >
+                Sample UPI Debit
+              </button>
+              <button
+                type="button"
+                onClick={() => setSmsSampleText('INR 2,500.00 spent on Credit Card xx4321 at Amazon on 07-Dec-2026.')}
+                style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer' }}
+              >
+                Sample Credit Card
+              </button>
+              <button
+                type="button"
+                onClick={() => setSmsSampleText('Your A/c XX1234 is credited with Rs. 15,000.00 on 05-12-2026 by Salary Payroll.')}
+                style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer' }}
+              >
+                Sample Credit (Income)
+              </button>
+            </div>
+            <textarea
+              rows={3}
+              value={smsSampleText}
+              onChange={(e) => setSmsSampleText(e.target.value)}
+              placeholder="Paste any bank, UPI, or credit card SMS here..."
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: 10,
+                borderRadius: 8,
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-secondary)',
+                color: 'var(--text-primary)',
+                fontSize: 12.5,
+                marginBottom: 10
+              }}
+            />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <button
+                type="button"
+                disabled={smsTestLoading}
+                onClick={() => handleTestSmsParse(false)}
+                style={{
+                  padding: '8px 14px', borderRadius: 8, border: '1px solid var(--border-color)',
+                  background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: 12, fontWeight: 700, cursor: 'pointer'
+                }}
+              >
+                {smsTestLoading ? 'Parsing...' : 'Preview Parse'}
+              </button>
+              <button
+                type="button"
+                disabled={smsTestLoading}
+                onClick={() => handleTestSmsParse(true)}
+                className="btn-primary"
+                style={{
+                  padding: '8px 14px', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer'
+                }}
+              >
+                {smsTestLoading ? 'Saving...' : 'Test & Save to Real Transactions'}
+              </button>
+            </div>
+
+            {smsTestResult?.parsed && (
+              <div style={{
+                marginTop: 12,
+                padding: 12,
+                borderRadius: 10,
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
+                fontSize: 12
+              }}>
+                {smsTestResult.parsed.validTransaction ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
+                    <div><span style={{ color: 'var(--text-secondary)' }}>SMS Type:</span> <strong>{smsTestResult.parsed.smsType}</strong></div>
+                    <div><span style={{ color: 'var(--text-secondary)' }}>Tx Type:</span> <strong style={{ color: smsTestResult.parsed.type === 'income' ? '#10B981' : '#EF4444' }}>{smsTestResult.parsed.type?.toUpperCase()}</strong></div>
+                    <div><span style={{ color: 'var(--text-secondary)' }}>Amount:</span> <strong>{currencyService.format(smsTestResult.parsed.amount)}</strong></div>
+                    <div><span style={{ color: 'var(--text-secondary)' }}>Actual Date:</span> <strong>{smsTestResult.parsed.date}</strong></div>
+                    <div><span style={{ color: 'var(--text-secondary)' }}>Mode:</span> <strong>{smsTestResult.parsed.paymentMode}</strong></div>
+                    <div><span style={{ color: 'var(--text-secondary)' }}>Category:</span> <strong>{smsTestResult.parsed.category}</strong></div>
+                    {smsTestResult.parsed.card && (
+                      <div><span style={{ color: 'var(--text-secondary)' }}>Card:</span> <strong>{smsTestResult.parsed.card}</strong></div>
+                    )}
+                    <div style={{ gridColumn: '1 / -1' }}><span style={{ color: 'var(--text-secondary)' }}>Description:</span> <strong>{smsTestResult.parsed.description}</strong></div>
+                  </div>
+                ) : (
+                  <div style={{ color: '#F59E0B', fontWeight: 600 }}>
+                    Ignored: {smsTestResult.parsed.ignoreReason}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

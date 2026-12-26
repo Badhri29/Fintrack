@@ -1297,7 +1297,7 @@ export const AdminView: React.FC<AdminViewProps> = () => {
                                   type="button"
                                   onClick={() => handleOpenDeepDive(u)}
                                   style={{
-                                    background: '#1E2638',
+                                    background: isLight ? '#EEF2FF' : '#1E2638',
                                     border: 'none',
                                     color: '#60A5FA',
                                     padding: '5px 9px',
