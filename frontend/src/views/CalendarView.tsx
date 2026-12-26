@@ -1096,9 +1096,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           .filter(p => p.type === 'savings')
           .reduce((sum, p) => sum + p.amount, 0);
 
-        const expectedIncome = income > 0 ? (income + plannedIncomeTotal) : plannedIncomeTotal;
-        const expectedExpense = expense + duesTotal + plannedExpenseTotal;
-        const expectedSavings = savings + plannedSavingsTotal;
+        const expectedIncome = plannedIncomeTotal;
+        const expectedExpense = plannedExpenseTotal;
+        const expectedSavings = plannedSavingsTotal;
 
         const totalScheduledActivities = monthTxs.length + Object.values(duesMap).reduce((acc, list) => acc + list.length, 0) + (showExpectedAmounts ? plannedItems.length : 0);
 
@@ -2702,7 +2702,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             Monthly savings
                           </div>
                           <div style={{ fontSize: 11.5, fontWeight: 900, color: '#8B5CF6' }}>
-                            +{currencyService.format(mData.expectedSavings || mData.savings)}
+                            +{currencyService.format(mData.expectedSavings)}
                           </div>
                         </div>
                       </div>
