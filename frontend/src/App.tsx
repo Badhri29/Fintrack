@@ -49,8 +49,27 @@ function AppContent() {
   // Backend readiness gate: prevents 502/503/504 errors after deployment by showing a circular 0-100% loading screen
   const [backendReady, setBackendReady] = useState<boolean>(false);
   const [bootComplete, setBootComplete] = useState<boolean>(false);
-  const [bootProgress, setBootProgress] = useState<number>(12);
-  const [bootMessage, setBootMessage] = useState<string>('Loading...');
+  const [targetProgress, setTargetProgress] = useState<number>(12);
+  const [bootProgress, setBootProgress] = useState<number>(0);
+  const [bootMessage] = useState<string>('Loading...');
+
+  // Smoothly step bootProgress 1% at a time toward targetProgress (never jumping abruptly)
+  useEffect(() => {
+    if (bootProgress >= targetProgress) {
+      if (bootProgress >= 100 && backendReady && !loading) {
+        const doneTimer = setTimeout(() => setBootComplete(true), 180);
+        return () => clearTimeout(doneTimer);
+      }
+      return;
+    }
+    const stepTimer = setInterval(() => {
+      setBootProgress((prev) => {
+        if (prev >= targetProgress) return prev;
+        return prev + 1;
+      });
+    }, 20);
+    return () => clearInterval(stepTimer);
+  }, [bootProgress, targetProgress, backendReady, loading]);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,7 +81,7 @@ function AppContent() {
         await api.get('/system/maintenance', { _skipRetry: true, timeout: 6000 });
         if (!cancelled) {
           setBackendReady(true);
-          setBootProgress((prev) => Math.max(prev, 90));
+          setTargetProgress((prev) => Math.max(prev, 90));
         }
       } catch (err: any) {
         if (cancelled) return;
@@ -75,12 +94,12 @@ function AppContent() {
 
         if (!isStillBooting) {
           setBackendReady(true);
-          setBootProgress((prev) => Math.max(prev, 90));
+          setTargetProgress((prev) => Math.max(prev, 90));
           return;
         }
 
-        // Backend is still starting up — keep polling silently
-        setBootProgress((prev) => Math.min(82, prev + Math.max(3, Math.round((82 - prev) * 0.25))));
+        // Backend is still starting up — advance target smoothly and keep polling
+        setTargetProgress((prev) => Math.min(82, prev + Math.max(3, Math.round((82 - prev) * 0.25))));
         retryTimer = setTimeout(checkBackendReady, 2000);
       }
     };
@@ -95,12 +114,7 @@ function AppContent() {
 
   useEffect(() => {
     if (!backendReady || loading) return;
-    setBootProgress(100);
-    setBootMessage('Ready!');
-    const timer = setTimeout(() => {
-      setBootComplete(true);
-    }, 280);
-    return () => clearTimeout(timer);
+    setTargetProgress(100);
   }, [backendReady, loading]);
 
   // Guarantee that on initial app load, refresh, or login, the date/year selection defaults to current year & month
