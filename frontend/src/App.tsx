@@ -298,21 +298,14 @@ function AppContent() {
           </div>
         </div>
 
-        {/* Circular Rounding Progress Ring */}
+        {/* Circular Rotating Progress Ring (arc fills exact loaded %, remaining % stays as rotating gap) */}
         <div style={{ position: 'relative', width: 112, height: 112, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          {/* Subtle rotating outer ring */}
-          <div
-            style={{
-              position: 'absolute',
-              inset: -4,
-              borderRadius: '50%',
-              border: '2px solid transparent',
-              borderTopColor: 'rgba(129, 140, 248, 0.55)',
-              borderRightColor: 'rgba(99, 102, 241, 0.25)',
-              animation: 'spin 1.2s linear infinite'
-            }}
-          />
-          <svg width="112" height="112" viewBox="0 0 112 112" style={{ transform: 'rotate(-90deg)' }}>
+          <svg
+            width="112"
+            height="112"
+            viewBox="0 0 112 112"
+            style={{ animation: 'spin 1.4s linear infinite' }}
+          >
             <circle
               cx="56"
               cy="56"
@@ -331,7 +324,7 @@ function AppContent() {
               strokeLinecap="round"
               strokeDasharray={circumference}
               strokeDashoffset={strokeDashoffset}
-              style={{ transition: 'stroke-dashoffset 0.35s ease' }}
+              style={{ transition: 'stroke-dashoffset 0.25s ease' }}
             />
             <defs>
               <linearGradient id="fintrackBootGrad" x1="0%" y1="0%" x2="100%" y2="100%">
