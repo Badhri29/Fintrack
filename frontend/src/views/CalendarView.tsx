@@ -1805,7 +1805,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             boxSizing: 'border-box'
           }}
         >
-          <div className="fintrack-calendar-year-inner" style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, justifyContent: 'center' }}>
+          <div className="fintrack-calendar-year-inner" style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, minHeight: 0 }}>
             <div
               className="fintrack-calendar-year-title"
               style={{
@@ -1814,8 +1814,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 letterSpacing: 1,
                 color: '#64748B',
                 textAlign: 'center',
-                marginBottom: 8,
-                textTransform: 'uppercase'
+                marginBottom: 4,
+                textTransform: 'uppercase',
+                flexShrink: 0
               }}
             >
               YEAR
@@ -1823,13 +1824,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
             {(() => {
               const activeYr = selectedYears[0] ?? todayYear;
+              const minYr = 1950;
+              const maxYr = 2100;
               const stepYear = (delta: number) => {
-                const next = Math.max(1950, Math.min(2100, activeYr + delta));
+                const next = Math.max(minYr, Math.min(maxYr, activeYr + delta));
                 if (next !== activeYr) {
                   setSelectedYears([next]);
                 }
               };
-              const visibleOffsets = [-3, -2, -1, 0, 1, 2, 3];
+              const visibleOffsets = [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7];
 
               return (
                 <div
@@ -1842,8 +1845,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: 6,
                     width: '100%',
+                    flex: 1,
+                    minHeight: 0,
                     userSelect: 'none'
                   }}
                 >
@@ -1854,7 +1858,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     aria-label="Previous Year"
                     style={{
                       width: '100%',
-                      padding: '6px 0',
+                      padding: '4px 0',
                       borderRadius: 6,
                       border: 'none',
                       background: 'transparent',
@@ -1863,56 +1867,61 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
+                      flexShrink: 0,
                       transition: 'color 0.15s ease'
                     }}
                   >
-                    <ChevronUp size={15} />
+                    <ChevronUp size={14} />
                   </button>
 
-                  <div className="fintrack-calendar-year-list" style={{ display: 'flex', flexDirection: 'column', gap: 5, width: '100%' }}>
+                  <div
+                    className="fintrack-calendar-year-list no-scrollbar"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 2,
+                      width: '100%',
+                      flex: 1,
+                      minHeight: 0,
+                      overflow: 'hidden',
+                      padding: '2px 0'
+                    }}
+                  >
                     {visibleOffsets.map(offset => {
                       const yr = activeYr + offset;
                       const isCenter = offset === 0;
-                      const distanceOpacity = Math.abs(offset) === 0 ? 1 : Math.abs(offset) === 1 ? 0.85 : Math.abs(offset) === 2 ? 0.6 : 0.4;
+                      const absOff = Math.abs(offset);
+                      const distanceOpacity = absOff === 0 ? 1 : absOff <= 2 ? 0.85 : absOff <= 4 ? 0.6 : 0.38;
                       return (
                         <button
-                          key={offset}
+                          key={yr}
                           type="button"
                           className="fintrack-calendar-year-btn"
                           onClick={() => setSelectedYears([yr])}
                           title={`Select year ${yr}`}
                           style={{
                             width: '100%',
-                            padding: isCenter ? '6px 0' : '4px 0',
-                            borderRadius: 7,
+                            padding: isCenter ? '4px 0' : '2px 0',
+                            borderRadius: 6,
                             border: isCenter ? '1.5px solid #3B82F6' : '1px solid transparent',
                             background: isCenter
                               ? 'linear-gradient(135deg, #1E40AF 0%, #2563EB 100%)'
                               : 'transparent',
                             color: isCenter ? '#FFFFFF' : 'var(--text-secondary)',
                             opacity: distanceOpacity,
-                            fontSize: isCenter ? 12 : 10.5,
+                            fontSize: isCenter ? 10.5 : 10,
                             fontWeight: isCenter ? 800 : 600,
                             cursor: isCenter ? 'default' : 'pointer',
-                            transition: 'all 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
-                            boxShadow: isCenter ? '0 4px 12px rgba(37, 99, 235, 0.35)' : 'none',
+                            transition: 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, background 0.2s ease',
+                            boxShadow: isCenter ? '0 3px 10px rgba(37, 99, 235, 0.35)' : 'none',
                             display: 'flex',
                             alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: 3
+                            justifyContent: 'center'
                           }}
                         >
                           <span>{yr}</span>
-                          {isCenter && (
-                            <span
-                              style={{
-                                width: 4,
-                                height: 4,
-                                borderRadius: '50%',
-                                background: '#60A5FA'
-                              }}
-                            />
-                          )}
                         </button>
                       );
                     })}
@@ -1925,7 +1934,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     aria-label="Next Year"
                     style={{
                       width: '100%',
-                      padding: '6px 0',
+                      padding: '4px 0',
                       borderRadius: 6,
                       border: 'none',
                       background: 'transparent',
@@ -1934,10 +1943,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
+                      flexShrink: 0,
                       transition: 'color 0.15s ease'
                     }}
                   >
-                    <ChevronDown size={15} />
+                    <ChevronDown size={14} />
                   </button>
                 </div>
               );
