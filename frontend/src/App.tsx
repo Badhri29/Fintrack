@@ -50,22 +50,19 @@ function AppContent() {
   const [backendReady, setBackendReady] = useState<boolean>(false);
   const [bootComplete, setBootComplete] = useState<boolean>(false);
   const [bootProgress, setBootProgress] = useState<number>(12);
-  const [bootMessage, setBootMessage] = useState<string>('Connecting to FinTrack server...');
+  const [bootMessage, setBootMessage] = useState<string>('Loading...');
 
   useEffect(() => {
     let cancelled = false;
-    let attempt = 0;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
     const checkBackendReady = async () => {
       if (cancelled) return;
-      attempt += 1;
       try {
         await api.get('/system/maintenance', { _skipRetry: true, timeout: 6000 });
         if (!cancelled) {
           setBackendReady(true);
           setBootProgress((prev) => Math.max(prev, 90));
-          setBootMessage('Securing session & loading FinTrack...');
         }
       } catch (err: any) {
         if (cancelled) return;
@@ -77,18 +74,13 @@ function AppContent() {
           !err?.response;
 
         if (!isStillBooting) {
-          // Server responded (even with 4xx), meaning backend is up and running
           setBackendReady(true);
           setBootProgress((prev) => Math.max(prev, 90));
-          setBootMessage('Securing session & loading FinTrack...');
           return;
         }
 
-        // Backend is still starting up (e.g., right after deployment) — keep polling silently
+        // Backend is still starting up — keep polling silently
         setBootProgress((prev) => Math.min(82, prev + Math.max(3, Math.round((82 - prev) * 0.25))));
-        if (attempt >= 2) {
-          setBootMessage('Starting up services after deployment...');
-        }
         retryTimer = setTimeout(checkBackendReady, 2000);
       }
     };
