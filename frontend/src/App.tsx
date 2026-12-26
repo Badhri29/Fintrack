@@ -44,6 +44,71 @@ function AppContent() {
   const [requestingUpgrade, setRequestingUpgrade] = useState<boolean>(false);
   const [selectedLoanIdForView, setSelectedLoanIdForView] = useState<string | null>(null);
 
+  // Backend readiness gate: prevents 502/503/504 errors after deployment by showing a circular 0-100% loading screen
+  const [backendReady, setBackendReady] = useState<boolean>(false);
+  const [bootComplete, setBootComplete] = useState<boolean>(false);
+  const [bootProgress, setBootProgress] = useState<number>(12);
+  const [bootMessage, setBootMessage] = useState<string>('Connecting to FinTrack server...');
+
+  useEffect(() => {
+    let cancelled = false;
+    let attempt = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const checkBackendReady = async () => {
+      if (cancelled) return;
+      attempt += 1;
+      try {
+        await api.get('/system/maintenance', { _skipRetry: true, timeout: 6000 });
+        if (!cancelled) {
+          setBackendReady(true);
+          setBootProgress((prev) => Math.max(prev, 90));
+          setBootMessage('Securing session & loading FinTrack...');
+        }
+      } catch (err: any) {
+        if (cancelled) return;
+        const status = err?.response?.status;
+        const isStillBooting =
+          status === 502 ||
+          status === 503 ||
+          status === 504 ||
+          !err?.response;
+
+        if (!isStillBooting) {
+          // Server responded (even with 4xx), meaning backend is up and running
+          setBackendReady(true);
+          setBootProgress((prev) => Math.max(prev, 90));
+          setBootMessage('Securing session & loading FinTrack...');
+          return;
+        }
+
+        // Backend is still starting up (e.g., right after deployment) — keep polling silently
+        setBootProgress((prev) => Math.min(82, prev + Math.max(3, Math.round((82 - prev) * 0.25))));
+        if (attempt >= 2) {
+          setBootMessage('Starting up services after deployment...');
+        }
+        retryTimer = setTimeout(checkBackendReady, 2000);
+      }
+    };
+
+    checkBackendReady();
+
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!backendReady || loading) return;
+    setBootProgress(100);
+    setBootMessage('Ready!');
+    const timer = setTimeout(() => {
+      setBootComplete(true);
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [backendReady, loading]);
+
   // Guarantee that on initial app load, refresh, or login, the date/year selection defaults to current year & month
   useEffect(() => {
     yearService.resetToCurrentYear();
@@ -180,7 +245,11 @@ function AppContent() {
   const hasPendingDashboardRequest = requestSent || pendingRequests.some(r => r.includes('DASHBOARD'));
   const hasPendingUpgrade = pendingRequests.some(r => r.includes('PRO') || r.includes('PLAN') || r.includes('LOAN') || r.includes('ENTERPRISE'));
 
-  if (loading) {
+  if (!bootComplete || !backendReady || loading) {
+    const radius = 44;
+    const circumference = 2 * Math.PI * radius;
+    const strokeDashoffset = circumference - (Math.min(100, Math.max(0, bootProgress)) / 100) * circumference;
+
     return (
       <div
         style={{
@@ -190,9 +259,11 @@ function AppContent() {
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          background: '#0B0E14',
+          background: 'radial-gradient(circle at 50% 35%, #151B2E 0%, #0B0E14 70%)',
           color: '#FFF',
-          gap: 16
+          gap: 20,
+          padding: 24,
+          boxSizing: 'border-box'
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -216,9 +287,66 @@ function AppContent() {
             <div style={{ fontSize: 10, fontWeight: 700, color: '#818CF8', letterSpacing: '1px', textTransform: 'uppercase' }}>PERSONAL FINANCE</div>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#94A3B8', marginTop: 6 }}>
-          <div style={{ width: 16, height: 16, border: '2px solid rgba(99, 102, 241, 0.3)', borderTopColor: '#6366F1', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-          <span>Securing session & loading FinTrack...</span>
+
+        {/* Circular Rounding Progress Ring */}
+        <div style={{ position: 'relative', width: 112, height: 112, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          {/* Subtle rotating outer ring */}
+          <div
+            style={{
+              position: 'absolute',
+              inset: -4,
+              borderRadius: '50%',
+              border: '2px solid transparent',
+              borderTopColor: 'rgba(129, 140, 248, 0.55)',
+              borderRightColor: 'rgba(99, 102, 241, 0.25)',
+              animation: 'spin 1.2s linear infinite'
+            }}
+          />
+          <svg width="112" height="112" viewBox="0 0 112 112" style={{ transform: 'rotate(-90deg)' }}>
+            <circle
+              cx="56"
+              cy="56"
+              r={radius}
+              fill="none"
+              stroke="rgba(99, 102, 241, 0.16)"
+              strokeWidth="7"
+            />
+            <circle
+              cx="56"
+              cy="56"
+              r={radius}
+              fill="none"
+              stroke="url(#fintrackBootGrad)"
+              strokeWidth="7"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={strokeDashoffset}
+              style={{ transition: 'stroke-dashoffset 0.35s ease' }}
+            />
+            <defs>
+              <linearGradient id="fintrackBootGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#818CF8" />
+                <stop offset="100%" stopColor="#6366F1" />
+              </linearGradient>
+            </defs>
+          </svg>
+          <div
+            style={{
+              position: 'absolute',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
+            <span style={{ fontSize: 20, fontWeight: 800, color: '#F8FAFC', letterSpacing: '-0.5px' }}>
+              {Math.round(bootProgress)}%
+            </span>
+          </div>
+        </div>
+
+        <div style={{ fontSize: 13, fontWeight: 500, color: '#94A3B8', textAlign: 'center', maxWidth: 320 }}>
+          {bootMessage}
         </div>
       </div>
     );

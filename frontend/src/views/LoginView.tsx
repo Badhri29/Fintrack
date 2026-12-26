@@ -290,7 +290,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         setError(result.message || 'Invalid email or password.');
       }
     } catch (err: any) {
-      setError(err.message || 'Authentication error. Please check your credentials.');
+      const status = err?.response?.status;
+      if (status === 502 || status === 503 || status === 504 || !err?.response) {
+        setError('Server is starting up. Please wait a moment and try again.');
+      } else {
+        setError(err.message || 'Authentication error. Please check your credentials.');
+      }
     } finally {
       setLoading(false);
     }
@@ -349,7 +354,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         onLoginSuccess();
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to initialize demo account.');
+      const status = err?.response?.status;
+      if (status === 502 || status === 503 || status === 504 || !err?.response) {
+        setError('Server is starting up. Please wait a moment and try again.');
+      } else {
+        setError(err?.message || 'Failed to initialize demo account.');
+      }
     } finally {
       setLoading(false);
     }
