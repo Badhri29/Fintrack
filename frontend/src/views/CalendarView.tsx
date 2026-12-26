@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { budgetService } from '../services/budgetService';
+import { resolveSectionAndCategoryBudgets } from '../services/budgetAggregation';
 import { currencyService } from '../services/currencyService';
 import { cardService, type CardModel } from '../services/cardService';
 import { loanService, type LoanModel, calculateLoanEMIs, generateEmiSchedule } from '../services/loanService';
@@ -1043,19 +1044,17 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         }, 0);
 
         const plannedItems = plannedItemsCache.get(key) || [];
-        const plannedIncomeTotal = plannedItems
-          .filter(p => p.type === 'income')
-          .reduce((sum, p) => sum + p.amount, 0);
-        const plannedExpenseTotal = plannedItems
-          .filter(p => p.type === 'expense')
-          .reduce((sum, p) => sum + p.amount, 0);
-        const plannedSavingsTotal = plannedItems
-          .filter(p => p.type === 'savings')
-          .reduce((sum, p) => sum + p.amount, 0);
-
-        const expectedIncome = plannedIncomeTotal;
-        const expectedExpense = plannedExpenseTotal;
-        const expectedSavings = plannedSavingsTotal;
+        const yrBudgets = resolveSectionAndCategoryBudgets({
+          userEmail: user?.email,
+          apiCategories,
+          apiSubcategories,
+          transactions,
+          budgetTxMap: budgetService.getBudgetMap(year, user?.email),
+          budgetDirectMap: {}
+        });
+        const expectedIncome = yrBudgets.sectionMonthlyTotals.income[mIdx] || 0;
+        const expectedExpense = yrBudgets.sectionMonthlyTotals.expense[mIdx] || 0;
+        const expectedSavings = yrBudgets.sectionMonthlyTotals.savings[mIdx] || 0;
 
         const totalScheduledActivities = monthTxs.length + Object.values(duesMap).reduce((acc, list) => acc + list.length, 0) + (showExpectedAmounts ? plannedItems.length : 0);
 
