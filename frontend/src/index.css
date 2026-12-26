@@ -1169,13 +1169,13 @@ input.auth-input::placeholder {
 
 .sticky-section-header {
   position: sticky;
-  top: 100px;
+  top: 90px;
   z-index: 35;
   background: rgba(11, 14, 20, 0.95);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border-color);
-  padding: 14px 28px;
+  padding: 18px 28px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3518,8 +3518,8 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 @media (max-width: 1024px) {
   .sticky-section-header {
-    top: 98px;
-    padding: 12px 18px;
+    top: 90px;
+    padding: 14px 18px 12px;
   }
   #budget-planner-section,
   #transactions-ledger-section {
@@ -3541,8 +3541,8 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     gap: 12px !important;
   }
   .sticky-section-header {
-    top: 94px !important;
-    padding: 10px 14px !important;
+    top: 86px !important;
+    padding: 12px 14px 10px !important;
   }
   .budget-planning-page {
     padding-bottom: 85px !important;
@@ -3748,8 +3748,8 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 @media (max-width: 1024px) {
   .sticky-section-header {
-    top: 98px;
-    padding: 12px 18px;
+    top: 90px;
+    padding: 14px 18px 12px;
   }
   #budget-planner-section,
   #transactions-ledger-section {
@@ -3771,8 +3771,8 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     gap: 12px !important;
   }
   .sticky-section-header {
-    top: 94px !important;
-    padding: 10px 14px !important;
+    top: 86px !important;
+    padding: 12px 14px 10px !important;
   }
   .budget-planning-page {
     padding-bottom: 85px !important;
