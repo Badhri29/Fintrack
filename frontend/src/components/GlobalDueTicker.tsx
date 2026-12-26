@@ -366,13 +366,13 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
           display: 'flex',
           alignItems: 'center',
           gap: 7,
-          background: 'rgba(15, 23, 42, 0.96)',
+          background: 'var(--bg-secondary)',
           padding: '0 14px',
           height: '100%',
           zIndex: 3,
           flexShrink: 0,
-          borderRight: '1px solid rgba(255, 255, 255, 0.1)',
-          boxShadow: '4px 0 12px rgba(0, 0, 0, 0.4)'
+          borderRight: '1px solid var(--border-color)',
+          boxShadow: '4px 0 12px rgba(0, 0, 0, 0.12)'
         }}
       >
         <span

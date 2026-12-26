@@ -1846,12 +1846,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         onMouseEnter={(e) => handleMonthMouseEnter(mIdx, e)}
                         style={{
                           background: isMonthSelected
-                            ? 'linear-gradient(135deg, rgba(30, 58, 138, 0.4) 0%, rgba(15, 23, 42, 0.95) 100%)'
-                            : 'rgba(15, 23, 42, 0.65)',
+                            ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.22) 0%, rgba(99, 102, 241, 0.14) 100%)'
+                            : 'var(--bg-card)',
                           borderRadius: 9,
                           border: isMonthSelected
                             ? '1.5px solid #3B82F6'
-                            : '1px solid rgba(255, 255, 255, 0.06)',
+                            : '1px solid var(--border-color)',
                           padding: '4px 6px',
                           cursor: 'pointer',
                           transition: 'all 0.15s ease',
@@ -2201,16 +2201,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               borderRadius: 10,
                               background: inDateRange
                                 ? (isSingleDateSelected
-                                    ? 'linear-gradient(135deg, #1E293B 0%, #1E3A8A 100%)'
-                                    : 'linear-gradient(135deg, rgba(30, 58, 138, 0.45) 0%, rgba(37, 99, 235, 0.28) 100%)')
-                                : 'rgba(15, 23, 42, 0.7)',
+                                    ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.28) 0%, rgba(37, 99, 235, 0.18) 100%)'
+                                    : 'linear-gradient(135deg, rgba(59, 130, 246, 0.18) 0%, rgba(37, 99, 235, 0.10) 100%)')
+                                : 'var(--bg-card)',
                               border: (isRangeStart || isRangeEnd)
                                 ? '1.5px solid #3B82F6'
                                 : inDateRange
                                   ? '1px solid rgba(96, 165, 250, 0.4)'
                                   : isToday
                                     ? '1px solid rgba(96, 165, 250, 0.5)'
-                                    : '1px solid rgba(255, 255, 255, 0.05)',
+                                    : '1px solid var(--border-color)',
                               padding: '4px 6px',
                               cursor: 'pointer',
                               display: 'flex',
@@ -2432,8 +2432,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   >
                     <div
                       style={{
-                        background: 'rgba(15, 23, 42, 0.6)',
-                        border: '1px solid rgba(16, 185, 129, 0.2)',
+                        background: 'var(--bg-card)',
+                        border: '1px solid rgba(16, 185, 129, 0.25)',
                         borderRadius: 8,
                         padding: '4px 8px'
                       }}
@@ -2448,8 +2448,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
                     <div
                       style={{
-                        background: 'rgba(15, 23, 42, 0.6)',
-                        border: '1px solid rgba(239, 68, 68, 0.2)',
+                        background: 'var(--bg-card)',
+                        border: '1px solid rgba(239, 68, 68, 0.25)',
                         borderRadius: 8,
                         padding: '4px 8px'
                       }}
@@ -2464,8 +2464,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
                     <div
                       style={{
-                        background: 'rgba(15, 23, 42, 0.6)',
-                        border: '1px solid rgba(139, 92, 246, 0.2)',
+                        background: 'var(--bg-card)',
+                        border: '1px solid rgba(139, 92, 246, 0.25)',
                         borderRadius: 8,
                         padding: '4px 8px'
                       }}
@@ -2715,8 +2715,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       <div
                         key={t.id}
                         style={{
-                          background: 'rgba(15, 23, 42, 0.7)',
-                          border: '1px solid rgba(255, 255, 255, 0.07)',
+                          background: 'var(--bg-card)',
+                          border: '1px solid var(--border-color)',
                           borderRadius: 12,
                           padding: '10px 12px',
                           display: 'flex',
@@ -2747,7 +2747,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               style={{
                                 fontSize: 13,
                                 fontWeight: 700,
-                                color: '#F8FAFC',
+                                color: 'var(--text-primary)',
                                 whiteSpace: 'nowrap',
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis'
@@ -2816,7 +2816,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           if (due.type === 'loan' && due.loanId) onNavigateToLoan?.(due.loanId);
                         }}
                         style={{
-                          background: 'rgba(15, 23, 42, 0.7)',
+                          background: 'var(--bg-card)',
                           border: dueBorder,
                           borderRadius: 12,
                           padding: '10px 12px',
@@ -2849,7 +2849,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               style={{
                                 fontSize: 13,
                                 fontWeight: 700,
-                                color: '#F8FAFC',
+                                color: 'var(--text-primary)',
                                 whiteSpace: 'nowrap',
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis'
@@ -2902,8 +2902,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       <div
                         key={plan.id}
                         style={{
-                          background: 'rgba(15, 23, 42, 0.45)',
-                          border: '1px dashed rgba(148, 163, 184, 0.22)',
+                          background: 'var(--bg-secondary)',
+                          border: '1px dashed rgba(148, 163, 184, 0.35)',
                           borderRadius: 12,
                           padding: '10px 12px',
                           display: 'flex',

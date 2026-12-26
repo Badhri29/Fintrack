@@ -57,8 +57,63 @@
 }
 
 [data-theme="light"] .navbar {
-  background: rgba(255, 255, 255, 0.92);
-  border-bottom: 1px solid #E2E8F0;
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-bottom: 1px solid #E2E8F0 !important;
+}
+
+[data-theme="light"] .nav-tab:hover {
+  background: rgba(15, 23, 42, 0.05);
+  color: #0F172A;
+}
+
+[data-theme="light"] .mobile-drawer-panel {
+  background: #FFFFFF !important;
+  border-left: 1px solid #E2E8F0 !important;
+  box-shadow: -12px 0 40px rgba(15, 23, 42, 0.14) !important;
+}
+
+[data-theme="light"] .mobile-drawer-close-btn {
+  background: #F1F5F9;
+  border-color: #CBD5E1;
+  color: #0F172A;
+}
+
+[data-theme="light"] .mobile-drawer-nav-item:hover,
+[data-theme="light"] .mobile-drawer-link:hover {
+  background: rgba(15, 23, 42, 0.04);
+  color: #0F172A;
+}
+
+[data-theme="light"] .month-transactions-drawer {
+  background: #FFFFFF;
+  border-left: 1px solid #E2E8F0;
+  box-shadow: -14px 0 36px rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .delete-confirm-card {
+  background: #FFFFFF;
+  box-shadow: 0 24px 50px rgba(15, 23, 42, 0.16), 0 0 24px rgba(239, 68, 68, 0.08);
+}
+
+[data-theme="light"] .undo-delete-toast {
+  background: #FFFFFF;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14), 0 0 20px rgba(239, 68, 68, 0.08);
+}
+
+[data-theme="light"] .budget-transaction-edit-row td {
+  background: #F8FAFC !important;
+}
+
+[data-theme="light"] .budget-transaction-day-input,
+[data-theme="light"] .budget-transaction-description-input,
+[data-theme="light"] .budget-transaction-amount-input {
+  background: #FFFFFF;
+  border-color: #CBD5E1;
+  color: #0F172A;
+}
+
+[data-theme="light"] .budget-amount-clickable:hover {
+  background: rgba(15, 23, 42, 0.06);
 }
 
 [data-theme="light"] .spreadsheet-table th {
@@ -3041,7 +3096,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     position: sticky !important;
     top: 0 !important;
     z-index: 1000 !important;
-    background: rgba(11, 14, 20, 0.96) !important;
+    background: rgba(11, 14, 20, 0.96);
     backdrop-filter: blur(16px) !important;
     -webkit-backdrop-filter: blur(16px) !important;
   }
@@ -3083,7 +3138,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     position: sticky !important;
     top: 0 !important;
     z-index: 1000 !important;
-    background: rgba(11, 14, 20, 0.96) !important;
+    background: rgba(11, 14, 20, 0.96);
     backdrop-filter: blur(16px) !important;
     -webkit-backdrop-filter: blur(16px) !important;
   }

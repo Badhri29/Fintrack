@@ -291,8 +291,8 @@ export const EditCategoryModal: React.FC<EditCategoryModalProps> = ({
             style={{
               padding: '10px 12px',
               borderRadius: 8,
-              background: 'rgba(15, 23, 42, 0.5)',
-              border: '1px solid rgba(255, 255, 255, 0.06)',
+              background: 'var(--bg-secondary)',
+              border: '1px solid var(--border-color)',
               marginBottom: 20,
               display: 'flex',
               gap: 8,

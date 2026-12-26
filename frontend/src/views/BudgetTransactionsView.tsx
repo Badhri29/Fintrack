@@ -3651,8 +3651,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
         {/* Mobile Section Nav Switcher: [ ▦ Budget Planner ] vs [ 📄 Transactions ] */}
         <div
           style={{
-            background: 'rgba(15, 23, 42, 0.8)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            background: 'var(--bg-secondary)',
+            border: '1px solid var(--border-color)',
             borderRadius: 12,
             padding: 4,
             display: 'grid',
@@ -3714,8 +3714,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
             {/* Segmented Mode Switcher: [ Expected ] vs [ Actual ] */}
             <div
               style={{
-                background: 'rgba(15, 23, 42, 0.8)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
                 borderRadius: 12,
                 padding: 4,
                 display: 'grid',
@@ -4185,8 +4185,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   <div
                     onClick={() => setMobileSelectedMonth('all')}
                     style={{
-                      background: mobileSelectedMonth === 'all' ? 'rgba(59, 130, 246, 0.2)' : 'rgba(15, 23, 42, 0.6)',
-                      border: mobileSelectedMonth === 'all' ? '1.5px solid #3B82F6' : '1px solid rgba(255, 255, 255, 0.06)',
+                      background: mobileSelectedMonth === 'all' ? 'rgba(59, 130, 246, 0.2)' : 'var(--bg-secondary)',
+                      border: mobileSelectedMonth === 'all' ? '1.5px solid #3B82F6' : '1px solid var(--border-color)',
                       borderRadius: 8,
                       padding: '4px 8px',
                       textAlign: 'center',
@@ -4212,8 +4212,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                         key={mName}
                         onClick={() => setMobileSelectedMonth(mIdx)}
                         style={{
-                          background: isMActive ? 'rgba(59, 130, 246, 0.2)' : 'rgba(15, 23, 42, 0.6)',
-                          border: isMActive ? '1.5px solid #3B82F6' : '1px solid rgba(255, 255, 255, 0.06)',
+                          background: isMActive ? 'rgba(59, 130, 246, 0.2)' : 'var(--bg-secondary)',
+                          border: isMActive ? '1.5px solid #3B82F6' : '1px solid var(--border-color)',
                           borderRadius: 8,
                           padding: '4px 8px',
                           textAlign: 'center',
@@ -4253,8 +4253,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                         <div
                           key={catKey}
                           style={{
-                            background: 'rgba(15, 23, 42, 0.5)',
-                            border: '1px solid rgba(255, 255, 255, 0.05)',
+                            background: 'var(--bg-card)',
+                            border: '1px solid var(--border-color)',
                             borderRadius: 10,
                             overflow: 'hidden'
                           }}
@@ -4724,8 +4724,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
         {/* Type Segmented Control: [ All ] [ Income ] [ Expenses ] [ Savings ] */}
         <div
           style={{
-            background: 'rgba(15, 23, 42, 0.8)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            background: 'var(--bg-secondary)',
+            border: '1px solid var(--border-color)',
             borderRadius: 10,
             padding: 3,
             display: 'grid',
@@ -4769,14 +4769,14 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
           style={{
             display: 'flex',
             alignItems: 'center',
-            background: 'rgba(15, 23, 42, 0.8)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            background: 'var(--bg-input)',
+            border: '1px solid var(--border-color)',
             borderRadius: 10,
             padding: '8px 12px',
             gap: 8
           }}
         >
-          <Search size={14} style={{ color: '#94A3B8', flexShrink: 0 }} />
+          <Search size={14} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
           <input
             type="text"
             placeholder="Search transactions..."
@@ -4786,7 +4786,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               background: 'transparent',
               border: 'none',
               outline: 'none',
-              color: '#F8FAFC',
+              color: 'var(--text-primary)',
               fontSize: 12.5,
               width: '100%'
             }}
@@ -4819,9 +4819,9 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               onChange={(e) => setSelectedCategory(e.target.value)}
               style={{
                 width: '100%',
-                background: 'rgba(15, 23, 42, 0.8)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                color: '#F8FAFC',
+                background: 'var(--bg-input)',
+                border: '1px solid var(--border-color)',
+                color: 'var(--text-primary)',
                 padding: '7px 10px',
                 borderRadius: 8,
                 fontSize: 11.5,
@@ -5603,11 +5603,11 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               style={{
                 width: '100%',
                 boxSizing: 'border-box',
-                background: 'rgba(15, 23, 42, 0.7)',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
+                background: 'var(--bg-input)',
+                border: '1px solid var(--border-color)',
                 borderRadius: 8,
                 padding: '8px 12px 8px 32px',
-                color: '#F8FAFC',
+                color: 'var(--text-primary)',
                 fontSize: 12,
                 outline: 'none'
               }}
@@ -5677,8 +5677,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   <div
                     key={item.id}
                     style={{
-                      background: 'rgba(15, 23, 42, 0.7)',
-                      border: '1px solid rgba(255, 255, 255, 0.06)',
+                      background: 'var(--bg-card)',
+                      border: '1px solid var(--border-color)',
                       borderRadius: 10,
                       padding: '10px 12px',
                       display: 'flex',

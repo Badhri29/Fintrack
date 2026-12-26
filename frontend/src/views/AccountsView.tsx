@@ -831,8 +831,8 @@ export const AccountsView: React.FC = () => {
       {/* MODAL 1: Add / Edit Bank Account */}
       {isAddAccountOpen && (
         <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: 20 }}>
-          <div style={{ background: '#131824', border: '1px solid #2A364F', borderRadius: 20, width: '100%', maxWidth: 540, padding: 28, boxShadow: '0 20px 50px rgba(0,0,0,0.8)' }}>
-            <h3 style={{ margin: '0 0 6px', fontSize: 19, fontWeight: 800, color: '#FFF' }}>
+          <div className="modal-content" style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', borderRadius: 20, width: '100%', maxWidth: 540, padding: 28, boxShadow: 'var(--glass-shadow)' }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 19, fontWeight: 800, color: 'var(--text-primary)' }}>
               {editingAccount ? 'Edit Bank Account Details' : 'Add New Bank Account'}
             </h3>
             <p style={{ margin: '0 0 20px', fontSize: 13, color: '#94A3B8' }}>
@@ -1038,16 +1038,16 @@ export const AccountsView: React.FC = () => {
       {/* MODAL 2: Quick Bank Balance Edit Modal */}
       {balanceEditAcc && (
         <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: 20 }}>
-          <div style={{ background: '#131824', border: '1px solid #2A364F', borderRadius: 18, width: '100%', maxWidth: 420, padding: 24, boxShadow: '0 16px 40px rgba(0,0,0,0.8)' }}>
-            <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: '#FFF' }}>
+          <div className="modal-content" style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', borderRadius: 18, width: '100%', maxWidth: 420, padding: 24, boxShadow: 'var(--glass-shadow)' }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: 'var(--text-primary)' }}>
               Update Bank Balance
             </h3>
-            <p style={{ margin: '0 0 16px', fontSize: 12.5, color: '#94A3B8' }}>
+            <p style={{ margin: '0 0 16px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
               Set new reconciled balance for <strong>{balanceEditAcc.bankName}</strong> (•••• {balanceEditAcc.accountNumberLast4}).
             </p>
 
             <div style={{ marginBottom: 18 }}>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                 New Balance Amount (₹)
               </label>
               <input
@@ -1101,26 +1101,26 @@ export const AccountsView: React.FC = () => {
       {/* MODAL 3: Update Cash Wallet Balance */}
       {isCashModalOpen && (
         <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: 20 }}>
-          <div style={{ background: '#131824', border: '1px solid #2A364F', borderRadius: 18, width: '100%', maxWidth: 440, padding: 24, boxShadow: '0 16px 40px rgba(0,0,0,0.8)' }}>
+          <div className="modal-content" style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', borderRadius: 18, width: '100%', maxWidth: 440, padding: 24, boxShadow: 'var(--glass-shadow)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
               <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(16, 185, 129, 0.15)', color: '#34D399', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Wallet size={20} />
               </div>
               <div>
-                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#FFF' }}>
+                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: 'var(--text-primary)' }}>
                   Update Cash in Hand Balance
                 </h3>
-                <span style={{ fontSize: 11, color: '#94A3B8' }}>Physical Cash / Wallet Reserve</span>
+                <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Physical Cash / Wallet Reserve</span>
               </div>
             </div>
 
-            <p style={{ margin: '0 0 16px', fontSize: 12.5, color: '#94A3B8' }}>
+            <p style={{ margin: '0 0 16px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
               Count your physical cash in hand or wallet and update the balance below.
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>
               <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                   Cash Amount (₹) *
                 </label>
                 <input
@@ -1130,12 +1130,12 @@ export const AccountsView: React.FC = () => {
                   value={cashInputValue}
                   onChange={e => setCashInputValue(e.target.value)}
                   autoFocus
-                  style={{ width: '100%', padding: '12px 14px', borderRadius: 10, background: '#1E2638', border: '1px solid #10B981', color: '#10B981', fontWeight: 800, fontSize: 18 }}
+                  style={{ width: '100%', padding: '12px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid #10B981', color: '#10B981', fontWeight: 800, fontSize: 18 }}
                 />
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                   Note / Reason (Optional)
                 </label>
                 <input
@@ -1143,7 +1143,7 @@ export const AccountsView: React.FC = () => {
                   placeholder="e.g. ATM withdrawal, petty cash reserve"
                   value={cashNotes}
                   onChange={e => setCashNotes(e.target.value)}
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: '#1E2638', border: '1px solid #2A364F', color: '#FFF', fontSize: 13 }}
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
                 />
               </div>
             </div>
@@ -1188,17 +1188,17 @@ export const AccountsView: React.FC = () => {
       {/* MODAL 4: Link Debit Card Modal */}
       {debitCardModalAcc && (
         <div className="modal-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: 20 }}>
-          <div style={{ background: '#131824', border: '1px solid #2A364F', borderRadius: 18, width: '100%', maxWidth: 460, padding: 24, boxShadow: '0 16px 40px rgba(0,0,0,0.8)' }}>
-            <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: '#FFF' }}>
+          <div className="modal-content" style={{ background: 'var(--bg-input)', border: '1px solid var(--border-color)', borderRadius: 18, width: '100%', maxWidth: 460, padding: 24, boxShadow: 'var(--glass-shadow)' }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 18, fontWeight: 800, color: 'var(--text-primary)' }}>
               Link Debit Card
             </h3>
-            <p style={{ margin: '0 0 16px', fontSize: 12.5, color: '#94A3B8' }}>
+            <p style={{ margin: '0 0 16px', fontSize: 12.5, color: 'var(--text-secondary)' }}>
               Add a new debit card linked to <strong>{debitCardModalAcc.bankName}</strong>.
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20 }}>
               <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#E2E8F0', marginBottom: 6 }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                   Debit Card Name *
                 </label>
                 <input

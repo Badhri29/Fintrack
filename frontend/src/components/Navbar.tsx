@@ -587,10 +587,10 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenPr
                 left: typeof window !== 'undefined' && window.innerWidth <= 768 ? 10 : 'auto',
                 width: typeof window !== 'undefined' && window.innerWidth <= 768 ? 'auto' : 380,
                 maxWidth: typeof window !== 'undefined' && window.innerWidth <= 768 ? 'calc(100vw - 20px)' : 380,
-                background: '#131824',
-                border: '1px solid #2A364F',
+                background: 'var(--bg-input)',
+                border: '1px solid var(--border-color)',
                 borderRadius: 14,
-                boxShadow: '0 16px 40px rgba(0,0,0,0.8)',
+                boxShadow: 'var(--glass-shadow)',
                 padding: 16,
                 zIndex: 1000,
                 display: 'flex',
@@ -598,8 +598,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenPr
                 gap: 12
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #1E2638', paddingBottom: 10 }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: '#F8FAFC' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: 10 }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
                   Notifications &amp; Activity
                 </span>
                 <span style={{ fontSize: 11, color: '#60A5FA', fontWeight: 700, background: 'rgba(59, 130, 246, 0.15)', padding: '2px 8px', borderRadius: 6 }}>

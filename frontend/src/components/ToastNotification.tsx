@@ -78,25 +78,25 @@ export const ToastNotification: React.FC = () => {
         const borderColor = isSuccess ? '#10B981' : isWarning ? '#F59E0B' : isError ? '#EF4444' : '#6366F1';
         const iconColor = borderColor;
         const bgGradient = isSuccess
-          ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(15, 23, 42, 0.95) 100%)'
+          ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, var(--bg-input) 100%)'
           : isWarning
-          ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(15, 23, 42, 0.95) 100%)'
+          ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, var(--bg-input) 100%)'
           : isError
-          ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.15) 0%, rgba(15, 23, 42, 0.95) 100%)'
-          : 'linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(15, 23, 42, 0.95) 100%)';
+          ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.14) 0%, var(--bg-input) 100%)'
+          : 'linear-gradient(135deg, rgba(99, 102, 241, 0.14) 0%, var(--bg-input) 100%)';
 
         return (
           <div
             key={toast.id}
             style={{
               pointerEvents: 'auto',
-              background: '#0F172A',
+              background: 'var(--bg-input)',
               backgroundImage: bgGradient,
               border: `1.5px solid ${borderColor}`,
               borderRadius: isMobile ? 12 : 14,
               padding: isMobile ? '10px 14px' : '14px 16px',
-              color: '#FFFFFF',
-              boxShadow: `0 12px 32px rgba(0, 0, 0, 0.7), 0 0 16px ${borderColor}33`,
+              color: 'var(--text-primary)',
+              boxShadow: `var(--glass-shadow), 0 0 16px ${borderColor}26`,
               backdropFilter: 'blur(12px)',
               WebkitBackdropFilter: 'blur(12px)',
               display: 'flex',

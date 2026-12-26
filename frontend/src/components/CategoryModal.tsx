@@ -339,10 +339,11 @@ export const CategoryModal: React.FC<CategoryModalProps> = ({
             display: 'grid',
             gridTemplateColumns: '1fr 1fr',
             gap: 6,
-            background: 'rgba(15, 23, 42, 0.6)',
+            background: 'var(--bg-secondary)',
             padding: 4,
             borderRadius: 10,
             marginBottom: 18,
+            border: '1px solid var(--border-color)'
           }}
         >
           <button
@@ -425,8 +426,8 @@ export const CategoryModal: React.FC<CategoryModalProps> = ({
                     borderRadius: 9,
                     border: isSelected
                       ? `1px solid ${cfg.borderColor}`
-                      : '1px solid rgba(255, 255, 255, 0.08)',
-                    background: isSelected ? cfg.bg : 'rgba(15, 23, 42, 0.45)',
+                      : '1px solid var(--border-color)',
+                    background: isSelected ? cfg.bg : 'var(--bg-secondary)',
                     color: isSelected ? cfg.color : 'var(--text-secondary)',
                     fontWeight: 600,
                     fontSize: 11.5,
