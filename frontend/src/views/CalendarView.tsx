@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
   Plus,
   CreditCard,
   ArrowUpRight,
@@ -19,7 +21,6 @@ import { currencyService } from '../services/currencyService';
 import { cardService, type CardModel } from '../services/cardService';
 import { loanService, type LoanModel, calculateLoanEMIs, generateEmiSchedule } from '../services/loanService';
 import { isBillPaymentTx } from './CreditCardsView';
-import { yearService } from '../services/yearService';
 import { getUserStorageKey } from '../services/storageHelper';
 
 interface CalendarViewProps {
@@ -552,7 +553,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   // Multi-year selection state (defaults to [currentYear])
   const [selectedYears, setSelectedYears] = useState<number[]>([todayYear]);
   const [isDraggingYears, setIsDraggingYears] = useState<boolean>(false);
-  const [dragStartYear, setDragStartYear] = useState<number | null>(null);
 
   // Multi-month selection state (defaults to [currentMonth])
   const [selectedMonths, setSelectedMonths] = useState<number[]>([todayMonth]);
@@ -769,14 +769,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     return () => window.removeEventListener('fintrack-budget-transactions-changed', onBudgetTxChanged);
   }, []);
 
-  // Available year list for selector
-  const availableYears = useMemo(() => {
-    const list: number[] = [];
-    for (let y = todayYear - 2; y <= todayYear + 3; y++) {
-      list.push(y);
-    }
-    return list;
-  }, [todayYear]);
+  // Available year list replaced by infinite center-locked rolling wheel (1950-2100)
 
   // Fetch transactions and categories from backend
   const fetchMetadata = async () => {
@@ -847,7 +840,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   useEffect(() => {
     const handleGlobalMouseUp = () => {
       setIsDraggingYears(false);
-      setDragStartYear(null);
       setIsDraggingMonths(false);
       setDragStartMonth(null);
       setIsDraggingDates(false);
@@ -872,42 +864,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     }).length;
   }, [transactions, selectedYears]);
 
-  // Year drag & click handler
-  const handleYearMouseDown = (yr: number, event?: React.MouseEvent) => {
-    if (event && (event.shiftKey || event.ctrlKey || event.metaKey)) {
-      setSelectedYears(prev => {
-        if (prev.includes(yr)) {
-          if (prev.length === 1) return prev;
-          return prev.filter(item => item !== yr);
-        }
-        return [...prev, yr].sort((a, b) => a - b);
-      });
-      return;
-    }
-    setIsDraggingYears(true);
-    setDragStartYear(yr);
-    setSelectedYears([yr]);
-    yearService.setSelectedYear(yr);
-  };
-
-  const handleYearMouseEnter = (yr: number, event?: React.MouseEvent) => {
-    if (event && event.buttons !== 1) {
-      if (isDraggingYears) {
-        setIsDraggingYears(false);
-        setDragStartYear(null);
-      }
-      return;
-    }
-    if (isDraggingYears && dragStartYear !== null) {
-      const start = Math.min(dragStartYear, yr);
-      const end = Math.max(dragStartYear, yr);
-      const range: number[] = [];
-      for (let y = start; y <= end; y++) {
-        range.push(y);
-      }
-      setSelectedYears(range);
-    }
-  };
+  // Year selection is handled by the center-locked rolling wheel
 
   // Month drag & click handler (multi-select supported)
   const handleMonthMouseDown = (mIdx: number, event?: React.MouseEvent) => {
@@ -1849,7 +1806,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             boxSizing: 'border-box'
           }}
         >
-          <div className="fintrack-calendar-year-inner" style={{ width: '100%' }}>
+          <div className="fintrack-calendar-year-inner" style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, justifyContent: 'center' }}>
             <div
               className="fintrack-calendar-year-title"
               style={{
@@ -1858,58 +1815,134 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 letterSpacing: 1,
                 color: '#64748B',
                 textAlign: 'center',
-                marginBottom: 6,
+                marginBottom: 8,
                 textTransform: 'uppercase'
               }}
             >
               YEAR
             </div>
 
-            <div className="fintrack-calendar-year-list" style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%' }}>
-              {availableYears.map(yr => {
-                const isSelected = selectedYears.includes(yr);
-                return (
+            {(() => {
+              const activeYr = selectedYears[0] ?? todayYear;
+              const stepYear = (delta: number) => {
+                const next = Math.max(1950, Math.min(2100, activeYr + delta));
+                if (next !== activeYr) {
+                  setSelectedYears([next]);
+                }
+              };
+              const visibleOffsets = [-3, -2, -1, 0, 1, 2, 3];
+
+              return (
+                <div
+                  onWheel={(e) => {
+                    e.preventDefault();
+                    if (e.deltaY < -4) stepYear(-1);
+                    else if (e.deltaY > 4) stepYear(1);
+                  }}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 6,
+                    width: '100%',
+                    userSelect: 'none'
+                  }}
+                >
                   <button
-                    key={yr}
                     type="button"
-                    className="fintrack-calendar-year-btn"
-                    onMouseDown={(e) => handleYearMouseDown(yr, e)}
-                    onMouseEnter={(e) => handleYearMouseEnter(yr, e)}
+                    onClick={() => stepYear(-1)}
+                    title="Previous Year (Past)"
+                    aria-label="Previous Year"
                     style={{
                       width: '100%',
-                      padding: '4px 0',
+                      padding: '6px 0',
                       borderRadius: 6,
-                      border: isSelected ? '1.5px solid #3B82F6' : '1px solid transparent',
-                      background: isSelected
-                        ? 'linear-gradient(135deg, #1E40AF 0%, #2563EB 100%)'
-                        : 'rgba(255, 255, 255, 0.03)',
-                      color: isSelected ? '#FFFFFF' : '#94A3B8',
-                      fontSize: 10,
-                      fontWeight: isSelected ? 800 : 600,
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--text-secondary)',
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                      boxShadow: isSelected ? '0 4px 12px rgba(37, 99, 235, 0.35)' : 'none',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: 3
+                      transition: 'color 0.15s ease'
                     }}
                   >
-                    <span>{yr}</span>
-                    {isSelected && (
-                      <span
-                        style={{
-                          width: 3,
-                          height: 3,
-                          borderRadius: '50%',
-                          background: '#60A5FA'
-                        }}
-                      />
-                    )}
+                    <ChevronUp size={15} />
                   </button>
-                );
-              })}
-            </div>
+
+                  <div className="fintrack-calendar-year-list" style={{ display: 'flex', flexDirection: 'column', gap: 5, width: '100%' }}>
+                    {visibleOffsets.map(offset => {
+                      const yr = activeYr + offset;
+                      const isCenter = offset === 0;
+                      const distanceOpacity = Math.abs(offset) === 0 ? 1 : Math.abs(offset) === 1 ? 0.85 : Math.abs(offset) === 2 ? 0.6 : 0.4;
+                      return (
+                        <button
+                          key={offset}
+                          type="button"
+                          className="fintrack-calendar-year-btn"
+                          onClick={() => setSelectedYears([yr])}
+                          title={`Select year ${yr}`}
+                          style={{
+                            width: '100%',
+                            padding: isCenter ? '6px 0' : '4px 0',
+                            borderRadius: 7,
+                            border: isCenter ? '1.5px solid #3B82F6' : '1px solid transparent',
+                            background: isCenter
+                              ? 'linear-gradient(135deg, #1E40AF 0%, #2563EB 100%)'
+                              : 'transparent',
+                            color: isCenter ? '#FFFFFF' : 'var(--text-secondary)',
+                            opacity: distanceOpacity,
+                            fontSize: isCenter ? 12 : 10.5,
+                            fontWeight: isCenter ? 800 : 600,
+                            cursor: isCenter ? 'default' : 'pointer',
+                            transition: 'all 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
+                            boxShadow: isCenter ? '0 4px 12px rgba(37, 99, 235, 0.35)' : 'none',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 3
+                          }}
+                        >
+                          <span>{yr}</span>
+                          {isCenter && (
+                            <span
+                              style={{
+                                width: 4,
+                                height: 4,
+                                borderRadius: '50%',
+                                background: '#60A5FA'
+                              }}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => stepYear(1)}
+                    title="Next Year (Future)"
+                    aria-label="Next Year"
+                    style={{
+                      width: '100%',
+                      padding: '6px 0',
+                      borderRadius: 6,
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      transition: 'color 0.15s ease'
+                    }}
+                  >
+                    <ChevronDown size={15} />
+                  </button>
+                </div>
+              );
+            })()}
           </div>
 
           <div
