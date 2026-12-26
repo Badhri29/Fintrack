@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
   X,
   Check,
@@ -11,7 +11,8 @@ import {
   Layers,
   CreditCard,
   FileText,
-  Calculator
+  Calculator,
+  ChevronDown
 } from 'lucide-react';
 import api from '../services/api';
 import { currencyService } from '../services/currencyService';
@@ -175,6 +176,154 @@ const UPI_APPS = [
   { value: 'upi_amazonpay', label: 'Amazon Pay' },
   { value: 'upi', label: 'Other UPI' },
 ];
+
+interface ContainedSelectOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+const ContainedSelect: React.FC<{
+  value: string;
+  onChange: (value: string) => void;
+  options: ContainedSelectOption[];
+  placeholder?: string;
+  inputStyle: React.CSSProperties;
+  activeBorderColor: string;
+  activeBg: string;
+  activeColor: string;
+}> = ({
+  value,
+  onChange,
+  options,
+  placeholder = 'Select',
+  inputStyle,
+  activeBorderColor,
+  activeBg,
+  activeColor,
+}) => {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [open]);
+
+  const selectedOpt = options.find(o => o.value === value);
+
+  return (
+    <div ref={containerRef} style={{ position: 'relative', width: '100%', minWidth: 0 }}>
+      <button
+        type="button"
+        onClick={() => setOpen(prev => !prev)}
+        style={{
+          ...inputStyle,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 6,
+          cursor: 'pointer',
+          textAlign: 'left',
+          borderColor: open ? activeBorderColor : (inputStyle.borderColor || 'var(--border-color)'),
+          boxShadow: open ? `0 0 0 3px ${activeBg}` : 'none',
+        }}
+      >
+        <span
+          style={{
+            flex: 1,
+            minWidth: 0,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            color: selectedOpt ? 'var(--text-primary)' : 'var(--text-secondary)',
+          }}
+        >
+          {selectedOpt ? selectedOpt.label : placeholder}
+        </span>
+        <ChevronDown
+          size={14}
+          style={{
+            flexShrink: 0,
+            color: 'var(--text-secondary)',
+            transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
+            transition: 'transform 0.15s ease',
+          }}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          style={{
+            position: 'absolute',
+            top: 'calc(100% + 4px)',
+            left: 0,
+            right: 0,
+            width: '100%',
+            boxSizing: 'border-box',
+            maxHeight: 190,
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            background: 'var(--bg-card, var(--bg-input))',
+            border: '1px solid var(--border-color)',
+            borderRadius: 10,
+            boxShadow: 'var(--glass-shadow)',
+            zIndex: 60,
+            padding: 4,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 2,
+          }}
+        >
+          {options.map(opt => {
+            const isSelected = opt.value === value;
+            return (
+              <button
+                key={`${opt.value}-${opt.label}`}
+                type="button"
+                disabled={opt.disabled}
+                onClick={() => {
+                  if (opt.disabled) return;
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                style={{
+                  width: '100%',
+                  textAlign: 'left',
+                  padding: '8px 10px',
+                  borderRadius: 7,
+                  border: 'none',
+                  background: isSelected ? activeBg : 'transparent',
+                  color: opt.disabled
+                    ? 'var(--text-muted)'
+                    : isSelected
+                    ? activeColor
+                    : 'var(--text-primary)',
+                  fontSize: 12.5,
+                  fontWeight: isSelected ? 700 : 500,
+                  lineHeight: 1.35,
+                  whiteSpace: 'normal',
+                  wordBreak: 'break-word',
+                  cursor: opt.disabled ? 'not-allowed' : 'pointer',
+                  transition: 'background 0.12s ease',
+                }}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const TransactionModal: React.FC<TransactionModalProps> = ({
   isOpen,
@@ -1041,10 +1190,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 <CreditCard size={13} style={{ color: activeConfig.color }} />
                 <span>Payment Mode</span>
               </label>
-              <select
+              <ContainedSelect
                 value={paymentMode}
-                onChange={(e) => {
-                  const newMode = e.target.value as 'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit';
+                onChange={(val) => {
+                  const newMode = val as 'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit';
                   setPaymentMode(newMode);
                   if (newMode === 'credit' && (!card || !activeCards.some(c => c.name === card))) {
                     setCard(activeCards[0]?.name || '');
@@ -1064,22 +1213,18 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     );
                   }
                 }}
-                style={selectStyle}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = activeConfig.borderColor;
-                  e.currentTarget.style.boxShadow = `0 0 0 3px ${activeConfig.bg}`;
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)';
-                  e.currentTarget.style.boxShadow = 'none';
-                }}
-              >
-                <option value="upi">📱 UPI</option>
-                <option value="cash">💵 Cash</option>
-                <option value="bank_transfer">🏦 Bank Transfer</option>
-                <option value="debit">💳 Debit Card</option>
-                <option value="credit">💳 Credit Card</option>
-              </select>
+                options={[
+                  { value: 'upi', label: '📱 UPI' },
+                  { value: 'cash', label: '💵 Cash' },
+                  { value: 'bank_transfer', label: '🏦 Bank Transfer' },
+                  { value: 'debit', label: '💳 Debit Card' },
+                  { value: 'credit', label: '💳 Credit Card' },
+                ]}
+                inputStyle={selectStyle}
+                activeBorderColor={activeConfig.borderColor}
+                activeBg={activeConfig.bg}
+                activeColor={activeConfig.color}
+              />
             </div>
 
             {paymentMode === 'debit' && (
@@ -1095,12 +1240,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 >
                   Select Debit Card
                 </label>
-                <select
+                <ContainedSelect
                   value={selectedDebitCard}
-                  onChange={(e) => setSelectedDebitCard(e.target.value)}
-                  style={selectStyle}
-                >
-                  {(() => {
+                  onChange={setSelectedDebitCard}
+                  options={(() => {
                     const allDebitCards = bankAccounts.flatMap(acc =>
                       (acc.debitCards || []).map(dc => ({
                         value: `debit_${dc.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${dc.last4}`,
@@ -1108,13 +1251,15 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                       }))
                     );
                     if (allDebitCards.length === 0) {
-                      return <option value="debit_card">Debit Card (No cards linked in Accounts)</option>;
+                      return [{ value: 'debit_card', label: 'Debit Card (No cards linked in Accounts)' }];
                     }
-                    return allDebitCards.map(dc => (
-                      <option key={dc.value} value={dc.value}>{dc.label}</option>
-                    ));
+                    return allDebitCards;
                   })()}
-                </select>
+                  inputStyle={selectStyle}
+                  activeBorderColor={activeConfig.borderColor}
+                  activeBg={activeConfig.bg}
+                  activeColor={activeConfig.color}
+                />
               </div>
             )}
 
@@ -1131,17 +1276,15 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 >
                   Select UPI App
                 </label>
-                <select
+                <ContainedSelect
                   value={upiApp}
-                  onChange={(e) => setUpiApp(e.target.value)}
-                  style={selectStyle}
-                >
-                  {UPI_APPS.map((app) => (
-                    <option key={app.value} value={app.value}>
-                      {app.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setUpiApp}
+                  options={UPI_APPS}
+                  inputStyle={selectStyle}
+                  activeBorderColor={activeConfig.borderColor}
+                  activeBg={activeConfig.bg}
+                  activeColor={activeConfig.color}
+                />
               </div>
             )}
 
@@ -1158,24 +1301,22 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 >
                   Select Bank Account
                 </label>
-                <select
+                <ContainedSelect
                   value={selectedBankMode}
-                  onChange={(e) => setSelectedBankMode(e.target.value)}
-                  style={selectStyle}
-                >
-                  {bankAccounts.length > 0 ? (
-                    bankAccounts.map((acc) => {
-                      const val = `bank_${acc.bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${acc.accountNumberLast4}`;
-                      return (
-                        <option key={acc.id} value={val}>
-                          {acc.bankName} ({acc.accountType} •••• {acc.accountNumberLast4})
-                        </option>
-                      );
-                    })
-                  ) : (
-                    <option value="bank_transfer">Bank Transfer (No banks added)</option>
-                  )}
-                </select>
+                  onChange={setSelectedBankMode}
+                  options={
+                    bankAccounts.length > 0
+                      ? bankAccounts.map((acc) => ({
+                          value: `bank_${acc.bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${acc.accountNumberLast4}`,
+                          label: `${acc.bankName} (${acc.accountType} •••• ${acc.accountNumberLast4})`,
+                        }))
+                      : [{ value: 'bank_transfer', label: 'Bank Transfer (No banks added)' }]
+                  }
+                  inputStyle={selectStyle}
+                  activeBorderColor={activeConfig.borderColor}
+                  activeBg={activeConfig.bg}
+                  activeColor={activeConfig.color}
+                />
               </div>
             )}
 
@@ -1192,33 +1333,23 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 >
                   Select Active Card
                 </label>
-                <select
+                <ContainedSelect
                   value={card}
-                  onChange={(e) => setCard(e.target.value)}
-                  style={selectStyle}
-                  onFocus={(e) => {
-                    e.currentTarget.style.borderColor = activeConfig.borderColor;
-                    e.currentTarget.style.boxShadow = `0 0 0 3px ${activeConfig.bg}`;
-                  }}
-                  onBlur={(e) => {
-                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)';
-                    e.currentTarget.style.boxShadow = 'none';
-                  }}
-                  required
-                >
-                  <option value="">Select Card</option>
-                  {activeCards.length > 0 ? (
-                    activeCards.map((c) => (
-                      <option key={c.id} value={c.name}>
-                        {c.name} (•••• {c.last4})
-                      </option>
-                    ))
-                  ) : (
-                    <option value="" disabled>
-                      No active cards configured
-                    </option>
-                  )}
-                </select>
+                  onChange={setCard}
+                  placeholder="Select Card"
+                  options={
+                    activeCards.length > 0
+                      ? activeCards.map((c) => ({
+                          value: c.name,
+                          label: `${c.name} (•••• ${c.last4})`,
+                        }))
+                      : [{ value: '', label: 'No active cards configured', disabled: true }]
+                  }
+                  inputStyle={selectStyle}
+                  activeBorderColor={activeConfig.borderColor}
+                  activeBg={activeConfig.bg}
+                  activeColor={activeConfig.color}
+                />
               </div>
             )}
           </div>
