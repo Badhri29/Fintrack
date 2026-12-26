@@ -212,7 +212,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   }, [user?.email, isOpen]);
   const [isCustomSubcategory, setIsCustomSubcategory] = useState<boolean>(false);
   const [customSubcategoryText, setCustomSubcategoryText] = useState<string>('');
-  const [paymentMode, setPaymentMode] = useState<'upi' | 'cash' | 'bank_transfer' | 'credit'>('upi');
+  const [paymentMode, setPaymentMode] = useState<'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit'>('upi');
+  const [selectedDebitCard, setSelectedDebitCard] = useState<string>('');
   const [upiApp, setUpiApp] = useState<string>('upi_gpay');
   const [bankAccounts, setBankAccounts] = useState(() => bankAccountService.getAccounts(user?.email));
   const [selectedBankMode, setSelectedBankMode] = useState<string>('');
@@ -315,23 +316,40 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         ? `bank_${accounts[0].bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${accounts[0].accountNumberLast4}`
         : 'bank_transfer';
 
+      const allDebitCards = accounts.flatMap(acc =>
+        (acc.debitCards || []).map(dc => ({
+          value: `debit_${dc.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${dc.last4}`,
+          label: `${dc.name} ••${dc.last4} (${acc.bankName})`
+        }))
+      );
+      const firstDebitVal = allDebitCards[0]?.value || 'debit_card';
+
       if (pm === 'cash') {
         setPaymentMode('cash');
         setUpiApp('upi_gpay');
         setSelectedBankMode(firstBankVal);
+        setSelectedDebitCard(firstDebitVal);
       } else if (pm === 'credit' || pm === 'credit card' || pm === 'credit_card' || pm === 'card' || pm.startsWith('cc_')) {
         setPaymentMode('credit');
         setUpiApp('upi_gpay');
         setSelectedBankMode(firstBankVal);
-      } else if (pm.startsWith('bank_') || pm === 'bank_transfer' || pm === 'netbanking' || pm.startsWith('debit_') || pm === 'debit') {
+        setSelectedDebitCard(firstDebitVal);
+      } else if (pm.startsWith('debit')) {
+        setPaymentMode('debit');
+        setSelectedDebitCard(pm);
+        setUpiApp('upi_gpay');
+        setSelectedBankMode(firstBankVal);
+      } else if (pm.startsWith('bank_') || pm === 'bank_transfer' || pm === 'netbanking') {
         setPaymentMode('bank_transfer');
         setSelectedBankMode(pm.startsWith('bank_') ? pm : firstBankVal);
         setUpiApp('upi_gpay');
+        setSelectedDebitCard(firstDebitVal);
       } else {
         setPaymentMode('upi');
         const matchedUpi = UPI_APPS.find(u => u.value === pm);
         setUpiApp(matchedUpi ? matchedUpi.value : 'upi');
         setSelectedBankMode(firstBankVal);
+        setSelectedDebitCard(firstDebitVal);
       }
       setCard(transactionToEdit.card || '');
       setDescription(transactionToEdit.description || '');
@@ -466,6 +484,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         ? (upiApp || 'upi')
         : paymentMode === 'bank_transfer'
         ? (selectedBankMode || 'bank_transfer')
+        : paymentMode === 'debit'
+        ? (selectedDebitCard || 'debit_card')
         : paymentMode;
 
     const payload = {
@@ -972,10 +992,16 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               <select
                 value={paymentMode}
                 onChange={(e) => {
-                  const newMode = e.target.value as 'upi' | 'cash' | 'bank_transfer' | 'credit';
+                  const newMode = e.target.value as 'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit';
                   setPaymentMode(newMode);
                   if (newMode === 'credit' && (!card || !activeCards.some(c => c.name === card))) {
                     setCard(activeCards[0]?.name || '');
+                  }
+                  if (newMode === 'debit' && !selectedDebitCard) {
+                    const firstDc = bankAccounts.flatMap(acc =>
+                      (acc.debitCards || []).map(dc => `debit_${dc.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${dc.last4}`)
+                    )[0];
+                    setSelectedDebitCard(firstDc || 'debit_card');
                   }
                   if (newMode === 'bank_transfer' && !selectedBankMode) {
                     const firstAcc = bankAccounts[0];
@@ -1002,9 +1028,49 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 <option value="upi">📱 UPI</option>
                 <option value="cash">💵 Cash</option>
                 <option value="bank_transfer">🏦 Bank Transfer</option>
+                <option value="debit">💳 Debit Card</option>
                 <option value="credit">💳 Credit Card</option>
               </select>
             </div>
+
+            {paymentMode === 'debit' && (
+              <div>
+                <label
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: 'var(--text-secondary)',
+                    display: 'block',
+                    marginBottom: 6,
+                  }}
+                >
+                  Select Debit Card
+                </label>
+                <select
+                  value={selectedDebitCard}
+                  onChange={(e) => setSelectedDebitCard(e.target.value)}
+                  style={{
+                    ...inputStyle,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {(() => {
+                    const allDebitCards = bankAccounts.flatMap(acc =>
+                      (acc.debitCards || []).map(dc => ({
+                        value: `debit_${dc.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${dc.last4}`,
+                        label: `💳 ${dc.name} ••${dc.last4} (${acc.bankName})`
+                      }))
+                    );
+                    if (allDebitCards.length === 0) {
+                      return <option value="debit_card">Debit Card (No cards linked in Accounts)</option>;
+                    }
+                    return allDebitCards.map(dc => (
+                      <option key={dc.value} value={dc.value}>{dc.label}</option>
+                    ));
+                  })()}
+                </select>
+              </div>
+            )}
 
             {paymentMode === 'upi' && (
               <div>
