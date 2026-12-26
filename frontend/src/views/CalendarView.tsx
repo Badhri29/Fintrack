@@ -1807,7 +1807,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               const activeYr = selectedYears[0] ?? todayYear;
               const minYr = 1950;
               const maxYr = 2100;
-              const ITEM_H = 28;
+              const ITEM_H = 34;
+              const VISIBLE_COUNT = 11; // 5 above + 1 center + 5 below = 11 years
               const stepYear = (delta: number) => {
                 const next = Math.max(minYr, Math.min(maxYr, activeYr + delta));
                 if (next !== activeYr) {
@@ -1828,6 +1829,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
+                    justifyContent: 'center',
                     width: '100%',
                     flex: 1,
                     minHeight: 0,
@@ -1841,7 +1843,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     aria-label="Previous Year"
                     style={{
                       width: '100%',
-                      padding: '4px 0',
+                      padding: '6px 0',
                       borderRadius: 6,
                       border: 'none',
                       background: 'transparent',
@@ -1854,17 +1856,17 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       transition: 'color 0.15s ease'
                     }}
                   >
-                    <ChevronUp size={14} />
+                    <ChevronUp size={15} />
                   </button>
 
-                  {/* Continuous Smooth-Sliding Year Wheel Viewport */}
+                  {/* Continuous Smooth-Sliding Year Wheel Viewport (Exactly 11 years visible: 5 above, 1 center, 5 below) */}
                   <div
                     className="fintrack-calendar-year-list no-scrollbar"
                     style={{
                       position: 'relative',
                       width: '100%',
-                      flex: 1,
-                      minHeight: 0,
+                      height: VISIBLE_COUNT * ITEM_H,
+                      flexShrink: 0,
                       overflow: 'hidden'
                     }}
                   >
@@ -1875,9 +1877,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         left: 0,
                         right: 0,
                         top: '50%',
-                        height: ITEM_H,
+                        height: ITEM_H - 4,
                         transform: 'translateY(-50%)',
-                        borderRadius: 6,
+                        borderRadius: 7,
                         border: '1.5px solid #3B82F6',
                         background: 'linear-gradient(135deg, #1E40AF 0%, #2563EB 100%)',
                         boxShadow: '0 3px 10px rgba(37, 99, 235, 0.35)',
@@ -1901,7 +1903,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       {allYears.map(yr => {
                         const isCenter = yr === activeYr;
                         const absOff = Math.abs(yr - activeYr);
-                        const distanceOpacity = absOff === 0 ? 1 : absOff <= 2 ? 0.85 : absOff <= 4 ? 0.6 : 0.38;
+                        const distanceOpacity = absOff === 0 ? 1 : absOff <= 2 ? 0.85 : absOff <= 4 ? 0.62 : 0.42;
                         return (
                           <button
                             key={yr}
@@ -1917,7 +1919,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               background: 'transparent',
                               color: isCenter ? '#FFFFFF' : 'var(--text-secondary)',
                               opacity: distanceOpacity,
-                              fontSize: isCenter ? 10.5 : 10,
+                              fontSize: isCenter ? 11.5 : 10.5,
                               fontWeight: isCenter ? 800 : 600,
                               cursor: isCenter ? 'default' : 'pointer',
                               transition: 'opacity 0.25s ease, color 0.2s ease',
@@ -1940,7 +1942,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     aria-label="Next Year"
                     style={{
                       width: '100%',
-                      padding: '4px 0',
+                      padding: '6px 0',
                       borderRadius: 6,
                       border: 'none',
                       background: 'transparent',
@@ -1953,7 +1955,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       transition: 'color 0.15s ease'
                     }}
                   >
-                    <ChevronDown size={14} />
+                    <ChevronDown size={15} />
                   </button>
                 </div>
               );
