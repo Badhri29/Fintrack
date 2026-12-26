@@ -1598,13 +1598,37 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           >
             <CalendarDays size={16} />
           </div>
-          <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <h1 style={{ fontSize: 15, fontWeight: 900, color: 'var(--text-primary)', margin: 0, letterSpacing: -0.3 }}>
               Financial calendar
             </h1>
-            <p style={{ fontSize: 10.5, color: '#94A3B8', margin: '1px 0 0' }}>
-              Year, month, date, and daily money activity in one view
-            </p>
+            <button
+              type="button"
+              onClick={() => {
+                const now = new Date();
+                setSelectedYears([now.getFullYear()]);
+                setSelectedMonths([now.getMonth()]);
+                setSelectedDateRange({ start: now, end: now });
+              }}
+              title="Jump to current year, month, and today's date"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '3px 9px',
+                borderRadius: 7,
+                border: '1px solid rgba(99, 102, 241, 0.4)',
+                background: 'rgba(99, 102, 241, 0.14)',
+                color: 'var(--accent-indigo)',
+                fontSize: 11,
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <CalendarDays size={12} />
+              <span>Today</span>
+            </button>
           </div>
         </div>
 
