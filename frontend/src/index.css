@@ -2920,14 +2920,13 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .credit-cards-grid .credit-card-container {
-  flex: 1;
   display: flex;
   flex-direction: column;
 }
 
 .credit-cards-grid .credit-card-front {
-  flex: 1;
-  min-height: 235px;
+  height: 255px;
+  min-height: 255px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
