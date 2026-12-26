@@ -2882,6 +2882,30 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   transform: rotate(180deg);
 }
 
+/* Uniform height for all Credit Cards in the grid */
+.credit-cards-grid {
+  align-items: stretch !important;
+}
+
+.credit-cards-grid > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.credit-cards-grid .credit-card-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.credit-cards-grid .credit-card-front {
+  flex: 1;
+  min-height: 235px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
 
 /* ==========================================================================
    MULTI-DEVICE RESPONSIVE DESIGN SYSTEM (Mobile, Tablet, Laptop, Desktop)
