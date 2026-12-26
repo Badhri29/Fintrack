@@ -96,7 +96,7 @@ export const YearWheelPicker: React.FC<YearWheelPickerProps> = ({
         title="Previous Year"
         aria-label="Previous Year"
       >
-        <ChevronUp size={12} />
+        <ChevronUp size={14} />
       </button>
 
       <div className="picker-years-stack">
@@ -149,7 +149,7 @@ export const YearWheelPicker: React.FC<YearWheelPickerProps> = ({
         title="Next Year"
         aria-label="Next Year"
       >
-        <ChevronDown size={12} />
+        <ChevronDown size={14} />
       </button>
     </div>
   );

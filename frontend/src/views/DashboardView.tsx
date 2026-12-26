@@ -1881,10 +1881,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                 >
                   <CalendarDays size={13} />
                 </button>
-                <span className="hide-on-mobile" style={{ fontSize: 10, fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <span className="hide-on-mobile cc-month-label" style={{ fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   Month:
                 </span>
-                <span className="cc-month-active-text" style={{ fontSize: 10, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                <span className="cc-month-active-text" style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                   Active: <strong style={{ color: 'var(--text-primary)' }}>{getSelectedMonthLabel()}</strong>
                 </span>
               </div>
@@ -1908,19 +1908,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                       border: isFullYear ? '1px solid rgba(99, 102, 241, 0.5)' : '1px solid var(--border-color)',
                       color: isFullYear ? 'var(--accent-indigo)' : 'var(--text-secondary)',
                       fontWeight: isFullYear ? 700 : 500,
-                      padding: '2px 6px',
-                      borderRadius: 5,
                       cursor: 'pointer',
-                      fontSize: 10,
                       display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 3
+                      alignItems: 'center'
                     }}
                     title={isProfit ? `Full Year: +${currencyService.format(fullYearTrade.net)} Profit` : isLoss ? `Full Year: -${currencyService.format(Math.abs(fullYearTrade.net))} Deficit` : 'Full Year'}
                   >
                     <span>Full Year</span>
                     {isFullYear && <span style={{ color: 'var(--accent-indigo)', fontWeight: 800 }}>✓</span>}
-                    <span style={{ fontSize: 8.5, color: tradeColor, fontWeight: 700 }}>{tradeIcon}{compactNet}</span>
+                    <span className="cc-full-year-net" style={{ color: tradeColor, fontWeight: 700 }}>{tradeIcon}{compactNet}</span>
                   </button>
                 );
               })()}
@@ -1950,22 +1946,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                       border: isSelected ? '1px solid rgba(99, 102, 241, 0.5)' : '1px solid var(--border-color)',
                       color: isSelected ? 'var(--accent-indigo)' : 'var(--text-secondary)',
                       fontWeight: isSelected ? 700 : 500,
-                      padding: '2px 1px',
-                      borderRadius: 5,
                       cursor: 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      minHeight: 24,
                       boxSizing: 'border-box'
                     }}
                   >
-                    <div className="month-name-row" style={{ display: 'flex', alignItems: 'center', gap: 2, fontSize: 8.5, lineHeight: 1 }}>
+                    <div className="month-name-row" style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
                       <span>{mName}</span>
                       {isSelected && <span style={{ color: 'var(--accent-indigo)', fontWeight: 800 }}>✓</span>}
                     </div>
-                    <div className="month-net-row" style={{ fontSize: 7, color: tradeColor, lineHeight: 1, marginTop: 1 }}>
+                    <div className="month-net-row" style={{ color: tradeColor }}>
                       <span>{tradeIcon}</span>
                       <span>{compactNet}</span>
                     </div>

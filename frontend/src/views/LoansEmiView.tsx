@@ -149,7 +149,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [loanTitleLenderFilter, setLoanTitleLenderFilter] = useState<string>('');
   const [loanLenderSelect, setLoanLenderSelect] = useState<string>('all');
   const [loanDueDayFilter, setLoanDueDayFilter] = useState<string>('all');
-  const [loanNetWorthFilter, setLoanNetWorthFilter] = useState<'all' | 'included' | 'excluded'>('all');
+  const [loanNetWorthFilter, setLoanNetWorthFilter] = useState<'all' | 'included' | 'excluded'>('included');
 
   const uniqueLoanLenders = useMemo(() => {
     const set = new Set<string>();
@@ -1557,21 +1557,21 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   value={loanNetWorthFilter}
                   onChange={e => setLoanNetWorthFilter(e.target.value as 'all' | 'included' | 'excluded')}
                   className="modal-select"
-                  style={{ flex: '0 1 170px', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
+                  style={{ flex: '0 1 180px', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
                 >
-                  <option value="all">Net Worth: All</option>
-                  <option value="included">✓ Net Worth Checked</option>
-                  <option value="excluded">✕ Net Worth Unchecked</option>
+                  <option value="included">✓ My Loans (In Net Worth)</option>
+                  <option value="excluded">✕ Not My Loans</option>
+                  <option value="all">All Loans</option>
                 </select>
 
-                {(loanTitleLenderFilter || loanLenderSelect !== 'all' || loanDueDayFilter !== 'all' || loanNetWorthFilter !== 'all') && (
+                {(loanTitleLenderFilter || loanLenderSelect !== 'all' || loanDueDayFilter !== 'all' || loanNetWorthFilter !== 'included') && (
                   <button
                     type="button"
                     onClick={() => {
                       setLoanTitleLenderFilter('');
                       setLoanLenderSelect('all');
                       setLoanDueDayFilter('all');
-                      setLoanNetWorthFilter('all');
+                      setLoanNetWorthFilter('included');
                     }}
                     style={{
                       background: 'rgba(239, 68, 68, 0.12)',
@@ -1650,6 +1650,41 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 </div>
               </div>
 
+              {sortedLoans.length === 0 ? (
+                <div
+                  className="summary-card"
+                  style={{
+                    padding: '28px 20px',
+                    textAlign: 'center',
+                    borderRadius: 14,
+                    border: '1px dashed var(--border-color)'
+                  }}
+                >
+                  <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>
+                    No matching loans found
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 14 }}>
+                    {loanNetWorthFilter === 'included'
+                      ? 'No loans are currently marked as "My Loan".'
+                      : loanNetWorthFilter === 'excluded'
+                      ? 'No loans are currently marked as "Not My Loan".'
+                      : 'Try adjusting your search or filter criteria.'}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      setLoanTitleLenderFilter('');
+                      setLoanLenderSelect('all');
+                      setLoanDueDayFilter('all');
+                      setLoanNetWorthFilter('all');
+                    }}
+                    style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8 }}
+                  >
+                    Show All Loans
+                  </button>
+                </div>
+              ) : (
               <div
                 className="loans-grid-container"
                 style={{
@@ -1726,11 +1761,11 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
 
                               {isIncludedInNetWorth ? (
                                 <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 6, background: 'rgba(16, 185, 129, 0.08)', color: '#10B981' }}>
-                                  ✓ Net Worth
+                                  ✓ My Loan
                                 </span>
                               ) : (
                                 <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 6, background: 'rgba(239, 68, 68, 0.08)', color: '#EF4444' }}>
-                                  ✕ Excluded
+                                  ✕ Not My Loan
                                 </span>
                               )}
 
@@ -1965,7 +2000,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         }}
                         onClick={e => e.stopPropagation()}
                       >
-                        {/* Net Worth Toggle */}
+                        {/* My Loan (Include in Net Worth) Toggle */}
                         <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: isViewOnly ? 'default' : 'pointer', userSelect: 'none', margin: 0 }}>
                           <input
                             type="checkbox"
@@ -1975,7 +2010,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                             style={{ width: 15, height: 15, cursor: isViewOnly ? 'default' : 'pointer', accentColor: '#6366F1' }}
                           />
                           <span style={{ fontSize: 11, fontWeight: 600, color: isIncludedInNetWorth ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-                            Net Worth
+                            My Loan
                           </span>
                         </label>
 
@@ -2024,6 +2059,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   );
                 })}
               </div>
+              )}
             </div>
 
             {/* Right Box: Split Screen EMI Details Panel (Stacked at bottom on mobile with smooth scroll) */}
@@ -4207,7 +4243,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   htmlFor="addLoanNetWorth"
                   style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', cursor: 'pointer', margin: 0, userSelect: 'none' }}
                 >
-                  Calculate this loan towards Net Worth
+                  My Loan (Include in Net Worth)
                 </label>
               </div>
 
@@ -4664,7 +4700,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   htmlFor="editLoanNetWorth"
                   style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', cursor: 'pointer', margin: 0, userSelect: 'none' }}
                 >
-                  Calculate this loan towards Net Worth
+                  My Loan (Include in Net Worth)
                 </label>
               </div>
 

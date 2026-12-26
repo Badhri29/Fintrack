@@ -435,7 +435,7 @@ export const printLoanDetailsPdf = (loan: LoanModel, userName?: string, userEmai
             }
           </td>
           <th>Net Worth Inclusion</th>
-          <td>${loan.includeInNetWorth !== false ? '✓ Included in Net Worth' : '✕ Excluded from Net Worth'}</td>
+          <td>${loan.includeInNetWorth !== false ? '✓ My Loan (In Net Worth)' : '✕ Not My Loan (Excluded)'}</td>
         </tr>
         ${
           loan.description

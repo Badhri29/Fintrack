@@ -3823,34 +3823,65 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   background: var(--bg-secondary);
   border-radius: 12px;
   border: 1px solid var(--border-color);
-  padding: 8px 12px;
+  padding: 12px 16px;
   margin-bottom: 16px;
   user-select: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .dashboard-month-bar-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 0;
+}
+
+.cc-month-label {
+  font-size: 12px;
+}
+
+.cc-month-active-text {
+  font-size: 12.5px;
+}
+
+.cc-full-year-btn {
+  padding: 5px 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  gap: 6px;
+  transition: all 0.18s ease;
+}
+
+.cc-full-year-btn:hover {
+  border-color: rgba(99, 102, 241, 0.45) !important;
+}
+
+.cc-full-year-net {
+  font-size: 11.5px;
 }
 
 .dashboard-months-grid {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(58px, 1fr));
+  align-items: stretch;
+  gap: 8px;
   overflow-x: auto;
+  flex: 1;
 }
 
 .dashboard-month-btn {
-  min-width: 68px;
-  flex-shrink: 0;
+  min-width: 0;
+  width: 100%;
+  min-height: 54px;
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   font-weight: 500;
-  padding: 4px 8px;
-  border-radius: 8px;
+  padding: 8px 4px;
+  border-radius: 10px;
   cursor: pointer;
   transition: all 0.18s ease;
   white-space: nowrap;
@@ -3858,7 +3889,12 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 4px;
+}
+
+.dashboard-month-btn:hover:not(.selected) {
+  background: rgba(99, 102, 241, 0.08) !important;
+  border-color: rgba(99, 102, 241, 0.35) !important;
 }
 
 .dashboard-month-btn.selected {
@@ -3873,13 +3909,14 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 700;
   line-height: 1.2;
 }
 
 .month-check {
   margin-left: 2px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   color: var(--accent-indigo);
 }
@@ -3889,9 +3926,10 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.2;
+  margin-top: 1px;
 }
 
 .dashboard-header-actions-row {
@@ -4060,15 +4098,15 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  width: 78px;
-  min-width: 78px;
-  min-height: 104px;
+  width: 92px;
+  min-width: 92px;
+  min-height: 116px;
   height: auto;
   align-self: stretch;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: 12px;
-  padding: 4px 2px;
+  padding: 6px 4px;
   position: relative;
   overflow: hidden;
   user-select: none;
@@ -4085,8 +4123,8 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 16px;
-  min-height: 16px;
+  height: 18px;
+  min-height: 18px;
   z-index: 3;
   transition: color 0.15s ease;
   flex-shrink: 0;
@@ -4116,13 +4154,14 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   background: transparent;
   border: none;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--text-muted);
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: pointer;
   padding: 2px 0;
-  height: 22px;
-  min-height: 22px;
+  height: 24px;
+  min-height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4138,12 +4177,12 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .credit-cards-vertical-year-picker .picker-year-item.active {
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 800;
   color: #FFFFFF;
   background: var(--accent-indigo);
-  padding: 2px 8px;
-  border-radius: 6px;
+  padding: 4px 10px;
+  border-radius: 7px;
   box-shadow: 0 2px 8px rgba(99, 102, 241, 0.4);
   opacity: 1;
   cursor: default;
@@ -4865,6 +4904,10 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     gap: 2px !important;
     white-space: nowrap !important;
     border-radius: 4px !important;
+  }
+
+  .cc-full-year-net {
+    font-size: 8px !important;
   }
 
   .credit-cards-month-bar .dashboard-months-grid {
