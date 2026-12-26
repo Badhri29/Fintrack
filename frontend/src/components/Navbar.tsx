@@ -74,6 +74,76 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenPr
   const [showNotifications, setShowNotifications] = useState<boolean>(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [notifTab, setNotifTab] = useState<'all' | 'dues' | 'transactions'>('all');
+  const readNotifStorageKey = `fintrack_read_notifications_${user?.email || 'guest'}`;
+  const [readNotificationIds, setReadNotificationIds] = useState<Set<string>>(() => {
+    try {
+      const saved = localStorage.getItem(`fintrack_read_notifications_${user?.email || 'guest'}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return new Set(parsed.map(String));
+      }
+    } catch {}
+    return new Set();
+  });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(readNotifStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setReadNotificationIds(new Set(parsed.map(String)));
+          return;
+        }
+      }
+    } catch {}
+    setReadNotificationIds(new Set());
+  }, [readNotifStorageKey]);
+
+  const persistReadIds = (nextSet: Set<string>) => {
+    try {
+      localStorage.setItem(readNotifStorageKey, JSON.stringify(Array.from(nextSet)));
+    } catch {}
+  };
+
+  const toggleNotificationRead = (id: string | number) => {
+    const key = String(id);
+    setReadNotificationIds(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      persistReadIds(next);
+      return next;
+    });
+  };
+
+  const markNotificationRead = (id: string | number) => {
+    const key = String(id);
+    setReadNotificationIds(prev => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      persistReadIds(next);
+      return next;
+    });
+  };
+
+  const markAllNotificationsRead = () => {
+    setReadNotificationIds(prev => {
+      const next = new Set(prev);
+      notifications.forEach(n => next.add(String(n.id)));
+      persistReadIds(next);
+      return next;
+    });
+  };
+
+  const markAllNotificationsUnread = () => {
+    const empty = new Set<string>();
+    setReadNotificationIds(empty);
+    persistReadIds(empty);
+  };
+
+  const unreadCount = notifications.filter(n => !readNotificationIds.has(String(n.id))).length;
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
 
@@ -563,18 +633,30 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenPr
             title="Notifications"
           >
             <Bell size={20} />
-            <span
-              style={{
-                position: 'absolute',
-                top: 6,
-                right: 6,
-                width: 8,
-                height: 8,
-                background: '#3B82F6',
-                borderRadius: '50%',
-                boxShadow: '0 0 8px #3B82F6'
-              }}
-            />
+            {unreadCount > 0 && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: 3,
+                  right: 3,
+                  minWidth: 16,
+                  height: 16,
+                  padding: '0 4px',
+                  background: '#3B82F6',
+                  color: '#FFFFFF',
+                  borderRadius: 999,
+                  fontSize: 9,
+                  fontWeight: 800,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 0 8px rgba(59, 130, 246, 0.65)',
+                  lineHeight: 1
+                }}
+              >
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
           </button>
 
           {/* SOLID Notifications Pop-up Box */}
@@ -585,10 +667,11 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenPr
                 top: typeof window !== 'undefined' && window.innerWidth <= 768 ? 60 : 'calc(100% + 10px)',
                 right: typeof window !== 'undefined' && window.innerWidth <= 768 ? 10 : 0,
                 left: typeof window !== 'undefined' && window.innerWidth <= 768 ? 10 : 'auto',
-                width: typeof window !== 'undefined' && window.innerWidth <= 768 ? 'auto' : 380,
-                maxWidth: typeof window !== 'undefined' && window.innerWidth <= 768 ? 'calc(100vw - 20px)' : 380,
-                background: 'var(--bg-input)',
+                width: typeof window !== 'undefined' && window.innerWidth <= 768 ? 'auto' : 390,
+                maxWidth: typeof window !== 'undefined' && window.innerWidth <= 768 ? 'calc(100vw - 20px)' : 390,
+                background: 'var(--bg-card, var(--bg-input))',
                 border: '1px solid var(--border-color)',
+                color: 'var(--text-primary)',
                 borderRadius: 14,
                 boxShadow: 'var(--glass-shadow)',
                 padding: 16,
@@ -598,13 +681,34 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenPr
                 gap: 12
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: 10 }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Notifications &amp; Activity
-                </span>
-                <span style={{ fontSize: 11, color: '#60A5FA', fontWeight: 700, background: 'rgba(59, 130, 246, 0.15)', padding: '2px 8px', borderRadius: 6 }}>
-                  {notifications.length} Total
-                </span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, borderBottom: '1px solid var(--border-color)', paddingBottom: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Notifications &amp; Activity
+                  </span>
+                  <span style={{ fontSize: 10.5, color: unreadCount > 0 ? '#2563EB' : 'var(--text-secondary)', fontWeight: 700, background: unreadCount > 0 ? 'rgba(59, 130, 246, 0.14)' : 'var(--bg-secondary)', padding: '2px 7px', borderRadius: 6 }}>
+                    {unreadCount > 0 ? `${unreadCount} Unread` : `${notifications.length} Total`}
+                  </span>
+                </div>
+                {notifications.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={unreadCount > 0 ? markAllNotificationsRead : markAllNotificationsUnread}
+                    style={{
+                      background: 'transparent',
+                      border: '1px solid var(--border-color)',
+                      color: '#3B82F6',
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      padding: '3px 8px',
+                      borderRadius: 6,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {unreadCount > 0 ? 'Mark all read' : 'Mark all unread'}
+                  </button>
+                )}
               </div>
 
               {/* Filter Tabs */}
@@ -621,9 +725,9 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenPr
                     style={{
                       padding: '4px 10px',
                       borderRadius: 6,
-                      border: notifTab === tab.id ? '1px solid #3B82F6' : '1px solid #2A364F',
-                      background: notifTab === tab.id ? 'rgba(59, 130, 246, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                      color: notifTab === tab.id ? '#60A5FA' : '#94A3B8',
+                      border: notifTab === tab.id ? '1px solid #3B82F6' : '1px solid var(--border-color)',
+                      background: notifTab === tab.id ? 'rgba(59, 130, 246, 0.14)' : 'var(--bg-secondary)',
+                      color: notifTab === tab.id ? '#3B82F6' : 'var(--text-secondary)',
                       fontSize: 11,
                       fontWeight: 700,
                       cursor: 'pointer'
@@ -651,40 +755,78 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenPr
                     if (notifTab === 'transactions') return n.type === 'tx';
                     return true;
                   })
-                  .map(item => (
-                    <div
-                      key={item.id}
-                      style={{
-                        display: 'flex',
-                        gap: 10,
-                        alignItems: 'flex-start',
-                        fontSize: 12,
-                        background: item.type === 'due' ? 'rgba(239, 68, 68, 0.08)' : 'rgba(255, 255, 255, 0.03)',
-                        padding: '10px 12px',
-                        borderRadius: 8,
-                        border: item.type === 'due' ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid rgba(255, 255, 255, 0.06)'
-                      }}
-                    >
-                      <span
+                  .map(item => {
+                    const isRead = readNotificationIds.has(String(item.id));
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => markNotificationRead(item.id)}
                         style={{
-                          width: 8,
-                          height: 8,
-                          borderRadius: '50%',
-                          background: item.color,
-                          marginTop: 4,
-                          flexShrink: 0
+                          display: 'flex',
+                          gap: 10,
+                          alignItems: 'flex-start',
+                          fontSize: 12,
+                          background: isRead
+                            ? 'var(--bg-secondary)'
+                            : item.type === 'due'
+                            ? 'rgba(239, 68, 68, 0.10)'
+                            : 'rgba(59, 130, 246, 0.08)',
+                          padding: '10px 12px',
+                          borderRadius: 8,
+                          border: isRead
+                            ? '1px solid var(--border-color)'
+                            : item.type === 'due'
+                            ? '1px solid rgba(239, 68, 68, 0.30)'
+                            : '1px solid rgba(59, 130, 246, 0.28)',
+                          opacity: isRead ? 0.72 : 1,
+                          cursor: 'pointer',
+                          transition: 'opacity 0.15s ease, background 0.15s ease'
                         }}
-                      />
-                      <div style={{ flexGrow: 1 }}>
-                        <div style={{ color: '#F8FAFC', fontWeight: 600, lineHeight: 1.4 }}>
-                          {item.title}
-                        </div>
-                        <div style={{ color: '#94A3B8', fontSize: 11, marginTop: 4 }}>
-                          {item.time}
+                      >
+                        <span
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            background: isRead ? 'var(--text-secondary)' : item.color,
+                            marginTop: 5,
+                            flexShrink: 0,
+                            opacity: isRead ? 0.45 : 1
+                          }}
+                        />
+                        <div style={{ flexGrow: 1, minWidth: 0 }}>
+                          <div style={{ color: 'var(--text-primary)', fontWeight: isRead ? 500 : 700, lineHeight: 1.4, wordBreak: 'break-word' }}>
+                            {item.title}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
+                            <span style={{ color: 'var(--text-secondary)', fontSize: 11 }}>
+                              {item.time}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleNotificationRead(item.id);
+                              }}
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                padding: 0,
+                                color: isRead ? '#3B82F6' : 'var(--text-secondary)',
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                flexShrink: 0
+                              }}
+                              title={isRead ? 'Mark as unread' : 'Mark as read'}
+                            >
+                              {isRead ? 'Mark unread' : 'Mark read'}
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
               </div>
             </div>
           )}
