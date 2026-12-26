@@ -7,6 +7,18 @@
     <title>FinTrack - Personal Finance</title>
     <meta name="application-name" content="FinTrack" />
     <meta name="apple-mobile-web-app-title" content="FinTrack" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('fintrack_theme') || 'system';
+          var resolved = saved === 'system'
+            ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+            : saved;
+          document.documentElement.setAttribute('data-theme', resolved);
+          document.documentElement.classList.add(resolved + '-theme');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

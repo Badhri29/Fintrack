@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { AuthProvider, useAuth, checkIsUserLocked } from './context/AuthContext';
-import { ThemeProvider } from './context/ThemeContext';
+import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { Navbar } from './components/Navbar';
 import { DashboardView } from './views/DashboardView';
 import { BudgetTransactionsView } from './views/BudgetTransactionsView';
@@ -32,6 +32,8 @@ import { yearService } from './services/yearService';
 
 function AppContent() {
   const { user, loading, maintenanceInfo, isAdmin, refreshUserData, logout } = useAuth();
+  const { effectiveTheme } = useTheme();
+  const isLightBoot = effectiveTheme === 'light';
   const [activeTab, setActiveTab] = useState<string>('Dashboard');
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [transactionDefaults, setTransactionDefaults] = useState<{ category?: string; subcategory?: string; type?: 'income' | 'expense' | 'savings' }>({});
@@ -259,8 +261,10 @@ function AppContent() {
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          background: 'radial-gradient(circle at 50% 35%, #151B2E 0%, #0B0E14 70%)',
-          color: '#FFF',
+          background: isLightBoot
+            ? 'radial-gradient(circle at 50% 35%, #EEF2FF 0%, #F8FAFC 70%)'
+            : 'radial-gradient(circle at 50% 35%, #151B2E 0%, #0B0E14 70%)',
+          color: isLightBoot ? '#0F172A' : '#FFF',
           gap: 20,
           padding: 24,
           boxSizing: 'border-box'
@@ -283,8 +287,8 @@ function AppContent() {
             <Wallet size={24} />
           </div>
           <div>
-            <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: '-0.5px', color: '#F8FAFC' }}>FinTrack</div>
-            <div style={{ fontSize: 10, fontWeight: 700, color: '#818CF8', letterSpacing: '1px', textTransform: 'uppercase' }}>PERSONAL FINANCE</div>
+            <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: '-0.5px', color: isLightBoot ? '#0F172A' : '#F8FAFC' }}>FinTrack</div>
+            <div style={{ fontSize: 10, fontWeight: 700, color: isLightBoot ? '#4F46E5' : '#818CF8', letterSpacing: '1px', textTransform: 'uppercase' }}>PERSONAL FINANCE</div>
           </div>
         </div>
 
@@ -339,13 +343,13 @@ function AppContent() {
               justifyContent: 'center'
             }}
           >
-            <span style={{ fontSize: 20, fontWeight: 800, color: '#F8FAFC', letterSpacing: '-0.5px' }}>
+            <span style={{ fontSize: 20, fontWeight: 800, color: isLightBoot ? '#0F172A' : '#F8FAFC', letterSpacing: '-0.5px' }}>
               {Math.round(bootProgress)}%
             </span>
           </div>
         </div>
 
-        <div style={{ fontSize: 13, fontWeight: 500, color: '#94A3B8', textAlign: 'center', maxWidth: 320 }}>
+        <div style={{ fontSize: 13, fontWeight: 500, color: isLightBoot ? '#475569' : '#94A3B8', textAlign: 'center', maxWidth: 320 }}>
           {bootMessage}
         </div>
       </div>

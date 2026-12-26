@@ -12,9 +12,12 @@ import {
   EyeOff,
   CheckCircle2,
   AlertTriangle,
-  RotateCcw
+  RotateCcw,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { useAuth, type User, type LockInfo } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { AccountLockedScreen } from '../components/AccountLockedScreen';
 
 interface LoginViewProps {
@@ -25,6 +28,8 @@ type AuthMode = 'signin' | 'register';
 type TabType = 'user' | 'admin';
 
 export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
+  const { effectiveTheme, setTheme } = useTheme();
+  const isLight = effectiveTheme === 'light';
   const {
     login,
     logout,
@@ -455,7 +460,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.15), transparent 40%), radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.15), transparent 40%), #0A0D14',
+        background: isLight
+          ? 'radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.10), transparent 45%), radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.10), transparent 45%), #F8FAFC'
+          : 'radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.15), transparent 40%), radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.15), transparent 40%), #0A0D14',
         padding: '24px',
         position: 'relative',
         overflow: 'hidden'
@@ -499,10 +506,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         style={{
           width: '100%',
           maxWidth: '480px',
-          background: '#0F131D',
-          border: '1px solid #1E2638',
+          background: isLight ? '#FFFFFF' : '#0F131D',
+          border: isLight ? '1px solid #E2E8F0' : '1px solid #1E2638',
           borderRadius: 24,
-          boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.7)',
+          boxShadow: isLight ? '0 20px 50px -12px rgba(15, 23, 42, 0.12)' : '0 25px 60px -15px rgba(0, 0, 0, 0.7)',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
@@ -511,6 +518,32 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           padding: '36px 32px'
         }}
       >
+        {/* Theme Toggle Button (Dark / Light) */}
+        <button
+          type="button"
+          onClick={() => setTheme(isLight ? 'dark' : 'light')}
+          title={isLight ? 'Switch to Dark Theme' : 'Switch to Light Theme'}
+          aria-label={isLight ? 'Switch to Dark Theme' : 'Switch to Light Theme'}
+          style={{
+            position: 'absolute',
+            top: 16,
+            right: 16,
+            width: 34,
+            height: 34,
+            borderRadius: 10,
+            border: isLight ? '1px solid #E2E8F0' : '1px solid #1E2638',
+            background: isLight ? '#F8FAFC' : '#090C13',
+            color: isLight ? '#475569' : '#94A3B8',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+            transition: 'all 0.15s ease'
+          }}
+        >
+          {isLight ? <Moon size={16} /> : <Sun size={16} />}
+        </button>
+
         {/* FinTrack Brand Logo Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 26 }}>
           <div
@@ -529,8 +562,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
             <Wallet size={24} />
           </div>
           <div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#F8FAFC', letterSpacing: '-0.02em', lineHeight: 1.1 }}>FinTrack</div>
-            <div style={{ fontSize: 11, color: '#94A3B8', fontWeight: 600, letterSpacing: '0.04em' }}>Secure personal finance</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: isLight ? '#0F172A' : '#F8FAFC', letterSpacing: '-0.02em', lineHeight: 1.1 }}>FinTrack</div>
+            <div style={{ fontSize: 11, color: isLight ? '#64748B' : '#94A3B8', fontWeight: 600, letterSpacing: '0.04em' }}>Secure personal finance</div>
           </div>
         </div>
 
@@ -539,10 +572,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           style={{
             display: 'grid',
             gridTemplateColumns: '1fr 1fr',
-            background: '#090C13',
+            background: isLight ? '#F1F5F9' : '#090C13',
             borderRadius: 12,
             padding: 4,
-            border: '1px solid #1A2234',
+            border: isLight ? '1px solid #E2E8F0' : '1px solid #1A2234',
             marginBottom: 28
           }}
         >
@@ -550,8 +583,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
               type="button"
               onClick={() => handleTabChange('user')}
               style={{
-                background: activeTab === 'user' ? '#1E2638' : 'transparent',
-                color: activeTab === 'user' ? '#FFFFFF' : '#94A3B8',
+                background: activeTab === 'user' ? (isLight ? '#FFFFFF' : '#1E2638') : 'transparent',
+                color: activeTab === 'user' ? (isLight ? '#0F172A' : '#FFFFFF') : (isLight ? '#64748B' : '#94A3B8'),
+                boxShadow: activeTab === 'user' && isLight ? '0 1px 3px rgba(15, 23, 42, 0.08)' : 'none',
                 border: 'none',
                 borderRadius: 8,
                 padding: '10px 16px',
@@ -562,8 +596,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 8,
-                transition: 'all 0.2s ease',
-                boxShadow: activeTab === 'user' ? '0 2px 8px rgba(0,0,0,0.3)' : 'none'
+                transition: 'all 0.2s ease'
               }}
             >
               <UserIcon size={15} />
