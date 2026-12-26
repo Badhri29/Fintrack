@@ -2924,9 +2924,9 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   flex-direction: column;
 }
 
-.credit-cards-grid .credit-card-front {
-  height: 255px;
-  min-height: 255px;
+.credit-cards-grid .credit-card-front-frame {
+  height: 295px;
+  min-height: 295px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
