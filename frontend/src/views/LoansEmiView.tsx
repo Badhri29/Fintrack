@@ -2173,14 +2173,20 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               {loan.name}
                             </h3>
 
-                            <div className="loan-lender-info" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                            <div className="loan-lender-info" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                  Lender: <strong style={{ color: 'var(--text-primary)' }}>{loan.lender}</strong>
+                                <span
+                                  title={`Lender: ${loan.lender}`}
+                                  style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
+                                >
+                                  <strong style={{ color: 'var(--text-primary)', fontWeight: 700 }}>{loan.lender}</strong>
                                 </span>
                                 {loan.repaymentSource === 'credit_card' && (
-                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 700, color: '#38BDF8', background: 'rgba(56, 189, 248, 0.15)', padding: '2px 7px', borderRadius: 6, whiteSpace: 'nowrap', flexShrink: 0 }}>
-                                    💳 Billed to: {loan.linkedCardName || 'Credit Card'}
+                                  <span
+                                    title={`Billed to: ${loan.linkedCardName || 'Credit Card'}`}
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 9.5, fontWeight: 700, color: '#38BDF8', background: 'rgba(56, 189, 248, 0.15)', padding: '1.5px 6px', borderRadius: 6, whiteSpace: 'nowrap', flexShrink: 0 }}
+                                  >
+                                    💳 {loan.linkedCardName || 'Credit Card'}
                                   </span>
                                 )}
                               </div>
