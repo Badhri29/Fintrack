@@ -248,6 +248,16 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     needsPassword: boolean;
     error: string;
     analysis?: PdfLoanAnalysis;
+    name?: string;
+    loanNumber?: string;
+    lender?: string;
+    dueDay?: number;
+    principal?: string;
+    emi?: string;
+    remaining?: string;
+    tenureMonths?: number;
+    startDate?: string;
+    endDate?: string;
   }[]>([]);
   const [loanIsForSomeoneElse, setLoanIsForSomeoneElse] = useState<boolean>(false);
   const [loanBorrowerName, setLoanBorrowerName] = useState<string>('');
@@ -649,27 +659,22 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       item => item.analysis && !item.needsPassword && (!item.error || item.analysis.rows.length > 0 || (item.analysis.principal ?? 0) > 0)
     );
 
-    if (loanRepaymentSource === 'credit_card' && readyBatch.length >= 2) {
+    if (loanRepaymentSource === 'credit_card' && readyBatch.length >= 1) {
       if (!linkedCard) return;
       const nowBase = Date.now();
       let totalPrincipalBlocked = 0;
       const todayIso = getTodayLocalDate();
-      const userEnteredName = loanName.trim();
-      const userEnteredLender = loanLender.trim();
-      const userEnteredLoanNo = loanNumber.trim();
-      const userChangedStart = Boolean(loanStartDate && loanStartDate !== todayIso);
-      const userChangedDueDay = loanDueDay !== 5;
 
       const newLoans: LoanModel[] = readyBatch.map((item, idx) => {
         const a = item.analysis!;
-        const principal = Math.round(a.principal || a.rows.reduce((s, r) => s + r.principal, 0) || 0);
-        const emi = Math.round(a.emiAmount || (a.rows[0]?.emi ?? 0));
-        const tenure = a.rows.length > 0
+        const principal = Math.round(parseFloat(item.principal || '') || a.principal || a.rows.reduce((s, r) => s + r.principal, 0) || 0);
+        const emi = Math.round(parseFloat(item.emi || '') || a.emiAmount || (a.rows[0]?.emi ?? 0));
+        const tenure = item.tenureMonths || (a.rows.length > 0
           ? a.rows.length
-          : (a.tenureMonths || (emi > 0 && principal > emi ? Math.max(1, Math.round(principal / emi)) : 12));
+          : (a.tenureMonths || (emi > 0 && principal > emi ? Math.max(1, Math.round(principal / emi)) : 12)));
 
-        const start = (userChangedStart ? loanStartDate : (a.startDate || loanStartDate)) || todayIso;
-        let end = a.endDate && a.endDate > start ? a.endDate : '';
+        const start = item.startDate || a.startDate || loanStartDate || todayIso;
+        let end = item.endDate || (a.endDate && a.endDate > start ? a.endDate : '');
         if (!end && start) {
           const sd = new Date(start);
           if (!isNaN(sd.getTime())) {
@@ -679,19 +684,22 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
         }
         const initialPaidCount = Math.max(0, Number(loanPaidMonths) || 0);
         const initialPaidIndices = Array.from({ length: initialPaidCount }, (_, i) => i + 1);
-        const calculatedRem = Math.max(0, principal - initialPaidCount * emi);
-        totalPrincipalBlocked += calculatedRem;
+        const totalInt = a.rows.length > 0
+          ? Math.round(a.rows.reduce((s, r) => s + r.interest, 0))
+          : Math.max(0, emi * tenure - principal);
+        const defaultTotalRem = Math.max(0, principal + totalInt - initialPaidCount * emi);
+        const parsedItemRem = parseFloat(item.remaining || '');
+        const calculatedRem = !isNaN(parsedItemRem) && parsedItemRem >= 0 ? Math.round(parsedItemRem) : defaultTotalRem;
+        totalPrincipalBlocked += Math.max(0, principal - initialPaidCount * emi);
 
         const resolvedStartDay = start ? Number(start.split('-')[2]) : 5;
-        const resolvedDueDay = userChangedDueDay
-          ? Number(loanDueDay)
-          : (a.dueDay || (!isNaN(resolvedStartDay) && resolvedStartDay >= 1 && resolvedStartDay <= 31 ? resolvedStartDay : 5));
+        const resolvedDueDay = item.dueDay || a.dueDay || (!isNaN(resolvedStartDay) && resolvedStartDay >= 1 && resolvedStartDay <= 31 ? resolvedStartDay : 5);
 
         return {
           id: `loan-${nowBase + idx}`,
-          name: userEnteredName || (a.loanName || item.file.name.replace(/\.pdf$/i, '')).trim(),
-          loanNumber: a.loanNumber || userEnteredLoanNo || `LN-${Math.floor(100000 + Math.random() * 900000)}`,
-          lender: userEnteredLender || `${linkedCard.name} (EMI)`,
+          name: (item.name || loanName || a.loanName || item.file.name.replace(/\.pdf$/i, '')).trim(),
+          loanNumber: (item.loanNumber || a.loanNumber || loanNumber || '').trim() || `LN-${Math.floor(100000 + Math.random() * 900000)}`,
+          lender: (item.lender || loanLender || `${linkedCard.name} (EMI)`).trim(),
           dueDay: resolvedDueDay,
           principal,
           emiAmount: emi,
@@ -863,6 +871,15 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     setIsEditLoanOpen(true);
   };
 
+  // Shift an ISO YYYY-MM-DD date by N months (for live Start <-> End Date sync)
+  const shiftIsoMonths = (isoDate: string, monthsDelta: number): string => {
+    if (!isoDate) return '';
+    const d = new Date(isoDate);
+    if (isNaN(d.getTime())) return '';
+    d.setMonth(d.getMonth() + monthsDelta);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
   // Analyze a single item inside the multi-PDF batch list
   const analyzeBatchPdfItem = async (itemId: string, file: File, password?: string) => {
     setLoanPdfBatch(prev => prev.map(p => (p.id === itemId ? { ...p, parsing: true, error: '' } : p)));
@@ -873,10 +890,47 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
         ? (analysis.error || 'Password required to unlock this PDF.')
         : (analysis.error && analysis.rows.length === 0 && !analysis.principal ? analysis.error : '');
 
+      const linkedCard = userCards.find(c => c.id === loanLinkedCardId);
+      const todayIso = getTodayLocalDate();
+      const principalNum = Math.round(analysis.principal || analysis.rows.reduce((s, r) => s + r.principal, 0) || 0);
+      const emiNum = Math.round(analysis.emiAmount || (analysis.rows[0]?.emi ?? 0));
+      const tenureNum = analysis.rows.length > 0
+        ? analysis.rows.length
+        : (analysis.tenureMonths || (emiNum > 0 && principalNum > emiNum ? Math.max(1, Math.round(principalNum / emiNum)) : 12));
+      const totalInt = analysis.rows.length > 0
+        ? Math.round(analysis.rows.reduce((s, r) => s + r.interest, 0))
+        : Math.max(0, emiNum * tenureNum - principalNum);
+      const totalRem = Math.max(0, principalNum + totalInt - (Math.max(0, Number(loanPaidMonths) || 0) * emiNum));
+      const resolvedStart = (loanStartDate && loanStartDate !== todayIso)
+        ? loanStartDate
+        : (analysis.startDate || loanStartDate || todayIso);
+      const resolvedEnd = (analysis.endDate && analysis.endDate > resolvedStart)
+        ? analysis.endDate
+        : shiftIsoMonths(resolvedStart, tenureNum);
+      const resolvedDue = loanDueDay !== 5
+        ? loanDueDay
+        : (analysis.dueDay || (resolvedStart ? Number(resolvedStart.split('-')[2]) || 5 : 5));
+
       setLoanPdfBatch(prev => {
         const next = prev.map(p =>
           p.id === itemId
-            ? { ...p, parsing: false, needsPassword: needsPwd, error: errMsg, analysis }
+            ? {
+                ...p,
+                parsing: false,
+                needsPassword: needsPwd,
+                error: errMsg,
+                analysis,
+                name: loanName.trim() || analysis.loanName || file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim(),
+                loanNumber: analysis.loanNumber || loanNumber.trim() || '',
+                lender: loanLender.trim() || (linkedCard ? `${linkedCard.name} (EMI)` : 'Credit Card EMI'),
+                dueDay: resolvedDue,
+                principal: principalNum > 0 ? String(principalNum) : '',
+                emi: emiNum > 0 ? String(emiNum) : '',
+                remaining: totalRem > 0 ? String(totalRem) : '',
+                tenureMonths: tenureNum,
+                startDate: resolvedStart,
+                endDate: resolvedEnd
+              }
             : p
         );
         // If only 1 file is in the batch and it succeeded, auto-fill the single-loan form below too
@@ -3960,7 +4014,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               onSubmit={handleAddLoanSubmit}
               noValidate={
                 loanRepaymentSource === 'credit_card' &&
-                loanPdfBatch.filter(p => p.analysis && !p.needsPassword && (!p.error || p.analysis.rows.length > 0 || (p.analysis.principal ?? 0) > 0)).length >= 2
+                loanPdfBatch.filter(p => p.analysis && !p.needsPassword && (!p.error || p.analysis.rows.length > 0 || (p.analysis.principal ?? 0) > 0)).length >= 1
               }
               style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
             >
@@ -4248,12 +4302,125 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                   )}
 
                                   {isReady && item.analysis && (
-                                    <div style={{ fontSize: 11, color: '#10B981', marginTop: 6, fontWeight: 600 }}>
-                                      ✓ {item.analysis.loanName || 'Loan'}
-                                      {item.analysis.loanNumber ? ` • Ref: ${item.analysis.loanNumber}` : ''}
-                                      {' • '}Principal: {currencyService.format(item.analysis.principal || 0)}
-                                      {' • '}EMI: {currencyService.format(item.analysis.emiAmount || 0)}
-                                      {' • '}{item.analysis.rows.length || item.analysis.tenureMonths || 0} months
+                                    <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed var(--border-color)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                      <div style={{ fontSize: 11, color: '#10B981', fontWeight: 700 }}>
+                                        ✓ Analyzed ({item.tenureMonths || item.analysis.rows.length || item.analysis.tenureMonths || 0} months) — Edit fields below if needed:
+                                      </div>
+
+                                      <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 6 }}>
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>LOAN / ACCOUNT NAME</label>
+                                          <input
+                                            type="text"
+                                            value={item.name || ''}
+                                            onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, name: e.target.value } : p))}
+                                            className="modal-input"
+                                            style={{ fontSize: 11.5, padding: '5px 8px' }}
+                                          />
+                                        </div>
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>LOAN / REF NUMBER</label>
+                                          <input
+                                            type="text"
+                                            value={item.loanNumber || ''}
+                                            onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, loanNumber: e.target.value } : p))}
+                                            className="modal-input"
+                                            style={{ fontSize: 11.5, padding: '5px 8px', fontFamily: 'monospace' }}
+                                          />
+                                        </div>
+                                      </div>
+
+                                      <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 6 }}>
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>LENDER / BANK</label>
+                                          <input
+                                            type="text"
+                                            value={item.lender || ''}
+                                            onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, lender: e.target.value } : p))}
+                                            className="modal-input"
+                                            style={{ fontSize: 11.5, padding: '5px 8px' }}
+                                          />
+                                        </div>
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>DUE DATE (1-31)</label>
+                                          <select
+                                            value={item.dueDay || 5}
+                                            onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, dueDay: Number(e.target.value) } : p))}
+                                            className="modal-select"
+                                            style={{ fontSize: 11.5, padding: '5px 8px' }}
+                                          >
+                                            {Array.from({ length: 31 }, (_, dIdx) => dIdx + 1).map(day => (
+                                              <option key={day} value={day}>{day}th</option>
+                                            ))}
+                                          </select>
+                                        </div>
+                                      </div>
+
+                                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>LOAN AMOUNT</label>
+                                          <input
+                                            type="number"
+                                            value={item.principal || ''}
+                                            onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, principal: e.target.value } : p))}
+                                            className="modal-input"
+                                            style={{ fontSize: 11.5, padding: '5px 8px' }}
+                                          />
+                                        </div>
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>EMI AMOUNT</label>
+                                          <input
+                                            type="number"
+                                            value={item.emi || ''}
+                                            onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, emi: e.target.value } : p))}
+                                            className="modal-input"
+                                            style={{ fontSize: 11.5, padding: '5px 8px' }}
+                                          />
+                                        </div>
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>REMAINING (P+I)</label>
+                                          <input
+                                            type="number"
+                                            value={item.remaining || ''}
+                                            onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, remaining: e.target.value } : p))}
+                                            className="modal-input"
+                                            style={{ fontSize: 11.5, padding: '5px 8px' }}
+                                          />
+                                        </div>
+                                      </div>
+
+                                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>START DATE (AUTO-SETS END)</label>
+                                          <input
+                                            type="date"
+                                            value={item.startDate || ''}
+                                            onChange={e => {
+                                              const nextStart = e.target.value;
+                                              const dur = item.tenureMonths || 12;
+                                              const nextEnd = shiftIsoMonths(nextStart, dur);
+                                              setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, startDate: nextStart, endDate: nextEnd || p.endDate } : p));
+                                            }}
+                                            className="modal-input"
+                                            style={{ fontSize: 11.5, padding: '5px 8px' }}
+                                          />
+                                        </div>
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>END DATE (AUTO-SETS START)</label>
+                                          <input
+                                            type="date"
+                                            value={item.endDate || ''}
+                                            onChange={e => {
+                                              const nextEnd = e.target.value;
+                                              const dur = item.tenureMonths || 12;
+                                              const nextStart = shiftIsoMonths(nextEnd, -dur);
+                                              setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, endDate: nextEnd, startDate: nextStart || p.startDate } : p));
+                                            }}
+                                            className="modal-input"
+                                            style={{ fontSize: 11.5, padding: '5px 8px' }}
+                                          />
+                                        </div>
+                                      </div>
                                     </div>
                                   )}
                                 </div>
@@ -4600,8 +4767,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     const readyCount = loanPdfBatch.filter(
                       p => p.analysis && !p.needsPassword && (!p.error || p.analysis.rows.length > 0 || (p.analysis.principal ?? 0) > 0)
                     ).length;
-                    return loanRepaymentSource === 'credit_card' && readyCount >= 2
-                      ? `Create ${readyCount} Loan Cards`
+                    return loanRepaymentSource === 'credit_card' && readyCount >= 1
+                      ? `Create ${readyCount} Loan Card${readyCount > 1 ? 's' : ''}`
                       : 'Save Loan';
                   })()}
                 </button>
