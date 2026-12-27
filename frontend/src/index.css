@@ -1246,7 +1246,21 @@ input.auth-input::placeholder {
   overflow: clip;
 }
 
+.transactions-table tbody tr .tx-amount-text {
+  display: inline-block;
+  transition: transform 0.16s ease;
+}
+
+.transactions-table tbody tr:hover .tx-amount-text,
+.transactions-table tbody tr:focus-within .tx-amount-text {
+  transform: translateX(-52px);
+}
+
 .transactions-table tbody tr .tx-row-actions {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s ease;

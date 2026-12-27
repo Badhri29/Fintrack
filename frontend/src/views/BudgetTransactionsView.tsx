@@ -7193,13 +7193,12 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               <div style={{ overflowX: 'auto' }}>
                 <table className="transactions-table" style={{ width: '100%', textAlign: 'left', tableLayout: 'fixed' }}>
                   <colgroup>
-                    <col style={{ width: '12%' }} />
-                    <col style={{ width: '11%' }} />
-                    <col style={{ width: '22%' }} />
-                    <col style={{ width: '25%' }} />
+                    <col style={{ width: '9.5%' }} />
+                    <col style={{ width: '10.5%' }} />
+                    <col style={{ width: '21%' }} />
+                    <col style={{ width: '26%' }} />
+                    <col style={{ width: '18%' }} />
                     <col style={{ width: '15%' }} />
-                    <col style={{ width: '10%' }} />
-                    <col style={{ width: '5%' }} />
                   </colgroup>
                   <thead>
                     <tr>
@@ -7208,15 +7207,14 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                       <th style={{ textAlign: 'center', verticalAlign: 'middle' }}>Category</th>
                       <th style={{ textAlign: 'center', verticalAlign: 'middle' }}>Description</th>
                       <th style={{ textAlign: 'center', verticalAlign: 'middle' }}>Payment Mode</th>
-                      <th style={{ textAlign: 'center', verticalAlign: 'middle' }}>Amount</th>
-                      <th style={{ textAlign: 'center', verticalAlign: 'middle' }}>Action</th>
+                      <th style={{ textAlign: 'right', verticalAlign: 'middle', paddingRight: 16 }}>Amount</th>
                     </tr>
                   </thead>
                   <tbody>
                     {loadingTransactions && rawTransactions.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={7}
+                          colSpan={6}
                           style={{
                             textAlign: 'center',
                             padding: '40px',
@@ -7230,7 +7228,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                     ) : filteredTransactions.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={7}
+                          colSpan={6}
                           style={{
                             textAlign: 'center',
                             padding: '40px',
@@ -7254,10 +7252,10 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                           key={t.id || idx}
                           style={isTxPending ? { opacity: 0.45, filter: 'grayscale(0.6)', textDecoration: 'line-through' } : undefined}
                         >
-                          <td style={{ textAlign: 'center', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                          <td style={{ textAlign: 'center', color: 'var(--text-secondary)', whiteSpace: 'nowrap', padding: '10px 6px' }}>
                             {formatDate(t.date)}
                           </td>
-                          <td>
+                          <td style={{ textAlign: 'center', verticalAlign: 'middle' }}>
                             {(() => {
                               const section = getSection(t);
                               return (
@@ -7358,6 +7356,9 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                             style={{
                               textAlign: 'right',
                               fontWeight: 700,
+                              position: 'relative',
+                              paddingRight: 16,
+                              whiteSpace: 'nowrap',
                               color:
                                 t.type === 'income'
                                   ? '#10B981'
@@ -7366,65 +7367,63 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                                   : '#EF4444',
                             }}
                           >
-                            {t.type === 'income' ? '+' : '-'}
-                            {currency(t.amount)}
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
-                            {!isViewOnly ? (
-                            <div className="tx-row-actions" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-                              <button
-                                type="button"
-                                disabled={isTxPending}
-                                onClick={() => handleEditTransaction(t)}
-                                style={{
-                                  background: 'transparent',
-                                  border: 'none',
-                                  color: isTxPending ? 'rgba(255, 255, 255, 0.2)' : 'var(--text-muted)',
-                                  cursor: isTxPending ? 'not-allowed' : 'pointer',
-                                  padding: 4,
-                                  borderRadius: 4,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  transition: 'color 0.2s',
-                                }}
-                                title="Update transaction"
-                                onMouseEnter={(e) => (!isTxPending ? (e.currentTarget.style.color = 'var(--accent-indigo)') : null)}
-                                onMouseLeave={(e) => (!isTxPending ? (e.currentTarget.style.color = 'var(--text-muted)') : null)}
-                              >
-                                <Pencil size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isTxPending}
-                                onClick={() => handleDeleteTransaction(t.id)}
-                                style={{
-                                  background: 'transparent',
-                                  border: 'none',
-                                  color: isTxPending ? '#EF4444' : 'var(--text-muted)',
-                                  cursor: isTxPending ? 'not-allowed' : 'pointer',
-                                  padding: 4,
-                                  borderRadius: 4,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  transition: 'color 0.2s',
-                                }}
-                                title={isTxPending ? 'Deletion pending (Click Undo in toast to cancel)' : 'Delete transaction'}
-                                onMouseEnter={(e) => (!isTxPending ? (e.currentTarget.style.color = '#EF4444') : null)}
-                                onMouseLeave={(e) => (!isTxPending ? (e.currentTarget.style.color = 'var(--text-muted)') : null)}
-                              >
-                                {isTxPending ? (
-                                  <span style={{ fontSize: 11, fontWeight: 700 }}>
-                                    {pendingTxItem?.secondsLeft}s
-                                  </span>
-                                ) : (
-                                  <Trash2 size={15} />
-                                )}
-                              </button>
-                            </div>
-                            ) : (
-                              <span style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic' }}>View only</span>
+                            <span className={!isViewOnly ? 'tx-amount-text' : undefined}>
+                              {t.type === 'income' ? '+' : '-'}
+                              {currency(t.amount)}
+                            </span>
+                            {!isViewOnly && (
+                              <div className="tx-row-actions" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                                <button
+                                  type="button"
+                                  disabled={isTxPending}
+                                  onClick={() => handleEditTransaction(t)}
+                                  style={{
+                                    background: 'transparent',
+                                    border: 'none',
+                                    color: isTxPending ? 'rgba(255, 255, 255, 0.2)' : 'var(--text-muted)',
+                                    cursor: isTxPending ? 'not-allowed' : 'pointer',
+                                    padding: 4,
+                                    borderRadius: 4,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    transition: 'color 0.2s',
+                                  }}
+                                  title="Update transaction"
+                                  onMouseEnter={(e) => (!isTxPending ? (e.currentTarget.style.color = 'var(--accent-indigo)') : null)}
+                                  onMouseLeave={(e) => (!isTxPending ? (e.currentTarget.style.color = 'var(--text-muted)') : null)}
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isTxPending}
+                                  onClick={() => handleDeleteTransaction(t.id)}
+                                  style={{
+                                    background: 'transparent',
+                                    border: 'none',
+                                    color: isTxPending ? '#EF4444' : 'var(--text-muted)',
+                                    cursor: isTxPending ? 'not-allowed' : 'pointer',
+                                    padding: 4,
+                                    borderRadius: 4,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    transition: 'color 0.2s',
+                                  }}
+                                  title={isTxPending ? 'Deletion pending (Click Undo in toast to cancel)' : 'Delete transaction'}
+                                  onMouseEnter={(e) => (!isTxPending ? (e.currentTarget.style.color = '#EF4444') : null)}
+                                  onMouseLeave={(e) => (!isTxPending ? (e.currentTarget.style.color = 'var(--text-muted)') : null)}
+                                >
+                                  {isTxPending ? (
+                                    <span style={{ fontSize: 11, fontWeight: 700 }}>
+                                      {pendingTxItem?.secondsLeft}s
+                                    </span>
+                                  ) : (
+                                    <Trash2 size={14} />
+                                  )}
+                                </button>
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -7435,7 +7434,6 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                       Array.from({ length: 5 - paginatedTransactions.length }).map((_, emptyIdx) => (
                         <tr key={`empty-row-${emptyIdx}`} className="empty-placeholder-row">
                           <td style={{ height: 53 }}>&nbsp;</td>
-                          <td>&nbsp;</td>
                           <td>&nbsp;</td>
                           <td>&nbsp;</td>
                           <td>&nbsp;</td>
