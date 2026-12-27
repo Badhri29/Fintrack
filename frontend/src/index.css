@@ -4401,6 +4401,96 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   font-weight: 800;
   color: #FFF;
 }
+
+/* Linked Add-on Card Strip & Animated Bridging Chain */
+.credit-card-addon-linked-strip {
+  position: relative;
+  z-index: 6;
+  overflow: visible;
+  padding: 8px 12px 8px 38px;
+  background: rgba(99, 102, 241, 0.1);
+  border-radius: 10px;
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cc-addon-chain-bridge {
+  position: absolute;
+  left: 11px;
+  top: -20px;
+  width: 22px;
+  height: 32px;
+  pointer-events: none;
+  z-index: 8;
+  filter: drop-shadow(0 2px 4px rgba(30, 27, 75, 0.32));
+}
+
+.cc-addon-chain-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.cc-addon-chain-swing {
+  transform-box: view-box;
+  transform-origin: 12px 5px;
+  animation: addonChainSway 3.2s ease-in-out infinite;
+}
+
+.cc-addon-chain-lower {
+  transform-box: view-box;
+  transform-origin: 12px 17px;
+  animation: addonChainLowerSway 3.2s ease-in-out infinite;
+}
+
+@keyframes addonChainSway {
+  0%, 100% {
+    transform: rotate(-4.5deg);
+  }
+  50% {
+    transform: rotate(4.5deg);
+  }
+}
+
+@keyframes addonChainLowerSway {
+  0%, 100% {
+    transform: rotate(-3deg);
+  }
+  35% {
+    transform: rotate(3.5deg);
+  }
+  70% {
+    transform: rotate(-2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-addon-chain-swing,
+  .cc-addon-chain-lower {
+    animation: none;
+  }
+}
+
+.cc-addon-linked-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #818CF8;
+}
+
+.cc-addon-linked-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #10B981;
+  background: rgba(16, 185, 129, 0.15);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
 .cc-action-btn {
   padding: 5px;
   border-radius: 6px;
@@ -5172,12 +5262,19 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
   /* Linked Add-on Card Strip under the Card on Mobile (Typography matching Card micro-fonts) */
   .credit-card-addon-linked-strip {
-    padding: 3px 6px !important;
+    padding: 3px 6px 3px 22px !important;
     border-radius: 5px !important;
     margin-top: -2px !important;
   }
 
-  .credit-card-addon-linked-strip > div {
+  .cc-addon-chain-bridge {
+    left: 6px !important;
+    top: -13px !important;
+    width: 14px !important;
+    height: 20px !important;
+  }
+
+  .credit-card-addon-linked-strip > .cc-addon-linked-label {
     font-size: 6.5px !important;
     gap: 3px !important;
   }

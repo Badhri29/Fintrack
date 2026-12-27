@@ -2384,13 +2384,102 @@ export const CreditCardsView: React.FC = () => {
                 </div>
               </div>
 
-                            {/* Simplified Linked Add-on Card Indicator */}
+              {/* Simplified Linked Add-on Card Indicator with Animated Bridging Chain */}
               {linkedAddons.length > 0 && (
-                <div className="credit-card-addon-linked-strip" style={{ padding: '8px 12px', background: 'rgba(99, 102, 241, 0.1)', borderRadius: 10, border: '1px solid rgba(99, 102, 241, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 700, color: '#818CF8' }}>
-                    <span>🔗 {linkedAddons.length} Add-on Card{linkedAddons.length > 1 ? 's' : ''} Linked</span>
+                <div className="credit-card-addon-linked-strip">
+                  <div className="cc-addon-chain-bridge" aria-hidden="true">
+                    <svg
+                      className="cc-addon-chain-svg"
+                      viewBox="0 0 24 34"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <g className="cc-addon-chain-swing">
+                        {/* Upper link anchored on the card bottom edge */}
+                        <rect
+                          x="6.5"
+                          y="2.5"
+                          width="11"
+                          height="16.5"
+                          rx="5.5"
+                          stroke="rgba(49, 46, 129, 0.35)"
+                          strokeWidth="4.6"
+                        />
+                        <rect
+                          x="6.5"
+                          y="2.5"
+                          width="11"
+                          height="16.5"
+                          rx="5.5"
+                          stroke="#6366F1"
+                          strokeWidth="3.2"
+                        />
+                        <rect
+                          x="6.5"
+                          y="2.5"
+                          width="11"
+                          height="16.5"
+                          rx="5.5"
+                          stroke="rgba(224, 231, 255, 0.85)"
+                          strokeWidth="0.9"
+                          strokeDasharray="11 28"
+                          strokeDashoffset="-1"
+                        />
+
+                        {/* Lower link overlapping onto the linked badge below */}
+                        <g className="cc-addon-chain-lower">
+                          <rect
+                            x="6.5"
+                            y="15"
+                            width="11"
+                            height="16.5"
+                            rx="5.5"
+                            stroke="rgba(49, 46, 129, 0.35)"
+                            strokeWidth="4.6"
+                          />
+                          <rect
+                            x="6.5"
+                            y="15"
+                            width="11"
+                            height="16.5"
+                            rx="5.5"
+                            stroke="#818CF8"
+                            strokeWidth="3.2"
+                          />
+                          <rect
+                            x="6.5"
+                            y="15"
+                            width="11"
+                            height="16.5"
+                            rx="5.5"
+                            stroke="rgba(255, 255, 255, 0.88)"
+                            strokeWidth="0.9"
+                            strokeDasharray="10 30"
+                            strokeDashoffset="-17"
+                          />
+                        </g>
+
+                        {/* Center interlock crossover highlight (creates realistic 3D chain weave) */}
+                        <path
+                          d="M17.5 13.2V16.8"
+                          stroke="#6366F1"
+                          strokeWidth="3.2"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d="M17.5 13.2V16.2"
+                          stroke="rgba(224, 231, 255, 0.7)"
+                          strokeWidth="0.8"
+                          strokeLinecap="round"
+                        />
+                      </g>
+                    </svg>
                   </div>
-                  <span style={{ fontSize: 10.5, fontWeight: 800, color: '#10B981', background: 'rgba(16, 185, 129, 0.15)', padding: '2px 8px', borderRadius: 4 }}>
+
+                  <div className="cc-addon-linked-label">
+                    <span>{linkedAddons.length} Add-on Card{linkedAddons.length > 1 ? 's' : ''} Linked</span>
+                  </div>
+                  <span className="cc-addon-linked-badge">
                     Shared Limit
                   </span>
                 </div>
