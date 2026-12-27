@@ -86,6 +86,9 @@ public class Loan {
 
     private String pdfScheduleFileName;
 
+    @Builder.Default
+    private Double gstPercent = 0.0;
+
     // Proxy / Third-Party Loan Fields
     @Builder.Default
     private Boolean isForSomeoneElse = false;

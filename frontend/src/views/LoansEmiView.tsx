@@ -238,6 +238,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [loanRepaymentSource, setLoanRepaymentSource] = useState<'bank' | 'credit_card'>('bank');
   const [loanLinkedCardId, setLoanLinkedCardId] = useState<string>('');
   const [loanCreditCardType, setLoanCreditCardType] = useState<'instant' | 'transaction_emi'>('transaction_emi');
+  const [loanGstPercent, setLoanGstPercent] = useState<string>('18');
   const [loanPdfBreakdown, setLoanPdfBreakdown] = useState<{ index: number; emi: number; principal: number; interest: number }[] | undefined>(undefined);
   const [loanPdfFileName, setLoanPdfFileName] = useState<string>('');
   const [loanBatchCommonPassword, setLoanBatchCommonPassword] = useState<string>('');
@@ -284,6 +285,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [editRepaymentSource, setEditRepaymentSource] = useState<'bank' | 'credit_card'>('bank');
   const [editLinkedCardId, setEditLinkedCardId] = useState<string>('');
   const [editCreditCardLoanType, setEditCreditCardLoanType] = useState<'instant' | 'transaction_emi'>('transaction_emi');
+  const [editGstPercent, setEditGstPercent] = useState<string>('18');
   const [editPdfBreakdown, setEditPdfBreakdown] = useState<{ index: number; emi: number; principal: number; interest: number }[] | undefined>(undefined);
   const [editPdfFileName, setEditPdfFileName] = useState<string>('');
   const [editPdfParsing, setEditPdfParsing] = useState<boolean>(false);
@@ -688,7 +690,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
         const totalInt = a.rows.length > 0
           ? Math.round(a.rows.reduce((s, r) => s + r.interest, 0))
           : Math.max(0, emi * tenure - principal);
-        const defaultTotalRem = Math.max(0, principal + totalInt - initialPaidCount * emi);
+        const gstPct = Math.max(0, parseFloat(loanGstPercent) || 0);
+        const totalGstAmt = Math.round(totalInt * (gstPct / 100));
+        const avgMonthlyGst = tenure > 0 ? Math.round(totalGstAmt / tenure) : 0;
+        const defaultTotalRem = Math.max(0, principal + totalInt + totalGstAmt - initialPaidCount * (emi + avgMonthlyGst));
         const parsedItemRem = parseFloat(item.remaining || '');
         const calculatedRem = !isNaN(parsedItemRem) && parsedItemRem >= 0 ? Math.round(parsedItemRem) : defaultTotalRem;
         totalPrincipalBlocked += Math.max(0, principal - initialPaidCount * emi);
@@ -721,6 +726,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           creditCardLoanType: loanCreditCardType,
           amortizationBreakdown: a.rows.length > 0 ? a.rows : undefined,
           pdfScheduleFileName: item.file.name,
+          gstPercent: Math.max(0, parseFloat(loanGstPercent) || 0),
           isForSomeoneElse: loanIsForSomeoneElse,
           borrowerName: loanIsForSomeoneElse ? loanBorrowerName.trim() : undefined,
           borrowerPhone: loanIsForSomeoneElse ? loanBorrowerPhone.trim() : undefined,
@@ -796,6 +802,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       creditCardLoanType: loanRepaymentSource === 'credit_card' ? loanCreditCardType : undefined,
       amortizationBreakdown: loanRepaymentSource === 'credit_card' ? loanPdfBreakdown : undefined,
       pdfScheduleFileName: loanRepaymentSource === 'credit_card' && loanPdfFileName ? loanPdfFileName : undefined,
+      gstPercent: loanRepaymentSource === 'credit_card' ? Math.max(0, parseFloat(loanGstPercent) || 0) : 0,
       isForSomeoneElse: loanIsForSomeoneElse,
       borrowerName: loanIsForSomeoneElse ? loanBorrowerName.trim() : undefined,
       borrowerPhone: loanIsForSomeoneElse ? loanBorrowerPhone.trim() : undefined,
@@ -860,6 +867,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     setEditRepaymentSource(loan.repaymentSource || 'bank');
     setEditLinkedCardId(loan.linkedCardId || '');
     setEditCreditCardLoanType(loan.creditCardLoanType || (loan.name.toLowerCase().includes('instant') ? 'instant' : 'transaction_emi'));
+    setEditGstPercent(String(loan.gstPercent ?? 18));
     setEditPdfBreakdown(loan.amortizationBreakdown);
     setEditPdfFileName(loan.pdfScheduleFileName || '');
     setEditPdfFile(null);
@@ -901,7 +909,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       const totalInt = analysis.rows.length > 0
         ? Math.round(analysis.rows.reduce((s, r) => s + r.interest, 0))
         : Math.max(0, emiNum * tenureNum - principalNum);
-      const totalRem = Math.max(0, principalNum + totalInt - (Math.max(0, Number(loanPaidMonths) || 0) * emiNum));
+      const gstPct = Math.max(0, parseFloat(loanGstPercent) || 0);
+      const totalGstAmt = Math.round(totalInt * (gstPct / 100));
+      const avgMonthlyGst = tenureNum > 0 ? Math.round(totalGstAmt / tenureNum) : 0;
+      const totalRem = Math.max(0, principalNum + totalInt + totalGstAmt - (Math.max(0, Number(loanPaidMonths) || 0) * (emiNum + avgMonthlyGst)));
       const resolvedStart = (loanStartDate && loanStartDate !== todayIso)
         ? loanStartDate
         : (analysis.startDate || loanStartDate || todayIso);
@@ -1086,6 +1097,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           creditCardLoanType: editRepaymentSource === 'credit_card' ? editCreditCardLoanType : undefined,
           amortizationBreakdown: editRepaymentSource === 'credit_card' ? editPdfBreakdown : undefined,
           pdfScheduleFileName: editRepaymentSource === 'credit_card' && editPdfFileName ? editPdfFileName : undefined,
+          gstPercent: editRepaymentSource === 'credit_card' ? Math.max(0, parseFloat(editGstPercent) || 0) : 0,
           isForSomeoneElse: editIsForSomeoneElse,
           borrowerName: editIsForSomeoneElse ? editBorrowerName.trim() : undefined,
           borrowerPhone: editIsForSomeoneElse ? editBorrowerPhone.trim() : undefined,
@@ -2469,6 +2481,28 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       </div>
                     </div>
                   </div>
+
+                  {/* Row 4: GST Paid & GST Pending */}
+                  {(selectedLoanMetrics.gstPercent > 0 || selectedLoan.repaymentSource === 'credit_card') && (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingTop: 8, borderTop: '1px dashed var(--border-color)' }}>
+                      <div>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>
+                          GST PAID ({selectedLoanMetrics.gstPercent}%)
+                        </span>
+                        <div style={{ fontSize: 13.5, fontWeight: 800, color: '#10B981' }}>
+                          {currencyService.format(selectedLoanMetrics.completedGst)}
+                        </div>
+                      </div>
+                      <div>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>
+                          GST PENDING ({selectedLoanMetrics.gstPercent}%)
+                        </span>
+                        <div style={{ fontSize: 13.5, fontWeight: 800, color: selectedLoanMetrics.outstandingGst > 0 ? '#38BDF8' : '#10B981' }}>
+                          {currencyService.format(selectedLoanMetrics.outstandingGst)}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Total EMI Completed, Remaining EMI Amount, Outstanding Section (User requirement) */}
@@ -2721,6 +2755,12 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                   EMI: <strong>{currencyService.format(s.emiAmount)}</strong>
                                   {' • '}PRI: <strong>{currencyService.format(s.principalAmount ?? 0)}</strong>
                                   {' • '}INT: <strong>{currencyService.format(s.interestAmount ?? 0)}</strong>
+                                  {(s.gstAmount ?? 0) > 0 && (
+                                    <>
+                                      {' • '}GST: <strong>{currencyService.format(s.gstAmount ?? 0)}</strong>
+                                      {' • '}TOT: <strong>{currencyService.format(s.totalInstallment ?? s.emiAmount)}</strong>
+                                    </>
+                                  )}
                                 </span>
                               </div>
 
@@ -2915,6 +2955,12 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               EMI: {currencyService.format(s.emiAmount)}
                               {' • '}PRI: {currencyService.format(s.principalAmount ?? 0)}
                               {' • '}INT: {currencyService.format(s.interestAmount ?? 0)}
+                              {(s.gstAmount ?? 0) > 0 && (
+                                <>
+                                  {' • '}GST: {currencyService.format(s.gstAmount ?? 0)}
+                                  {' • '}TOT: {currencyService.format(s.totalInstallment ?? s.emiAmount)}
+                                </>
+                              )}
                             </div>
                           </div>
 
@@ -4169,6 +4215,23 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       </div>
                     </div>
 
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                        GST % ON INTEREST (DEFAULT 18%)
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        max="100"
+                        placeholder="18"
+                        value={loanGstPercent}
+                        onChange={e => setLoanGstPercent(e.target.value)}
+                        className="modal-input"
+                        style={{ fontSize: 12, padding: '6px 10px' }}
+                      />
+                    </div>
+
                     <div style={{ padding: '12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed rgba(99, 102, 241, 0.5)' }}>
                         <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>
                           UPLOAD EMI PDF(s) — MULTIPLE FILES SUPPORTED (1 FILE = 1 LOAN CARD)
@@ -5238,6 +5301,23 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                           </div>
                         </label>
                       </div>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                        GST % ON INTEREST (DEFAULT 18%)
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        max="100"
+                        placeholder="18"
+                        value={editGstPercent}
+                        onChange={e => setEditGstPercent(e.target.value)}
+                        className="modal-input"
+                        style={{ fontSize: 12, padding: '6px 10px' }}
+                      />
                     </div>
 
                     <div style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed rgba(99, 102, 241, 0.5)' }}>

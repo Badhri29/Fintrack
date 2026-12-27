@@ -96,6 +96,7 @@ public class LoanController {
                 .creditCardLoanType(body.get("creditCardLoanType") != null ? body.get("creditCardLoanType").toString() : null)
                 .amortizationBreakdownJson(body.get("amortizationBreakdownJson") != null ? body.get("amortizationBreakdownJson").toString() : null)
                 .pdfScheduleFileName(body.get("pdfScheduleFileName") != null ? body.get("pdfScheduleFileName").toString() : null)
+                .gstPercent(body.get("gstPercent") != null ? Double.valueOf(body.get("gstPercent").toString()) : 0.0)
                 .isForSomeoneElse(Boolean.TRUE.equals(body.get("isForSomeoneElse")))
                 .borrowerName((String) body.get("borrowerName"))
                 .borrowerPhone((String) body.get("borrowerPhone"))
@@ -175,6 +176,9 @@ public class LoanController {
         }
         if (body.containsKey("pdfScheduleFileName")) {
             loan.setPdfScheduleFileName(body.get("pdfScheduleFileName") != null ? body.get("pdfScheduleFileName").toString() : null);
+        }
+        if (body.containsKey("gstPercent")) {
+            loan.setGstPercent(body.get("gstPercent") != null ? Double.valueOf(body.get("gstPercent").toString()) : 0.0);
         }
         if (body.containsKey("isForSomeoneElse")) {
             loan.setIsForSomeoneElse(Boolean.TRUE.equals(body.get("isForSomeoneElse")));
@@ -278,6 +282,7 @@ public class LoanController {
                     .creditCardLoanType(body.get("creditCardLoanType") != null ? body.get("creditCardLoanType").toString() : null)
                     .amortizationBreakdownJson(body.get("amortizationBreakdownJson") != null ? body.get("amortizationBreakdownJson").toString() : null)
                     .pdfScheduleFileName(body.get("pdfScheduleFileName") != null ? body.get("pdfScheduleFileName").toString() : null)
+                    .gstPercent(body.get("gstPercent") != null ? Double.valueOf(body.get("gstPercent").toString()) : 0.0)
                     .isForSomeoneElse(Boolean.TRUE.equals(body.get("isForSomeoneElse")))
                     .borrowerName((String) body.get("borrowerName"))
                     .borrowerPhone((String) body.get("borrowerPhone"))

@@ -55,6 +55,7 @@ export interface LoanModel {
   creditCardLoanType?: 'instant' | 'transaction_emi'; // 'instant' does not block card limit; 'transaction_emi' blocks unbilled principal & restores principal on repayment
   amortizationBreakdown?: { index: number; emi: number; principal: number; interest: number }[];
   pdfScheduleFileName?: string;
+  gstPercent?: number; // GST % applied on interest (e.g., 18% for Credit Card EMIs)
 
   // Proxy / Third-Party Loan Fields (Loan taken on behalf of someone else)
   isForSomeoneElse?: boolean;
@@ -75,6 +76,8 @@ export interface MonthEmiScheduleItem {
   emiAmount: number;
   principalAmount?: number;
   interestAmount?: number;
+  gstAmount?: number;
+  totalInstallment?: number;
   status: 'paid' | 'pending' | 'upcoming';
   isCurrentMonth: boolean;
   isNextMonth: boolean;
@@ -147,10 +150,15 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
   const totalInterest = breakdownInterestSum > 0
     ? breakdownInterestSum
     : calculateLoanInterestAmount(loan.principal, emi, totalEmis);
-  const totalPayable = loan.principal + totalInterest;
+  const gstPercent = loan.repaymentSource === 'credit_card' && typeof loan.gstPercent === 'number' && !isNaN(loan.gstPercent)
+    ? Math.max(0, loan.gstPercent)
+    : 0;
+  const totalGst = Math.round(totalInterest * (gstPercent / 100));
+  const totalPayable = loan.principal + totalInterest + totalGst;
 
   let completedPrincipal = 0;
   let completedInterest = 0;
+  let completedGst = 0;
   const paidIndicesSet = Array.isArray(loan.paidScheduleIndices) && loan.paidScheduleIndices.length > 0
     ? new Set(loan.paidScheduleIndices)
     : new Set(Array.from({ length: completedEmis }, (_, idx) => idx + 1));
@@ -158,19 +166,25 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
   if (Array.isArray(loan.amortizationBreakdown) && loan.amortizationBreakdown.length > 0) {
     loan.amortizationBreakdown.forEach(r => {
       if (paidIndicesSet.has(r.index)) {
-        completedPrincipal += Number(r.principal) || 0;
-        completedInterest += Number(r.interest) || 0;
+        const pVal = Number(r.principal) || 0;
+        const iVal = Number(r.interest) || 0;
+        completedPrincipal += pVal;
+        completedInterest += iVal;
+        completedGst += Math.round(iVal * (gstPercent / 100));
       }
     });
     completedPrincipal = Math.min(loan.principal, Math.round(completedPrincipal));
     completedInterest = Math.min(totalInterest, Math.round(completedInterest));
+    completedGst = Math.min(totalGst, Math.round(completedGst));
   } else if (totalEmis > 0 && completedEmis > 0) {
     completedPrincipal = Math.min(loan.principal, Math.round((completedEmis / totalEmis) * loan.principal));
     completedInterest = Math.min(totalInterest, Math.round((completedEmis / totalEmis) * totalInterest));
+    completedGst = Math.min(totalGst, Math.round(completedInterest * (gstPercent / 100)));
   }
 
   const outstandingPrincipal = Math.max(0, Math.round(loan.principal - completedPrincipal));
   const outstandingInterest = Math.max(0, Math.round(totalInterest - completedInterest));
+  const outstandingGst = Math.max(0, Math.round(totalGst - completedGst));
   const paidPrincipal = completedPrincipal > 0 ? completedPrincipal : Math.max(0, loan.principal - remaining);
   const paidPct = totalEmis > 0 && completedEmis > 0
     ? Math.min(100, Math.max(0, Math.round((completedEmis / totalEmis) * 100)))
@@ -198,6 +212,10 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
     outstandingPrincipal,
     completedInterest,
     outstandingInterest,
+    gstPercent,
+    totalGst,
+    completedGst,
+    outstandingGst,
     paidPct,
     isClosed,
     isForSomeoneElse: Boolean(loan.isForSomeoneElse),
@@ -310,6 +328,8 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
 
     const split = breakdownMap.get(index);
     const rowEmi = split ? split.emi : emiMetrics.emi;
+    const rowInterest = split?.interest ?? 0;
+    const rowGst = Math.round(rowInterest * ((emiMetrics.gstPercent || 0) / 100));
 
     schedule.push({
       index,
@@ -320,7 +340,9 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
       dateStr,
       emiAmount: rowEmi,
       principalAmount: split?.principal ?? rowEmi,
-      interestAmount: split?.interest ?? 0,
+      interestAmount: rowInterest,
+      gstAmount: rowGst,
+      totalInstallment: rowEmi + rowGst,
       status,
       isCurrentMonth: isCurrent,
       isNextMonth: isNext,
@@ -452,6 +474,7 @@ export const loanService = {
       creditCardLoanType: l.creditCardLoanType || null,
       amortizationBreakdownJson: l.amortizationBreakdown ? JSON.stringify(l.amortizationBreakdown) : null,
       pdfScheduleFileName: l.pdfScheduleFileName || null,
+      gstPercent: typeof l.gstPercent === 'number' ? l.gstPercent : 0,
       isForSomeoneElse: Boolean(l.isForSomeoneElse),
       borrowerName: l.borrowerName || null,
       borrowerPhone: l.borrowerPhone || null,
@@ -522,6 +545,7 @@ export const loanService = {
               return undefined;
             })(),
             pdfScheduleFileName: l.pdfScheduleFileName || undefined,
+            gstPercent: typeof l.gstPercent === 'number' ? l.gstPercent : 0,
             isForSomeoneElse: Boolean(l.isForSomeoneElse),
             borrowerName: l.borrowerName,
             borrowerPhone: l.borrowerPhone,
