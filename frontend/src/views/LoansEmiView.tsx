@@ -3791,26 +3791,28 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 8 }}>
                   REPAYMENT METHOD (HOW THIS LOAN IS BILLED / PAID)
                 </label>
-                <div style={{ display: 'flex', gap: 16, marginBottom: loanRepaymentSource === 'credit_card' ? 10 : 0 }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', fontWeight: 600 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, marginBottom: loanRepaymentSource === 'credit_card' ? 10 : 0 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer', fontWeight: 600, whiteSpace: 'nowrap' }}>
                     <input
                       type="radio"
                       name="loanRepaymentSource"
                       value="bank"
                       checked={loanRepaymentSource === 'bank'}
                       onChange={() => setLoanRepaymentSource('bank')}
+                      style={{ width: 'auto', margin: 0, flexShrink: 0 }}
                     />
-                    <span>🏦 Direct Bank Account</span>
+                    <span style={{ whiteSpace: 'nowrap' }}>🏦 Direct Bank Account</span>
                   </label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', fontWeight: 600 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer', fontWeight: 600, whiteSpace: 'nowrap' }}>
                     <input
                       type="radio"
                       name="loanRepaymentSource"
                       value="credit_card"
                       checked={loanRepaymentSource === 'credit_card'}
                       onChange={() => setLoanRepaymentSource('credit_card')}
+                      style={{ width: 'auto', margin: 0, flexShrink: 0 }}
                     />
-                    <span>💳 Credit Card EMI</span>
+                    <span style={{ whiteSpace: 'nowrap' }}>💳 Credit Card EMI</span>
                   </label>
                 </div>
 
@@ -3849,45 +3851,51 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                         <label
                           style={{
-                            display: 'flex', flexDirection: 'column', gap: 2, cursor: 'pointer',
+                            display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
                             padding: '8px 10px', borderRadius: 8,
                             background: loanCreditCardType === 'transaction_emi' ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
                             border: loanCreditCardType === 'transaction_emi' ? '1px solid #6366F1' : '1px solid var(--border-color)'
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
-                            <input
-                              type="radio"
-                              name="loanCreditCardType"
-                              checked={loanCreditCardType === 'transaction_emi'}
-                              onChange={() => setLoanCreditCardType('transaction_emi')}
-                            />
-                            <span>Transaction EMI</span>
+                          <input
+                            type="radio"
+                            name="loanCreditCardType"
+                            checked={loanCreditCardType === 'transaction_emi'}
+                            onChange={() => setLoanCreditCardType('transaction_emi')}
+                            style={{ width: 'auto', margin: 0, flexShrink: 0 }}
+                          />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                              Transaction EMI
+                            </div>
+                            <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              Blocks limit by principal
+                            </div>
                           </div>
-                          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', paddingLeft: 18 }}>
-                            Blocks card limit by principal; principal paid tops up limit
-                          </span>
                         </label>
                         <label
                           style={{
-                            display: 'flex', flexDirection: 'column', gap: 2, cursor: 'pointer',
+                            display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
                             padding: '8px 10px', borderRadius: 8,
                             background: loanCreditCardType === 'instant' ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
                             border: loanCreditCardType === 'instant' ? '1px solid #6366F1' : '1px solid var(--border-color)'
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
-                            <input
-                              type="radio"
-                              name="loanCreditCardType"
-                              checked={loanCreditCardType === 'instant'}
-                              onChange={() => setLoanCreditCardType('instant')}
-                            />
-                            <span>Instant Loan</span>
+                          <input
+                            type="radio"
+                            name="loanCreditCardType"
+                            checked={loanCreditCardType === 'instant'}
+                            onChange={() => setLoanCreditCardType('instant')}
+                            style={{ width: 'auto', margin: 0, flexShrink: 0 }}
+                          />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                              Instant Loan
+                            </div>
+                            <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              Keeps card limit untouched
+                            </div>
                           </div>
-                          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', paddingLeft: 18 }}>
-                            Does NOT reduce card limit; monthly EMI bills to card
-                          </span>
                         </label>
                       </div>
                     </div>
@@ -4565,26 +4573,28 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>
                   REPAYMENT METHOD
                 </label>
-                <div style={{ display: 'flex', gap: 14, marginBottom: editRepaymentSource === 'credit_card' ? 10 : 0 }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, marginBottom: editRepaymentSource === 'credit_card' ? 10 : 0 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
                     <input
                       type="radio"
                       name="editRepaymentSource"
                       value="bank"
                       checked={editRepaymentSource === 'bank'}
                       onChange={() => setEditRepaymentSource('bank')}
+                      style={{ width: 'auto', margin: 0, flexShrink: 0 }}
                     />
-                    <span>🏦 Direct Bank Account</span>
+                    <span style={{ whiteSpace: 'nowrap' }}>🏦 Direct Bank Account</span>
                   </label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' }}>
                     <input
                       type="radio"
                       name="editRepaymentSource"
                       value="credit_card"
                       checked={editRepaymentSource === 'credit_card'}
                       onChange={() => setEditRepaymentSource('credit_card')}
+                      style={{ width: 'auto', margin: 0, flexShrink: 0 }}
                     />
-                    <span>💳 Credit Card EMI</span>
+                    <span style={{ whiteSpace: 'nowrap' }}>💳 Credit Card EMI</span>
                   </label>
                 </div>
 
