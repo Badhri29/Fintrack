@@ -4591,6 +4591,116 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   box-sizing: border-box;
 }
 
+/* Realistic 3D Pick-Up & Flip Animation (IDFC FIRST SWYP & Custom Flip Cards) */
+.cc-flip-scene {
+  perspective: 1200px;
+  position: relative;
+  width: 100%;
+  cursor: pointer;
+}
+
+.cc-flip-inner {
+  position: relative;
+  width: 100%;
+  min-height: 220px;
+  transform-style: preserve-3d;
+  transition: transform 0.85s cubic-bezier(0.22, 0.9, 0.3, 1.05), box-shadow 0.45s ease;
+  will-change: transform;
+}
+
+.cc-flip-scene:hover .cc-flip-inner {
+  transform: translateY(-6px) scale(1.015) rotateY(180deg);
+}
+
+.cc-flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 220px;
+  position: relative;
+}
+
+.cc-flip-front {
+  transform: rotateY(0deg);
+  z-index: 2;
+}
+
+.cc-flip-back {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 46px 16px 20px;
+  background:
+    radial-gradient(circle at 22% 28%, rgba(255, 255, 255, 0.14) 0%, transparent 45%),
+    linear-gradient(145deg, #5FA3AB 0%, #488B93 56%, #356E75 100%);
+  color: #FFFFFF;
+}
+
+.cc-flip-magstripe {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 16px;
+  width: 24px;
+  background: linear-gradient(90deg, #0D1117 0%, #1E242D 50%, #0D1117 100%);
+}
+
+.cc-flip-hologram {
+  width: 52px;
+  height: 32px;
+  border-radius: 999px;
+  background: linear-gradient(125deg, #D1D5DB 0%, #FDE68A 28%, #93C5FD 55%, #F9A8D4 80%, #E5E7EB 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 1px 4px rgba(0, 0, 0, 0.25);
+  position: relative;
+  overflow: hidden;
+}
+
+.cc-flip-hologram::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 20%, rgba(255, 255, 255, 0.45) 50%, transparent 80%);
+}
+
+.cc-flip-emify-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(90deg, #E87A24 0%, #D9691A 88%, transparent 100%);
+  color: #111827;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 16px 4px 10px;
+  border-radius: 3px 10px 10px 3px;
+  letter-spacing: 0.01em;
+}
+
+.cc-flip-hint-pill {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(15, 23, 42, 0.48);
+  padding: 2px 6px;
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-flip-inner {
+    transition: none;
+  }
+}
+
 .credit-card-number-compact {
   display: none;
 }

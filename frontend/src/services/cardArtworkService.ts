@@ -8,6 +8,8 @@ export interface CardArtwork {
   matched: boolean;
   background: string;
   overlayPattern?: string;
+  frontImage?: string;
+  hasCustomFlip?: boolean;
   accentColor: string;
   borderColor?: string;
   motifText?: string;
@@ -131,15 +133,15 @@ export function getCardArtwork(card: {
         id: 'idfc-swyp',
         label: 'IDFC FIRST SWYP',
         matched: true,
+        frontImage: '/cards/idfc-swyp-front.jpg',
+        hasCustomFlip: true,
         background:
-          'radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.30) 0%, transparent 45%), radial-gradient(circle at 15% 85%, rgba(236, 72, 153, 0.24) 0%, transparent 50%), linear-gradient(135deg, #0F172A 0%, #1E1B4B 52%, #312E81 100%)',
-        overlayPattern: SUBTLE_GRID_SVG,
-        accentColor: '#38BDF8',
-        borderColor: 'rgba(56, 189, 248, 0.35)',
+          'linear-gradient(135deg, #E89D5A 0%, #D98240 100%)',
+        accentColor: '#4F929A',
+        borderColor: 'rgba(232, 157, 90, 0.55)',
         motifText: 'SWYP',
         motifSubtext: 'FIRST',
-        motifColor: 'rgba(255, 255, 255, 0.22)',
-        accentBarGradient: 'linear-gradient(90deg, #38BDF8, #818CF8, #EC4899)'
+        motifColor: 'rgba(255, 255, 255, 0.22)'
       };
     }
     return {

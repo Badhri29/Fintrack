@@ -2012,7 +2012,7 @@ export const CreditCardsView: React.FC = () => {
                 onMouseLeave={() => handleCardMouseLeave(c.id)}
                 style={{
                   position: 'relative',
-                  overflow: 'hidden',
+                  overflow: cardArtwork.hasCustomFlip ? 'visible' : 'hidden',
                   cursor: 'pointer',
                   boxShadow: isSelected ? '0 14px 34px rgba(99, 102, 241, 0.45)' : '0 8px 24px rgba(0, 0, 0, 0.35)',
                   border: isSelected ? '2px solid #818CF8' : `1px solid ${cardArtwork.borderColor || 'rgba(255, 255, 255, 0.14)'}`
@@ -2080,7 +2080,231 @@ export const CreditCardsView: React.FC = () => {
                     </button>
                   </div>
                 )}
-                {/* Physical Card Front Frame */}
+                {/* Physical Card Front Frame (with 3D Pick-Up & Flip Back for IDFC FIRST SWYP) */}
+                {cardArtwork.hasCustomFlip && cardArtwork.frontImage ? (
+                  <div className="cc-flip-scene">
+                    <div className="cc-flip-inner">
+                      {/* FRONT FACE */}
+                      <div
+                        className="credit-card-front-frame cc-flip-face cc-flip-front"
+                        onClick={() => {
+                          setSelectedCardId(isSelected ? 'all' : c.id);
+                          setExpandedCardId(prev => (prev === c.id ? null : c.id));
+                        }}
+                        style={{
+                          backgroundImage: `linear-gradient(180deg, rgba(15, 23, 42, 0.12) 0%, rgba(15, 23, 42, 0.04) 48%, rgba(15, 23, 42, 0.62) 100%), url('${cardArtwork.frontImage}')`,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
+                          color: '#FFFFFF',
+                          borderRadius: 'inherit',
+                          overflow: 'hidden',
+                          boxSizing: 'border-box'
+                        }}
+                      >
+                        {/* Top row: IDFC F logo mark + Mastercard circles + action icons */}
+                        <div className="cc-front-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <div style={{ width: 26, height: 26, border: '2px solid #1E293B', borderRadius: 3, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.22)', backdropFilter: 'blur(2px)', color: '#1E293B', fontWeight: 900, fontSize: 15, lineHeight: 1 }}>
+                              F
+                            </div>
+                            <div style={{ textShadow: '0 1px 4px rgba(255,255,255,0.65)' }}>
+                              <div style={{ fontSize: 10, fontWeight: 900, color: '#1E293B', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{c.bank}</div>
+                              <div style={{ fontSize: 10.5, fontWeight: 800, color: '#0F172A' }}>{c.name}</div>
+                            </div>
+                          </div>
+
+                          <div className="cc-front-actions" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                            {/* Mastercard Overlapping Circles */}
+                            <div style={{ display: 'inline-flex', alignItems: 'center', marginRight: 2 }} title={c.network}>
+                              <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#EB001B', display: 'inline-block' }} />
+                              <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#F79E1B', display: 'inline-block', marginLeft: -7, opacity: 0.9 }} />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => toggleCardVisibility(c.id, e)}
+                              title={isRevealed ? 'Hide sensitive card details' : 'Reveal card number, CVV & expiry'}
+                              className="cc-action-btn"
+                              style={{ background: 'rgba(15, 23, 42, 0.45)', border: '1px solid rgba(255, 255, 255, 0.3)', color: isRevealed ? '#FDE047' : '#FFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
+                            >
+                              {isRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setShareCopied(false); setShareCard(c); }}
+                              title="Share or print card details"
+                              className="cc-action-btn"
+                              style={{ background: 'rgba(15, 23, 42, 0.45)', border: '1px solid rgba(255, 255, 255, 0.3)', color: '#FFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
+                            >
+                              <Share2 size={13} />
+                            </button>
+                            {!isViewOnly && (
+                              <button
+                                type="button"
+                                onClick={(e) => handleOpenEditCard(c, e)}
+                                title="Edit card details"
+                                className="cc-action-btn"
+                                style={{ background: 'rgba(15, 23, 42, 0.45)', border: '1px solid rgba(255, 255, 255, 0.3)', color: '#FFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
+                              >
+                                <Edit3 size={13} />
+                              </button>
+                            )}
+                            {!isViewOnly && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); setCardToDelete(c); }}
+                                title="Delete card"
+                                className="cc-action-btn"
+                                style={{ background: 'rgba(15, 23, 42, 0.35)', border: 'none', color: 'rgba(255,255,255,0.85)', cursor: 'pointer' }}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Middle row: Cardholder name on teal stripe + Chip */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, margin: '8px 0' }}>
+                          <div style={{ fontSize: 11.5, fontWeight: 900, letterSpacing: '0.1em', color: '#0F172A', textTransform: 'uppercase', textShadow: '0 1px 0 rgba(255,255,255,0.35)' }}>
+                            {user?.name || 'CARDMEMBER'}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <div className="cc-sim-chip" style={{ borderRadius: 4, background: 'linear-gradient(135deg, #FDE68A 0%, #D97706 100%)', border: '1px solid #B45309', position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
+                              <div style={{ position: 'absolute', top: '25%', left: 0, right: 0, height: 1, background: 'rgba(0,0,0,0.3)' }} />
+                              <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, height: 1, background: 'rgba(0,0,0,0.3)' }} />
+                              <div style={{ position: 'absolute', top: '75%', left: 0, right: 0, height: 1, background: 'rgba(0,0,0,0.3)' }} />
+                            </div>
+                            <span style={{ fontSize: 11, fontWeight: 800, color: '#0F172A', background: 'rgba(255,255,255,0.38)', padding: '2px 7px', borderRadius: 999, backdropFilter: 'blur(3px)' }}>
+                              •••• {c.last4}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Bottom row: First SWYP wordmark + Avail + Pay Bill */}
+                        <div className="cc-front-stats-wrap" style={{ position: 'relative', zIndex: 2 }}>
+                          <div className="cc-limit-line" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                            <span className="cc-avail-limit-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textShadow: '0 1px 4px rgba(0,0,0,0.7)' }}>
+                              <span>
+                                Avail: <strong style={{ color: '#6EE7B7' }}>{currencyService.format(availOnCard)}</strong>
+                              </span>
+                              {!isViewOnly && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const target = c.isAddon && c.primaryCardId ? (cards.find(p => p.id === c.primaryCardId) || c) : c;
+                                    setBalanceEditCard(target);
+                                    setBalanceEditValue(String(Math.round(availOnCard)));
+                                  }}
+                                  title="Manually update available balance"
+                                  style={{ background: 'rgba(16, 185, 129, 0.25)', border: '1px solid rgba(110, 231, 183, 0.5)', color: '#A7F3D0', borderRadius: 6, padding: '2px 5px', fontSize: 10, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3, backdropFilter: 'blur(4px)' }}
+                                >
+                                  <Edit3 size={10} />
+                                  <span>Edit</span>
+                                </button>
+                              )}
+                            </span>
+                            <span className="cc-used-badge" style={{ fontWeight: 800, borderRadius: 999, background: cardUtil <= 30 ? 'rgba(16, 185, 129, 0.35)' : cardUtil <= 50 ? 'rgba(245, 158, 11, 0.35)' : 'rgba(239, 68, 68, 0.35)', color: '#FFFFFF', backdropFilter: 'blur(4px)' }}>
+                              {cardUtil.toFixed(1)}% used
+                            </span>
+                          </div>
+                          <div style={{ width: '100%', height: 5, background: 'rgba(255,255,255,0.28)', borderRadius: 999, overflow: 'hidden', marginBottom: 8 }}>
+                            <div style={{ width: `${Math.min(100, cardUtil)}%`, height: '100%', background: cardUtil <= 30 ? '#10B981' : cardUtil <= 50 ? '#F59E0B' : '#EF4444', borderRadius: 999 }} />
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div style={{ lineHeight: 0.9, textShadow: '0 2px 6px rgba(0,0,0,0.65)' }}>
+                              <div style={{ fontSize: 10, fontWeight: 700, fontStyle: 'italic', color: '#FDE68A' }}>First</div>
+                              <div style={{ fontSize: 18, fontWeight: 900, letterSpacing: '0.12em', color: '#FFFFFF' }}>SWYP</div>
+                            </div>
+                            <button
+                              type="button"
+                              className="cc-pay-bill-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPayCardName(c.name);
+                                setPayAmount(cardStats.billedOutstanding > 0 ? String(cardStats.billedOutstanding) : '');
+                                setIsPayBillOpen(true);
+                              }}
+                              style={{ background: 'rgba(15, 23, 42, 0.55)', border: '1px solid rgba(255, 255, 255, 0.45)', color: '#FFF', cursor: 'pointer', backdropFilter: 'blur(4px)', whiteSpace: 'nowrap' }}
+                            >
+                              Pay Bill
+                            </button>
+                          </div>
+                        </div>
+                        <span className="cc-flip-hint-pill">Hover to flip</span>
+                      </div>
+
+                      {/* BACK FACE (Matte Teal Simply EMIfy! design with dynamic masked/revealed details) */}
+                      <div
+                        className="cc-flip-face cc-flip-back"
+                        onClick={() => {
+                          setSelectedCardId(isSelected ? 'all' : c.id);
+                          setExpandedCardId(prev => (prev === c.id ? null : c.id));
+                        }}
+                        style={{ borderRadius: 'inherit' }}
+                      >
+                        <div className="cc-flip-magstripe" />
+                        <div style={{ position: 'absolute', right: 3, top: 20, writingMode: 'vertical-rl', fontSize: 7.5, letterSpacing: '0.06em', color: 'rgba(255,255,255,0.72)' }}>
+                          We are all ears • 1800 10 888
+                        </div>
+
+                        {/* Top: Dynamic Card Number */}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                          <div>
+                            <div style={{ fontSize: 15, fontFamily: 'monospace', fontWeight: 800, letterSpacing: '0.12em', color: '#F8FAFC', textShadow: '0 1px 2px rgba(0,0,0,0.28)' }}>
+                              {displayedNumber}
+                            </div>
+                            <div style={{ display: 'flex', gap: 18, marginTop: 8 }}>
+                              <div>
+                                <div style={{ fontSize: 7.5, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.75)', fontWeight: 700 }}>VALID THRU</div>
+                                <div style={{ fontSize: 12.5, fontFamily: 'monospace', fontWeight: 800 }}>{displayedExpiry}</div>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: 7.5, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.75)', fontWeight: 700 }}>CVC</div>
+                                <div style={{ fontSize: 12.5, fontFamily: 'monospace', fontWeight: 800 }}>{displayedCvv}</div>
+                              </div>
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+                            <div className="cc-flip-hologram" />
+                            <button
+                              type="button"
+                              onClick={(e) => toggleCardVisibility(c.id, e)}
+                              title={isRevealed ? 'Hide details' : 'Reveal details'}
+                              style={{ background: 'rgba(0,0,0,0.25)', border: '1px solid rgba(255,255,255,0.3)', color: isRevealed ? '#FDE047' : '#FFF', borderRadius: 6, padding: '3px 6px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 9, fontWeight: 700 }}
+                            >
+                              {isRevealed ? <EyeOff size={11} /> : <Eye size={11} />}
+                              {isRevealed ? 'Hide' : 'Show'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Middle: First SWYP + Simply EMIfy! Orange Brush Banner */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          <div style={{ lineHeight: 0.9 }}>
+                            <div style={{ fontSize: 9, fontWeight: 700, fontStyle: 'italic', color: 'rgba(255,255,255,0.9)' }}>First</div>
+                            <div style={{ fontSize: 17, fontWeight: 900, letterSpacing: '0.14em', color: '#FFFFFF' }}>SWYP</div>
+                          </div>
+                          <div>
+                            <span className="cc-flip-emify-banner">
+                              <span>Simply EMIfy!</span>
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Bottom: IDFC FIRST Bank mark + subtle metadata */}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, border: '1px solid rgba(255,255,255,0.45)', borderRadius: 4, padding: '3px 7px' }}>
+                            <span style={{ fontWeight: 900, fontSize: 11, border: '1px solid rgba(255,255,255,0.7)', padding: '0 3px', borderRadius: 2 }}>F</span>
+                            <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: '0.04em' }}>IDFC FIRST Bank</span>
+                          </div>
+                          <span style={{ fontSize: 9.5, fontWeight: 700, color: 'rgba(255,255,255,0.85)', letterSpacing: '0.06em' }}>
+                            world • Credit
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
                 <div
                   className="credit-card-front-frame"
                   onClick={() => {
@@ -2391,6 +2615,7 @@ export const CreditCardsView: React.FC = () => {
                     </button>
                   </div>
                 </div>
+                )}
 
                 {/* Expandable Tray: Hardware-Accelerated Fluid CSS Drawer */}
                 <div
