@@ -136,10 +136,19 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
 
   const [loanSortOption, setLoanSortOption] = useState<string>('latest');
   const [loanTitleLenderFilter, setLoanTitleLenderFilter] = useState<string>('');
-  const loanLenderSelect: string = 'all';
+  const [loanLenderSelect, setLoanLenderSelect] = useState<string>('all');
   const loanDueDayFilter: string = 'all';
   const [loanNetWorthFilter, setLoanNetWorthFilter] = useState<'all' | 'included' | 'excluded'>('included');
   const [loanStatusFilter, setLoanStatusFilter] = useState<'all' | 'active' | 'closed'>('all');
+
+  const availableLoanLenders = useMemo(() => {
+    const set = new Set<string>();
+    loans.forEach(l => {
+      const name = (l.lender || '').trim();
+      if (name) set.add(name);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [loans]);
 
   // Filtered + Sorted loans list based on user selection
   const sortedLoans = useMemo(() => {
@@ -1956,6 +1965,19 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   </select>
 
                   <select
+                    value={loanLenderSelect}
+                    onChange={e => setLoanLenderSelect(e.target.value)}
+                    className="modal-select"
+                    style={{ width: 'auto', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
+                    title="Filter by lender / bank"
+                  >
+                    <option value="all">All Lenders</option>
+                    {availableLoanLenders.map(lender => (
+                      <option key={lender} value={lender}>{lender}</option>
+                    ))}
+                  </select>
+
+                  <select
                     value={loanStatusFilter}
                     onChange={e => setLoanStatusFilter(e.target.value as 'all' | 'active' | 'closed')}
                     className="modal-select"
@@ -1985,6 +2007,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     type="button"
                     onClick={() => {
                       setLoanTitleLenderFilter('');
+                      setLoanLenderSelect('all');
                       setLoanNetWorthFilter('all');
                       setLoanStatusFilter('active');
                       setLoanSortOption('latest');
