@@ -966,12 +966,13 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       if (analysis.dueDay) setEditDueDay(analysis.dueDay);
       const resolvedStart = analysis.startDate || editStartDate || getTodayLocalDate();
       setEditStartDate(resolvedStart);
-      if (analysis.endDate) {
+      const tenure = analysis.rows.length > 0 ? analysis.rows.length : (analysis.tenureMonths || 0);
+      if (analysis.endDate && analysis.endDate > resolvedStart) {
         setEditEndDate(analysis.endDate);
-      } else if (analysis.tenureMonths && analysis.tenureMonths > 0) {
+      } else if (tenure > 0) {
         const sd = new Date(resolvedStart);
         if (!isNaN(sd.getTime())) {
-          sd.setMonth(sd.getMonth() + Math.max(0, analysis.tenureMonths - 1));
+          sd.setMonth(sd.getMonth() + tenure);
           setEditEndDate(`${sd.getFullYear()}-${String(sd.getMonth() + 1).padStart(2, '0')}-${String(sd.getDate()).padStart(2, '0')}`);
         }
       }
@@ -994,7 +995,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     if (!editName.trim()) return;
     if (isNaN(principal) || principal <= 0) return;
 
-    const tenureMonths = calculateLoanTenureMonths(editStartDate, editEndDate, editingLoan.tenureMonths);
+    const rawTenure = calculateLoanTenureMonths(editStartDate, editEndDate, editingLoan.tenureMonths);
+    const tenureMonths = (editRepaymentSource === 'credit_card' && Array.isArray(editPdfBreakdown) && editPdfBreakdown.length > 1)
+      ? Math.max(rawTenure, editPdfBreakdown.length)
+      : rawTenure;
     const newPaidCount = Math.max(0, Number(editPaidMonths) || 0);
 
     const updatedLoans = loans.map(l => {
@@ -4909,45 +4913,51 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                         <label
                           style={{
-                            display: 'flex', flexDirection: 'column', gap: 2, cursor: 'pointer',
+                            display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
                             padding: '8px 10px', borderRadius: 8,
                             background: editCreditCardLoanType === 'transaction_emi' ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
                             border: editCreditCardLoanType === 'transaction_emi' ? '1px solid #6366F1' : '1px solid var(--border-color)'
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
-                            <input
-                              type="radio"
-                              name="editCreditCardLoanType"
-                              checked={editCreditCardLoanType === 'transaction_emi'}
-                              onChange={() => setEditCreditCardLoanType('transaction_emi')}
-                            />
-                            <span>Transaction EMI</span>
+                          <input
+                            type="radio"
+                            name="editCreditCardLoanType"
+                            checked={editCreditCardLoanType === 'transaction_emi'}
+                            onChange={() => setEditCreditCardLoanType('transaction_emi')}
+                            style={{ width: 'auto', margin: 0, flexShrink: 0 }}
+                          />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                              Transaction EMI
+                            </div>
+                            <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              Blocks limit by principal
+                            </div>
                           </div>
-                          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', paddingLeft: 18 }}>
-                            Blocks limit by principal; principal paid tops up limit
-                          </span>
                         </label>
                         <label
                           style={{
-                            display: 'flex', flexDirection: 'column', gap: 2, cursor: 'pointer',
+                            display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
                             padding: '8px 10px', borderRadius: 8,
                             background: editCreditCardLoanType === 'instant' ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
                             border: editCreditCardLoanType === 'instant' ? '1px solid #6366F1' : '1px solid var(--border-color)'
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
-                            <input
-                              type="radio"
-                              name="editCreditCardLoanType"
-                              checked={editCreditCardLoanType === 'instant'}
-                              onChange={() => setEditCreditCardLoanType('instant')}
-                            />
-                            <span>Instant Loan</span>
+                          <input
+                            type="radio"
+                            name="editCreditCardLoanType"
+                            checked={editCreditCardLoanType === 'instant'}
+                            onChange={() => setEditCreditCardLoanType('instant')}
+                            style={{ width: 'auto', margin: 0, flexShrink: 0 }}
+                          />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                              Instant Loan
+                            </div>
+                            <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              Keeps card limit untouched
+                            </div>
                           </div>
-                          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', paddingLeft: 18 }}>
-                            Does NOT reduce card limit; monthly EMI bills to card
-                          </span>
                         </label>
                       </div>
                     </div>
@@ -4975,26 +4985,25 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                             className="modal-input"
                             style={{ flex: 1, fontSize: 11.5, padding: '6px 10px' }}
                           />
-                          {editPdfFile && (
-                            <button
-                              type="button"
-                              onClick={() => runEditLoanPdfAnalysis(editPdfFile, editPdfPassword)}
-                              disabled={editPdfParsing}
-                              style={{
-                                padding: '6px 10px',
-                                borderRadius: 8,
-                                border: 'none',
-                                background: '#6366F1',
-                                color: '#FFF',
-                                fontWeight: 700,
-                                fontSize: 11.5,
-                                cursor: editPdfParsing ? 'not-allowed' : 'pointer',
-                                whiteSpace: 'nowrap'
-                              }}
-                            >
-                              {editPdfParsing ? 'Reading...' : 'Unlock & Read'}
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => editPdfFile && runEditLoanPdfAnalysis(editPdfFile, editPdfPassword)}
+                            disabled={editPdfParsing || !editPdfFile}
+                            style={{
+                              padding: '6px 10px',
+                              borderRadius: 8,
+                              border: 'none',
+                              background: '#6366F1',
+                              color: '#FFF',
+                              fontWeight: 700,
+                              fontSize: 11.5,
+                              cursor: editPdfParsing || !editPdfFile ? 'not-allowed' : 'pointer',
+                              opacity: editPdfParsing || !editPdfFile ? 0.6 : 1,
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {editPdfParsing ? 'Reading...' : 'Unlock & Read'}
+                          </button>
                         </div>
                         {editPdfError && (
                           <span style={{ fontSize: 11, color: '#F59E0B', marginTop: 5, display: 'block', fontWeight: 600 }}>
