@@ -1894,8 +1894,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 flexDirection: 'column',
                 maxHeight: 'calc(100vh - 96px)',
                 minHeight: selectedLoan && selectedLoanMetrics ? 'auto' : 440,
-                height: 'auto',
-                overflowY: 'auto',
+                height: selectedLoan && selectedLoanMetrics ? 'calc(100vh - 96px)' : 'auto',
+                overflow: 'hidden',
                 boxShadow: isLight
                   ? '0 10px 30px rgba(15, 23, 42, 0.08)'
                   : '0 16px 40px rgba(0, 0, 0, 0.55)'
@@ -2005,6 +2005,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   </div>
                 </div>
 
+                {/* Internal Scrollable Body (keeps header & action buttons pinned and scrollbar cleanly inside panel) */}
+                <div style={{ flex: '1 1 0%', minHeight: 0, overflowY: 'auto', paddingRight: 6 }}>
                 {/* Key Loan Figures Overview */}
                 <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 12, padding: 14, marginBottom: 16, flexShrink: 0 }}>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -2259,7 +2261,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     return null;
                   })()}
 
-                  <div style={{ maxHeight: 340, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 4 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {selectedLoanSchedule.map(s => {
                       if (selectedLoan.isForSomeoneElse) {
                         return (
@@ -2604,6 +2606,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       );
                     })}
                   </div>
+                </div>
                 </div>
 
                 {/* Actions in Split View */}
