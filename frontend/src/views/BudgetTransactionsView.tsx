@@ -6437,8 +6437,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
           id="transactions-ledger-section"
         >
           {/* Sticky Header for Transactions controls */}
-          <div className="sticky-section-header transactions-section-sticky-bar" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
+          <div className="sticky-section-header transactions-section-sticky-bar" style={{ alignItems: 'center', justifyContent: 'space-between', padding: '10px 24px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 5 }}>
               {/* Row 1: Transactions Title */}
               <div
                 className="section-title-clickable"
@@ -6447,17 +6447,17 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 8,
+                  gap: 6,
                   cursor: 'pointer',
                   userSelect: 'none',
-                  padding: '2px 4px',
-                  borderRadius: 8,
+                  padding: '1px 2px',
+                  borderRadius: 6,
                 }}
               >
                 <div
                   style={{
-                    width: 28,
-                    height: 28,
+                    width: 22,
+                    height: 22,
                     borderRadius: 6,
                     background: 'rgba(16, 185, 129, 0.15)',
                     color: 'var(--accent-green)',
@@ -6466,15 +6466,15 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                     justifyContent: 'center',
                   }}
                 >
-                  <ReceiptText size={16} />
+                  <ReceiptText size={13} />
                 </div>
-                <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.2 }}>
                   Transactions
                 </span>
               </div>
 
               {/* Row 2: Overall / Credit Card / Loan & EMI Toggle */}
-              <div className="segmented-control" style={{ padding: 2, display: 'inline-flex', gap: 3 }}>
+              <div className="segmented-control" style={{ padding: 2, display: 'inline-flex', gap: 2 }}>
                 {[
                   { id: 'overall', label: 'Overall Transactions', count: scopeCounts.overall },
                   { id: 'credit_card', label: 'Credit Card Transactions', count: scopeCounts.credit_card },
@@ -6491,8 +6491,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                         if (sc.id !== 'credit_card') setLedgerCardFilter('all');
                       }}
                       style={{
-                        padding: '4px 10px',
-                        fontSize: 12,
+                        padding: '3px 9px',
+                        fontSize: 11.5,
                         fontWeight: 700,
                         display: 'inline-flex',
                         alignItems: 'center',
