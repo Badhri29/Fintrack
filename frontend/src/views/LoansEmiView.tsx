@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { LoanDurationTimeline } from '../components/LoanDurationTimeline';
 import {
   Landmark,
   Plus,
@@ -4598,6 +4599,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           </div>
         )}
       </div>
+
+      {/* Full-Width Loan Duration Timeline (Gantt-style Chart) & Loan Details Table */}
+      <LoanDurationTimeline loans={loans} />
 
       {/* Modal: Add New Loan (Requirements 2 & 8: Name, Loan Number, Lender, Due Day, Principal, EMI, Remaining, Start Date, End Date, Description, Net Worth) */}
       {isAddLoanOpen && (

@@ -308,6 +308,63 @@
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22), 0 8px 24px rgba(99, 102, 241, 0.14) !important;
 }
 
+/* Loan Duration Timeline (Gantt-style Smooth Left-to-Right Drawing Animation) */
+.ldt-bar-line,
+.ldt-bar-glow {
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 1.8s cubic-bezier(0.22, 1, 0.36, 1) var(--ldt-delay, 0s);
+}
+
+.ldt-bar-wrap.is-drawn .ldt-bar-line,
+.ldt-bar-wrap.is-drawn .ldt-bar-glow {
+  transform: scaleX(1);
+}
+
+.ldt-dot-start {
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.35s ease var(--ldt-delay, 0s), transform 0.35s ease var(--ldt-delay, 0s);
+}
+
+.ldt-bar-wrap.is-drawn .ldt-dot-start {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.ldt-dot-end,
+.ldt-pill-end {
+  opacity: 0;
+  transition: opacity 0.5s ease calc(var(--ldt-delay, 0s) + 1.35s);
+}
+
+.ldt-bar-wrap.is-drawn .ldt-dot-end,
+.ldt-bar-wrap.is-drawn .ldt-pill-end {
+  opacity: 1;
+}
+
+.ldt-pill-start {
+  opacity: 0;
+  transition: opacity 0.45s ease calc(var(--ldt-delay, 0s) + 0.15s);
+}
+
+.ldt-bar-wrap.is-drawn .ldt-pill-start {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ldt-bar-line,
+  .ldt-bar-glow,
+  .ldt-dot-start,
+  .ldt-dot-end,
+  .ldt-pill-start,
+  .ldt-pill-end {
+    transition: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
+
 [data-theme="light"] .summary-card.loan-card-item.is-selected {
   background: linear-gradient(145deg, #EEF2FF 0%, #F5F3FF 100%) !important;
   border: 2px solid #6366F1 !important;
