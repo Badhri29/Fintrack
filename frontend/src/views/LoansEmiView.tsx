@@ -2582,7 +2582,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   </button>
                 </div>
 
-                <div style={{ flex: '1 1 0%', minHeight: 0, overflowY: 'auto', paddingRight: 6 }}>
+                <div style={{ flex: '1 1 0%', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', paddingRight: 4 }}>
                   {/* Combined Key Loan Figures Overview */}
                   <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 12, padding: 14, marginBottom: 16, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
@@ -2746,18 +2746,19 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            padding: '8px 10px',
+                            gap: 6,
+                            padding: '6px 8px',
                             borderRadius: 8,
                             background: s.isCurrentMonth ? 'rgba(99, 102, 241, 0.1)' : 'var(--bg-secondary)',
                             border: s.isCurrentMonth ? '1px solid rgba(99, 102, 241, 0.3)' : '1px solid var(--border-color)',
-                            fontSize: 12
+                            fontSize: 11
                           }}
                         >
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontWeight: 600, color: s.isCurrentMonth ? '#6366F1' : 'var(--text-primary)' }}>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 10.5, fontWeight: 600, color: s.isCurrentMonth ? '#6366F1' : 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               #{s.index} {s.monthStr} {s.isCurrentMonth ? '• (Current)' : ''}
                             </div>
-                            <div style={{ fontSize: 10, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                            <div style={{ fontSize: 8.5, letterSpacing: '-0.02em', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               EMI: {currencyService.format(s.emiAmount)}
                               {' • '}PRI: {currencyService.format(s.principalAmount)}
                               {' • '}INT: {currencyService.format(s.interestAmount)}
@@ -2770,11 +2771,12 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                           </div>
                           <span
                             style={{
-                              fontSize: 10,
+                              fontSize: 9,
                               fontWeight: 700,
-                              padding: '2px 8px',
+                              padding: '2px 6px',
                               borderRadius: 999,
                               flexShrink: 0,
+                              whiteSpace: 'nowrap',
                               background: s.status === 'paid'
                                 ? 'rgba(16, 185, 129, 0.15)'
                                 : s.status === 'pending'
@@ -2907,7 +2909,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 </div>
 
                 {/* Internal Scrollable Body (keeps header & action buttons pinned and scrollbar cleanly inside panel) */}
-                <div style={{ flex: '1 1 0%', minHeight: 0, overflowY: 'auto', paddingRight: 6 }}>
+                <div style={{ flex: '1 1 0%', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', paddingRight: 4 }}>
                 {/* Key Loan Figures Overview */}
                 <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 12, padding: 14, marginBottom: 16, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {/* Row 1: Principal, EMI, Total Repayment */}
@@ -3417,7 +3419,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                             display: 'flex',
                             justifyContent: 'space-between',
                             alignItems: 'center',
-                            padding: '8px 12px',
                             borderRadius: 8,
                             background: s.isCurrentMonth
                               ? 'rgba(99, 102, 241, 0.12)'
@@ -3425,14 +3426,16 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                             border: s.isCurrentMonth
                               ? '1px solid rgba(99, 102, 241, 0.3)'
                               : '1px solid var(--border-color)',
-                            fontSize: 12
+                            fontSize: 11,
+                            gap: 6,
+                            padding: '6px 8px'
                           }}
                         >
-                          <div>
-                            <div style={{ fontWeight: 600, color: s.isCurrentMonth ? '#6366F1' : 'var(--text-primary)' }}>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 10.5, fontWeight: 600, color: s.isCurrentMonth ? '#6366F1' : 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               #{s.index} {s.monthStr} {s.isCurrentMonth ? '• (Current)' : ''}
                             </div>
-                            <div style={{ fontSize: 10, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                            <div style={{ fontSize: 8.5, letterSpacing: '-0.02em', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               EMI: {currencyService.format(s.emiAmount)}
                               {' • '}PRI: {currencyService.format(s.principalAmount ?? 0)}
                               {' • '}INT: {currencyService.format(s.interestAmount ?? 0)}
@@ -3444,10 +3447,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                             </div>
                           </div>
 
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
                             {s.status === 'paid' ? (
                               <>
-                                <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'rgba(16, 185, 129, 0.15)', color: '#10B981' }}>
+                                <span style={{ fontSize: 9, fontWeight: 700, padding: '2px 6px', borderRadius: 999, background: 'rgba(16, 185, 129, 0.15)', color: '#10B981', whiteSpace: 'nowrap' }}>
                                   ✓ PAID
                                 </span>
                                 {!isViewOnly && (
@@ -3473,8 +3476,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               </>
                             ) : s.status === 'pending' ? (
                               <>
-                                <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'rgba(245, 158, 11, 0.15)', color: '#F59E0B' }}>
-                                  PENDING DUE
+                                <span style={{ fontSize: 8.5, fontWeight: 700, padding: '2px 5px', borderRadius: 999, background: 'rgba(245, 158, 11, 0.15)', color: '#F59E0B', whiteSpace: 'nowrap' }}>
+                                  DUE
                                 </span>
                                 {!isViewOnly && (
                                   <>
@@ -3486,18 +3489,19 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                         background: 'rgba(16, 185, 129, 0.15)',
                                         border: '1px solid rgba(16, 185, 129, 0.35)',
                                         color: '#10B981',
-                                        padding: '3px 8px',
-                                        borderRadius: 6,
-                                        fontSize: 10.5,
+                                        padding: '2px 5px',
+                                        borderRadius: 5,
+                                        fontSize: 8.5,
                                         fontWeight: 700,
                                         cursor: 'pointer',
                                         display: 'inline-flex',
                                         alignItems: 'center',
-                                        gap: 3
+                                        gap: 2,
+                                        whiteSpace: 'nowrap'
                                       }}
                                     >
-                                      <Check size={11} />
-                                      <span>Mark Paid</span>
+                                      <Check size={9} />
+                                      <span>Paid</span>
                                     </button>
                                     <button
                                       type="button"
@@ -3514,17 +3518,18 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                         background: 'rgba(99, 102, 241, 0.15)',
                                         border: '1px solid rgba(99, 102, 241, 0.35)',
                                         color: '#6366F1',
-                                        padding: '3px 7px',
-                                        borderRadius: 6,
-                                        fontSize: 10.5,
+                                        padding: '2px 5px',
+                                        borderRadius: 5,
+                                        fontSize: 8.5,
                                         fontWeight: 600,
                                         cursor: 'pointer',
                                         display: 'inline-flex',
                                         alignItems: 'center',
-                                        gap: 2
+                                        gap: 2,
+                                        whiteSpace: 'nowrap'
                                       }}
                                     >
-                                      <DollarSign size={11} />
+                                      <DollarSign size={9} />
                                       <span>Pay</span>
                                     </button>
                                   </>
@@ -3532,7 +3537,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               </>
                             ) : (
                               <>
-                                <span style={{ fontSize: 10, fontWeight: 600, padding: '2px 8px', borderRadius: 999, background: 'rgba(255, 255, 255, 0.05)', color: 'var(--text-muted)' }}>
+                                <span style={{ fontSize: 8.5, fontWeight: 600, padding: '2px 5px', borderRadius: 999, background: 'rgba(255, 255, 255, 0.05)', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                                   UPCOMING
                                 </span>
                                 {!isViewOnly && (
@@ -3544,17 +3549,18 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                       background: 'transparent',
                                       border: '1px solid var(--border-color)',
                                       color: 'var(--text-muted)',
-                                      padding: '2px 6px',
+                                      padding: '2px 5px',
                                       borderRadius: 5,
-                                      fontSize: 10,
+                                      fontSize: 8.5,
                                       fontWeight: 600,
                                       cursor: 'pointer',
                                       display: 'inline-flex',
                                       alignItems: 'center',
-                                      gap: 2
+                                      gap: 2,
+                                      whiteSpace: 'nowrap'
                                     }}
                                   >
-                                    <Check size={10} />
+                                    <Check size={9} />
                                     <span>Mark Paid</span>
                                   </button>
                                 )}
