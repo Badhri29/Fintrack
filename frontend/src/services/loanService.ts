@@ -178,8 +178,13 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
   }
 
   const remainingEmis = Math.max(0, totalEmis - completedEmis);
-  const effectiveBreakdown = Array.isArray(loan.amortizationBreakdown) && loan.amortizationBreakdown.length > 0
-    ? loan.amortizationBreakdown
+  const rawBreakdown = Array.isArray(loan.amortizationBreakdown) ? loan.amortizationBreakdown : [];
+  const rawBreakdownPrinSum = rawBreakdown.reduce((s, r) => s + (Number(r.principal) || 0), 0);
+  const isRawBreakdownSane = rawBreakdown.length > 0 && (
+    (Number(loan.principal) || 0) <= 0 || rawBreakdownPrinSum <= (Number(loan.principal) || 0) * 1.15
+  );
+  const effectiveBreakdown = isRawBreakdownSane
+    ? rawBreakdown
     : ((Number(loan.interestRate) || 0) > 0 && totalEmis > 0 && (Number(loan.principal) || 0) > 0
       ? buildReducingBalanceBreakdown(loan.principal, Number(loan.interestRate) || 0, totalEmis, baseEmi)
       : []);
@@ -556,11 +561,14 @@ const normalizeLoanRecord = (l: LoanModel): { loan: LoanModel; changed: boolean 
 
   if (isIdfcLoan183478814(next)) {
     const bd = Array.isArray(next.amortizationBreakdown) ? next.amortizationBreakdown : [];
-    const r1 = bd.find(r => r.index === 1);
-    const r2 = bd.find(r => r.index === 2);
-    const r47 = bd.find(r => r.index === 47);
+    const bdPrinSum = Math.round(bd.reduce((s, r) => s + (Number(r.principal) || 0), 0));
+    const bdIntSum = Math.round(bd.reduce((s, r) => s + (Number(r.interest) || 0), 0));
+    const bdEmiSum = Math.round(bd.reduce((s, r) => s + (Number(r.emi) || 0), 0));
     const needsFix =
       bd.length !== 47 ||
+      bdPrinSum !== 327006 ||
+      bdIntSum !== 112208 ||
+      bdEmiSum !== 439214 ||
       next.tenureMonths !== 47 ||
       next.startDate !== '2026-03-04' ||
       next.endDate !== '2029-12-03' ||
@@ -568,10 +576,7 @@ const normalizeLoanRecord = (l: LoanModel): { loan: LoanModel; changed: boolean 
       next.interestRate !== 17 ||
       next.lender !== 'IDFC FIRST Bank' ||
       Math.abs((Number(next.principal) || 0) - 327006) > 0.01 ||
-      Math.abs((Number(next.emiAmount) || 0) - 9436) > 0.01 ||
-      !r1 || r1.principal !== 8552 || r1.interest !== 0 ||
-      !r2 || r2.principal !== 6099 || r2.interest !== 0 ||
-      !r47 || r47.emi !== 9379 || r47.principal !== 9250 || r47.interest !== 129;
+      Math.abs((Number(next.emiAmount) || 0) - 9436) > 0.01;
 
     if (needsFix) {
       const exactBd = buildIdfcLoan183478814ExactBreakdown();
