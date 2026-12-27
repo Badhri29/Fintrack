@@ -6585,6 +6585,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               <Search size={15} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
               <input
                 type="text"
+                className="transactions-search-input"
                 placeholder="Search transactions..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
