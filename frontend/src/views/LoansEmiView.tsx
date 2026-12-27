@@ -260,6 +260,13 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     tenureMonths?: number;
     startDate?: string;
     endDate?: string;
+    paidMonths?: number;
+    description?: string;
+    includeInNetWorth?: boolean;
+    isForSomeoneElse?: boolean;
+    borrowerName?: string;
+    borrowerPhone?: string;
+    borrowerNotes?: string;
   }[]>([]);
   const [loanIsForSomeoneElse, setLoanIsForSomeoneElse] = useState<boolean>(false);
   const [loanBorrowerName, setLoanBorrowerName] = useState<string>('');
@@ -685,7 +692,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
             end = `${sd.getFullYear()}-${String(sd.getMonth() + 1).padStart(2, '0')}-${String(sd.getDate()).padStart(2, '0')}`;
           }
         }
-        const initialPaidCount = Math.max(0, Number(loanPaidMonths) || 0);
+        const initialPaidCount = Math.max(0, Number(item.paidMonths) || 0);
         const initialPaidIndices = Array.from({ length: initialPaidCount }, (_, i) => i + 1);
         const totalInt = a.rows.length > 0
           ? Math.round(a.rows.reduce((s, r) => s + r.interest, 0))
@@ -700,6 +707,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
 
         const resolvedStartDay = start ? Number(start.split('-')[2]) : 5;
         const resolvedDueDay = item.dueDay || a.dueDay || (!isNaN(resolvedStartDay) && resolvedStartDay >= 1 && resolvedStartDay <= 31 ? resolvedStartDay : 5);
+        const itemForOther = Boolean(item.isForSomeoneElse);
 
         return {
           id: `loan-${nowBase + idx}`,
@@ -712,8 +720,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           remainingAmount: calculatedRem,
           startDate: start,
           endDate: end,
-          description: loanDescription.trim(),
-          includeInNetWorth: loanIncludeNetWorth,
+          description: (item.description ?? loanDescription).trim(),
+          includeInNetWorth: item.includeInNetWorth !== false,
           type: 'Credit Card EMI',
           interestRate: 0,
           tenureMonths: tenure,
@@ -727,10 +735,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           amortizationBreakdown: a.rows.length > 0 ? a.rows : undefined,
           pdfScheduleFileName: item.file.name,
           gstPercent: Math.max(0, parseFloat(loanGstPercent) || 0),
-          isForSomeoneElse: loanIsForSomeoneElse,
-          borrowerName: loanIsForSomeoneElse ? loanBorrowerName.trim() : undefined,
-          borrowerPhone: loanIsForSomeoneElse ? loanBorrowerPhone.trim() : undefined,
-          borrowerNotes: loanIsForSomeoneElse ? loanBorrowerNotes.trim() : undefined,
+          isForSomeoneElse: itemForOther,
+          borrowerName: itemForOther ? (item.borrowerName || '').trim() : undefined,
+          borrowerPhone: itemForOther ? (item.borrowerPhone || '').trim() : undefined,
+          borrowerNotes: itemForOther ? (item.borrowerNotes || '').trim() : undefined,
           receivedScheduleIndices: []
         };
       });
@@ -941,7 +949,14 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 remaining: totalRem > 0 ? String(totalRem) : '',
                 tenureMonths: tenureNum,
                 startDate: resolvedStart,
-                endDate: resolvedEnd
+                endDate: resolvedEnd,
+                paidMonths: p.paidMonths ?? 0,
+                description: p.description ?? '',
+                includeInNetWorth: p.includeInNetWorth ?? true,
+                isForSomeoneElse: p.isForSomeoneElse ?? false,
+                borrowerName: p.borrowerName ?? '',
+                borrowerPhone: p.borrowerPhone ?? '',
+                borrowerNotes: p.borrowerNotes ?? ''
               }
             : p
         );
@@ -4527,6 +4542,142 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                           />
                                         </div>
                                       </div>
+
+                                      {/* Per-PDF Already Paid EMIs + Auto-Calc from Start */}
+                                      <div>
+                                        <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>
+                                          ALREADY PAID EMIs (PREVIOUS MONTHS)
+                                        </label>
+                                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                          <input
+                                            type="number"
+                                            min="0"
+                                            placeholder="e.g. 12"
+                                            value={item.paidMonths || ''}
+                                            onChange={e => {
+                                              const nextPaid = Math.max(0, parseInt(e.target.value) || 0);
+                                              const prin = Math.round(parseFloat(item.principal || '') || item.analysis?.principal || 0);
+                                              const emiVal = Math.round(parseFloat(item.emi || '') || item.analysis?.emiAmount || 0);
+                                              const dur = item.tenureMonths || item.analysis?.rows.length || 12;
+                                              const totInt = item.analysis?.rows?.length
+                                                ? Math.round(item.analysis.rows.reduce((s, r) => s + r.interest, 0))
+                                                : Math.max(0, emiVal * dur - prin);
+                                              const gstPct = Math.max(0, parseFloat(loanGstPercent) || 0);
+                                              const totGst = Math.round(totInt * (gstPct / 100));
+                                              const avgGst = dur > 0 ? Math.round(totGst / dur) : 0;
+                                              const nextRem = Math.max(0, prin + totInt + totGst - Math.min(dur, nextPaid) * (emiVal + avgGst));
+                                              setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, paidMonths: nextPaid, remaining: String(nextRem) } : p));
+                                            }}
+                                            className="modal-input"
+                                            style={{ flex: 1, fontSize: 11.5, padding: '5px 8px' }}
+                                          />
+                                          <button
+                                            type="button"
+                                            disabled={!item.startDate}
+                                            onClick={() => {
+                                              if (!item.startDate) return;
+                                              const sd = new Date(item.startDate);
+                                              if (isNaN(sd.getTime())) return;
+                                              const now = new Date();
+                                              const dueDayVal = item.dueDay || sd.getDate();
+                                              let monthsElapsed = (now.getFullYear() - sd.getFullYear()) * 12 + (now.getMonth() - sd.getMonth());
+                                              if (now.getDate() >= dueDayVal) monthsElapsed += 1;
+                                              const dur = item.tenureMonths || item.analysis?.rows.length || 12;
+                                              const paidCount = Math.min(dur, Math.max(0, monthsElapsed));
+                                              const prin = Math.round(parseFloat(item.principal || '') || item.analysis?.principal || 0);
+                                              const emiVal = Math.round(parseFloat(item.emi || '') || item.analysis?.emiAmount || 0);
+                                              const totInt = item.analysis?.rows?.length
+                                                ? Math.round(item.analysis.rows.reduce((s, r) => s + r.interest, 0))
+                                                : Math.max(0, emiVal * dur - prin);
+                                              const gstPct = Math.max(0, parseFloat(loanGstPercent) || 0);
+                                              const totGst = Math.round(totInt * (gstPct / 100));
+                                              const avgGst = dur > 0 ? Math.round(totGst / dur) : 0;
+                                              const nextRem = Math.max(0, prin + totInt + totGst - paidCount * (emiVal + avgGst));
+                                              setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, paidMonths: paidCount, remaining: String(nextRem) } : p));
+                                            }}
+                                            style={{
+                                              padding: '5px 10px',
+                                              borderRadius: 6,
+                                              border: '1px solid rgba(99, 102, 241, 0.45)',
+                                              background: item.startDate ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-secondary)',
+                                              color: item.startDate ? '#6366F1' : 'var(--text-muted)',
+                                              fontWeight: 700,
+                                              fontSize: 11,
+                                              cursor: item.startDate ? 'pointer' : 'not-allowed',
+                                              opacity: item.startDate ? 1 : 0.5,
+                                              whiteSpace: 'nowrap'
+                                            }}
+                                          >
+                                            Auto-Calc from Start
+                                          </button>
+                                        </div>
+                                      </div>
+
+                                      {/* Per-PDF Description */}
+                                      <div>
+                                        <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>
+                                          DESCRIPTION / PURPOSE
+                                        </label>
+                                        <input
+                                          type="text"
+                                          placeholder="Enter description or purpose..."
+                                          value={item.description || ''}
+                                          onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, description: e.target.value } : p))}
+                                          className="modal-input"
+                                          style={{ fontSize: 11.5, padding: '5px 8px' }}
+                                        />
+                                      </div>
+
+                                      {/* Per-PDF My Loan & Taken for Someone Else */}
+                                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', paddingTop: 2 }}>
+                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--text-primary)', cursor: 'pointer' }}>
+                                          <input
+                                            type="checkbox"
+                                            checked={item.includeInNetWorth !== false}
+                                            onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, includeInNetWorth: e.target.checked } : p))}
+                                            style={{ width: 15, height: 15, accentColor: '#6366F1' }}
+                                          />
+                                          <span>My Loan (Include in Net Worth)</span>
+                                        </label>
+                                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: item.isForSomeoneElse ? '#818CF8' : 'var(--text-primary)', cursor: 'pointer' }}>
+                                          <input
+                                            type="checkbox"
+                                            checked={Boolean(item.isForSomeoneElse)}
+                                            onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, isForSomeoneElse: e.target.checked } : p))}
+                                            style={{ width: 15, height: 15, accentColor: '#6366F1' }}
+                                          />
+                                          <span>Taken for someone else?</span>
+                                        </label>
+                                      </div>
+
+                                      {item.isForSomeoneElse && (
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: 8, borderRadius: 6, background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(99, 102, 241, 0.25)' }}>
+                                          <input
+                                            type="text"
+                                            placeholder="Borrower Name *"
+                                            value={item.borrowerName || ''}
+                                            onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, borrowerName: e.target.value } : p))}
+                                            className="modal-input"
+                                            style={{ fontSize: 11, padding: '5px 8px' }}
+                                          />
+                                          <input
+                                            type="tel"
+                                            placeholder="Phone (Optional)"
+                                            value={item.borrowerPhone || ''}
+                                            onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, borrowerPhone: e.target.value } : p))}
+                                            className="modal-input"
+                                            style={{ fontSize: 11, padding: '5px 8px' }}
+                                          />
+                                          <input
+                                            type="text"
+                                            placeholder="Repayment notes (Optional)"
+                                            value={item.borrowerNotes || ''}
+                                            onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, borrowerNotes: e.target.value } : p))}
+                                            className="modal-input"
+                                            style={{ fontSize: 11, padding: '5px 8px', gridColumn: '1 / -1' }}
+                                          />
+                                        </div>
+                                      )}
                                     </div>
                                   )}
                                 </div>
@@ -4686,8 +4837,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   />
                 </div>
               </div>
-                </>
-              )}
 
               {/* Row 4.5: Already Paid EMIs + Auto-Calculate from Start Date Button */}
               <div>
@@ -4922,6 +5071,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   My Loan (Include in Net Worth)
                 </label>
               </div>
+                </>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
                 <button
