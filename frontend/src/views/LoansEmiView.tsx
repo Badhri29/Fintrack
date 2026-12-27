@@ -1779,14 +1779,18 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
               gap: 12,
               position: 'sticky',
-              top: 112,
+              top: 90,
               zIndex: 25,
               background: 'var(--bg-primary)',
               paddingTop: 10,
               paddingBottom: 10,
-              marginTop: -10,
-              marginBottom: 14,
-              borderRadius: '0 0 14px 14px'
+              paddingLeft: 4,
+              paddingRight: 4,
+              marginLeft: -4,
+              marginRight: -4,
+              marginTop: -6,
+              marginBottom: 16,
+              boxShadow: '0 6px 14px -10px rgba(15, 23, 42, 0.18)'
             }}
           >
             {/* 1. Total Borrowed Principal */}
@@ -2507,7 +2511,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
             flexDirection: 'column',
             gap: 12,
             position: 'sticky',
-            top: 112,
+            top: 100,
             alignSelf: 'flex-start'
           }}
         >
