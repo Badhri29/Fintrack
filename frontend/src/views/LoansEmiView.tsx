@@ -3169,8 +3169,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       const unreceivedPastCount = selectedLoanSchedule.filter(s => s.receivedStatus === 'pending').length;
                       if (unreceivedPastCount > 0 && !isViewOnly) {
                         return (
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 8, borderTop: '1px dashed rgba(99, 102, 241, 0.25)' }}>
-                            <span style={{ fontSize: 10.5, color: '#F59E0B', fontWeight: 600 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 8, paddingTop: 8, borderTop: '1px dashed rgba(99, 102, 241, 0.25)', flexWrap: 'nowrap' }}>
+                            <span style={{ fontSize: 10, color: '#F59E0B', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
                               {unreceivedPastCount} month(s) pending receipt from {selectedLoan.borrowerName || 'person'}
                             </span>
                             <button
@@ -3182,12 +3182,14 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                 color: '#6366F1',
                                 borderRadius: 6,
                                 padding: '3px 8px',
-                                fontSize: 10,
+                                fontSize: 9.5,
                                 fontWeight: 700,
                                 cursor: 'pointer',
                                 display: 'inline-flex',
                                 alignItems: 'center',
-                                gap: 4
+                                gap: 4,
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0
                               }}
                               title={`Mark all past pending EMIs as received from ${selectedLoan.borrowerName || 'borrower'}`}
                             >
@@ -3270,43 +3272,44 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               fontSize: 12
                             }}
                           >
-                            {/* Row Header: Month, Amount & Overall Net Status Pill */}
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                              <div>
-                                <span style={{ fontWeight: 700, color: s.isCurrentMonth ? '#6366F1' : 'var(--text-primary)' }}>
+                            {/* Row Header: Date on left & Overall Net Status Pill on same line right */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'nowrap' }}>
+                                <span style={{ fontWeight: 700, color: s.isCurrentMonth ? '#6366F1' : 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
                                   #{s.index} {s.monthStr} {s.isCurrentMonth ? '• (Current)' : ''}
                                 </span>
-                                <span style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 8, whiteSpace: 'nowrap' }}>
-                                  EMI: <strong>{currencyService.format(s.emiAmount)}</strong>
-                                  {' • '}PRI: <strong>{currencyService.format(s.principalAmount ?? 0)}</strong>
-                                  {' • '}INT: <strong>{currencyService.format(s.interestAmount ?? 0)}</strong>
-                                  {(s.gstAmount ?? 0) > 0 && (
-                                    <>
-                                      {' • '}GST: <strong>{currencyService.format(s.gstAmount ?? 0)}</strong>
-                                    </>
+
+                                <div style={{ flexShrink: 0 }}>
+                                  {s.status === 'paid' && s.isReceived ? (
+                                    <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'rgba(16, 185, 129, 0.15)', color: '#10B981', display: 'inline-flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap' }}>
+                                      ✓ SETTLED
+                                    </span>
+                                  ) : s.status === 'paid' && !s.isReceived ? (
+                                    <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'rgba(245, 158, 11, 0.15)', color: '#F59E0B', display: 'inline-flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap' }} title="You paid bank EMI, but borrower hasn't paid you!">
+                                      ⚠️ OWED BY {selectedLoan.borrowerName?.toUpperCase() || 'PERSON'}
+                                    </span>
+                                  ) : s.status !== 'paid' && s.isReceived ? (
+                                    <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'rgba(56, 189, 248, 0.15)', color: '#38BDF8', display: 'inline-flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap' }} title="Received money from person, but Bank EMI not yet paid!">
+                                      📥 RECEIVED • PAY BANK
+                                    </span>
+                                  ) : (
+                                    <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'rgba(255, 255, 255, 0.05)', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                                      ⏳ PENDING
+                                    </span>
                                   )}
-                                </span>
+                                </div>
                               </div>
 
-                              <div>
-                                {s.status === 'paid' && s.isReceived ? (
-                                  <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'rgba(16, 185, 129, 0.15)', color: '#10B981', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                                    ✓ SETTLED
-                                  </span>
-                                ) : s.status === 'paid' && !s.isReceived ? (
-                                  <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'rgba(245, 158, 11, 0.15)', color: '#F59E0B', display: 'inline-flex', alignItems: 'center', gap: 3 }} title="You paid bank EMI, but borrower hasn't paid you!">
-                                    ⚠️ OWED BY {selectedLoan.borrowerName?.toUpperCase() || 'PERSON'}
-                                  </span>
-                                ) : s.status !== 'paid' && s.isReceived ? (
-                                  <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'rgba(56, 189, 248, 0.15)', color: '#38BDF8', display: 'inline-flex', alignItems: 'center', gap: 3 }} title="Received money from person, but Bank EMI not yet paid!">
-                                    📥 RECEIVED • PAY BANK
-                                  </span>
-                                ) : (
-                                  <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'rgba(255, 255, 255, 0.05)', color: 'var(--text-muted)' }}>
-                                    ⏳ PENDING
-                                  </span>
+                              <span style={{ fontSize: 10, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                EMI: <strong>{currencyService.format(s.emiAmount)}</strong>
+                                {' • '}PRI: <strong>{currencyService.format(s.principalAmount ?? 0)}</strong>
+                                {' • '}INT: <strong>{currencyService.format(s.interestAmount ?? 0)}</strong>
+                                {(s.gstAmount ?? 0) > 0 && (
+                                  <>
+                                    {' • '}GST: <strong>{currencyService.format(s.gstAmount ?? 0)}</strong>
+                                  </>
                                 )}
-                              </div>
+                              </span>
                             </div>
 
                             {/* Dual Tracking Controls */}
@@ -3345,17 +3348,17 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
 
                               {/* 2. From Person Receipt (with Partial Received support) */}
                               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '4px 8px', borderRadius: 6, background: 'var(--bg-primary)', border: '1px solid var(--border-color)' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, flexWrap: 'wrap' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                                    <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-secondary)' }}>From {selectedLoan.borrowerName || 'Person'}:</span>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, flexWrap: 'nowrap' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
+                                    <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis' }}>From {selectedLoan.borrowerName || 'Person'}:</span>
                                     {s.isReceived ? (
-                                      <span style={{ fontSize: 10, fontWeight: 800, color: '#10B981' }}>✓ RCVD</span>
+                                      <span style={{ fontSize: 9.5, fontWeight: 800, color: '#10B981', flexShrink: 0 }}>✓ RCVD</span>
                                     ) : s.isPartialReceived ? (
-                                      <span style={{ fontSize: 10, fontWeight: 800, color: '#38BDF8' }}>
+                                      <span style={{ fontSize: 9.5, fontWeight: 800, color: '#38BDF8', flexShrink: 0 }}>
                                         ◐ PARTIAL ({currencyService.format(s.receivedAmount || 0)})
                                       </span>
                                     ) : (
-                                      <span style={{ fontSize: 10, fontWeight: 700, color: '#F59E0B' }}>DUE</span>
+                                      <span style={{ fontSize: 9.5, fontWeight: 700, color: '#F59E0B', flexShrink: 0 }}>DUE</span>
                                     )}
                                   </div>
                                   {!isViewOnly && (
