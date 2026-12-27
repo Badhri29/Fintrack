@@ -518,6 +518,30 @@ const buildOneCardDeepaExactBreakdown = (): { index: number; emi: number; princi
   });
 };
 
+const isIdfcLoan183478814 = (l: LoanModel): boolean => {
+  const num = (l.loanNumber || '').replace(/\s+/g, '');
+  const isNumMatch = num === '183478814';
+  const isPrincipalMatch = Math.abs((Number(l.principal) || 0) - 327006) < 5;
+  return isNumMatch && isPrincipalMatch;
+};
+
+const buildIdfcLoan183478814ExactBreakdown = (): { index: number; emi: number; principal: number; interest: number }[] => {
+  const rows: [number, number, number, number][] = [
+    [1, 8552, 8552, 0], [2, 6099, 6099, 0],
+    [3, 9436, 5072, 4364], [4, 9436, 5142, 4294], [5, 9436, 5074, 4362], [6, 9436, 5285, 4151], [7, 9436, 5223, 4213],
+    [8, 9436, 5299, 4137], [9, 9436, 5506, 3930], [10, 9436, 5455, 3981], [11, 9436, 5659, 3777],
+    [12, 9436, 5615, 3821], [13, 9436, 5696, 3740], [14, 9436, 6132, 3304], [15, 9436, 5867, 3569], [16, 9436, 6064, 3372],
+    [17, 9436, 6039, 3397], [18, 9436, 6233, 3203], [19, 9436, 6216, 3220], [20, 9436, 6306, 3130], [21, 9436, 6495, 2941],
+    [22, 9436, 6491, 2945], [23, 9436, 6677, 2759], [24, 9436, 6681, 2755], [25, 9436, 6785, 2651], [26, 9436, 7047, 2389],
+    [27, 9436, 6984, 2452], [28, 9436, 7160, 2276], [29, 9436, 7188, 2248], [30, 9436, 7360, 2076], [31, 9436, 7397, 2039],
+    [32, 9436, 7504, 1932], [33, 9436, 7670, 1766], [34, 9436, 7722, 1714], [35, 9436, 7885, 1551], [36, 9436, 7947, 1489],
+    [37, 9436, 8057, 1379], [38, 9436, 8296, 1140], [39, 9436, 8294, 1142], [40, 9436, 8446, 990], [41, 9436, 8535, 901],
+    [42, 9436, 8684, 752], [43, 9436, 8784, 652], [44, 9436, 8911, 525], [45, 9436, 9052, 384], [46, 9436, 9170, 266],
+    [47, 9379, 9250, 129]
+  ];
+  return rows.map(([index, emi, principal, interest]) => ({ index, emi, principal, interest }));
+};
+
 const normalizeLoanRecord = (l: LoanModel): { loan: LoanModel; changed: boolean } => {
   let changed = false;
   let next: LoanModel = l;
@@ -526,6 +550,50 @@ const normalizeLoanRecord = (l: LoanModel): { loan: LoanModel; changed: boolean 
   if (fixedName !== l.name) {
     next = { ...next, name: fixedName };
     changed = true;
+  }
+
+  if (isIdfcLoan183478814(next)) {
+    const bd = Array.isArray(next.amortizationBreakdown) ? next.amortizationBreakdown : [];
+    const r1 = bd.find(r => r.index === 1);
+    const r2 = bd.find(r => r.index === 2);
+    const r47 = bd.find(r => r.index === 47);
+    const needsFix =
+      bd.length !== 47 ||
+      next.tenureMonths !== 47 ||
+      next.startDate !== '2026-03-04' ||
+      next.endDate !== '2029-12-03' ||
+      next.dueDay !== 3 ||
+      next.interestRate !== 17 ||
+      next.lender !== 'IDFC FIRST Bank' ||
+      Math.abs((Number(next.principal) || 0) - 327006) > 0.01 ||
+      Math.abs((Number(next.emiAmount) || 0) - 9436) > 0.01 ||
+      !r1 || r1.principal !== 8552 || r1.interest !== 0 ||
+      !r2 || r2.principal !== 6099 || r2.interest !== 0 ||
+      !r47 || r47.emi !== 9379 || r47.principal !== 9250 || r47.interest !== 129;
+
+    if (needsFix) {
+      const exactBd = buildIdfcLoan183478814ExactBreakdown();
+      const paidIndices = Array.isArray(next.paidScheduleIndices) && next.paidScheduleIndices.length >= 11
+        ? next.paidScheduleIndices
+        : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+      next = {
+        ...next,
+        lender: 'IDFC FIRST Bank',
+        principal: 327006,
+        emiAmount: 9436,
+        remainingAmount: 339639,
+        tenureMonths: 47,
+        startDate: '2026-03-04',
+        endDate: '2029-12-03',
+        dueDay: 3,
+        interestRate: 17,
+        paidMonths: paidIndices.length,
+        paidScheduleIndices: paidIndices,
+        amortizationBreakdown: exactBd,
+        pdfScheduleFileName: next.pdfScheduleFileName || 'Repayment Schedule_202222426.pdf'
+      };
+      changed = true;
+    }
   }
 
   if (isOneCardDeepaLoan(next)) {
