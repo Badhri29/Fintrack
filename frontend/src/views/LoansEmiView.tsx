@@ -2120,11 +2120,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         {/* Top Bar: Status Dot (Green / Red) + Badges + Hover Action Icons */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
                           <div className="loan-badges-row" style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
-                              {isSelected && (
-                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '1.5px 6px', borderRadius: 999, background: '#3B82F6', color: '#FFF', fontSize: 9, fontWeight: 800, letterSpacing: '0.03em', whiteSpace: 'nowrap' }}>
-                                    👁️ OPENED
-                                  </span>
-                                )}
                                 {/* Green / Red Indicator Dot (Requirement 7) */}
                               {!emiInfo.isClosed ? (
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1.5px 6px', borderRadius: 999, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', whiteSpace: 'nowrap' }}>
