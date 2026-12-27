@@ -26,7 +26,6 @@ import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { currencyService } from '../services/currencyService';
 import { seedDemoBudgetData } from '../services/demoBudgetSeed';
-import { getUserStorageKey } from '../services/storageHelper';
 import { playNotificationChime } from '../services/soundService';
 import { useTheme } from '../context/ThemeContext';
 import {
@@ -98,25 +97,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const isLight = effectiveTheme === 'light';
   const isViewOnly = Boolean(user?.isReadOnly || (user?.isMember && user?.memberPermission === 'VIEW_ONLY'));
 
-  const [loans, setLoans] = useState<LoanModel[]>(() => {
-    try {
-      const storageKey = getUserStorageKey('fintrack_loans_list', user?.email);
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.map((l: LoanModel) => ({
-            ...l,
-            name: (l.name || '').trim().toLowerCase() === 'cc trans convert to emi' ? 'CC Transactions convert to EMI' : l.name
-          }));
-        }
-      }
-    } catch {}
-    if (user?.email === 'demo@fintrack.io') {
-      return DEFAULT_LOANS;
-    }
-    return [];
-  });
+  const [loans, setLoans] = useState<LoanModel[]>(() => loanService.getLoans(user?.email));
 
   const [actualTransactions, setActualTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -409,41 +390,17 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   };
 
   useEffect(() => {
-    try {
-      const storageKey = getUserStorageKey('fintrack_loans_list', user?.email);
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          let changed = false;
-          const normalized = parsed.map((l: LoanModel) => {
-            if (typeof l?.name === 'string' && /\bcc\s*trans\.?\s*convert\s*to\s*emi\b/i.test(l.name)) {
-              const updatedName = l.name.replace(/\bcc\s*trans\.?\s*convert\s*to\s*emi\b/gi, 'CC Transactions convert to EMI');
-              if (updatedName !== l.name) {
-                changed = true;
-                return { ...l, name: updatedName };
-              }
-            }
-            return l;
-          });
-          if (changed) {
-            try {
-              localStorage.setItem(storageKey, JSON.stringify(normalized));
-            } catch {}
-          }
-          setLoans(normalized);
-          fetchTransactions();
-          return;
-        }
-      }
-    } catch {}
     if (user?.email === 'demo@fintrack.io') {
       seedDemoBudgetData();
-      setLoans(DEFAULT_LOANS);
-    } else {
-      setLoans([]);
     }
+    const healedLocal = loanService.getLoans(user?.email);
+    setLoans(healedLocal);
     fetchTransactions();
+    loanService.fetchLoansFromServer(user?.email).then((serverLoans) => {
+      if (Array.isArray(serverLoans) && serverLoans.length > 0) {
+        setLoans(serverLoans);
+      }
+    }).catch(() => {});
   }, [user]);
 
   // Filter actual transactions related to Loans/EMI

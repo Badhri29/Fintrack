@@ -309,8 +309,13 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
 
   // Precompute month-by-month principal & interest breakdown (from uploaded PDF or standard amortization)
   const breakdownMap = new Map<number, { emi: number; principal: number; interest: number }>();
-  if (Array.isArray(loan.amortizationBreakdown) && loan.amortizationBreakdown.length > 0) {
-    loan.amortizationBreakdown.forEach((b) => {
+  const rawSchBreakdown = Array.isArray(loan.amortizationBreakdown) ? loan.amortizationBreakdown : [];
+  const rawSchPrinSum = rawSchBreakdown.reduce((s, r) => s + (Number(r.principal) || 0), 0);
+  const isSchBreakdownSane = rawSchBreakdown.length > 0 && (
+    (Number(loan.principal) || 0) <= 0 || rawSchPrinSum <= (Number(loan.principal) || 0) * 1.15
+  );
+  if (isSchBreakdownSane) {
+    rawSchBreakdown.forEach((b) => {
       breakdownMap.set(b.index, b);
     });
   } else {
