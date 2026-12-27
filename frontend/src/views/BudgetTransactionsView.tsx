@@ -6562,27 +6562,29 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 12,
+              justifyContent: 'space-between',
+              gap: 10,
               flexWrap: 'wrap',
+              padding: '10px 24px',
             }}
           >
-            {/* Fixed-width Search Input to keep all button positions 100% stable */}
+            {/* Left: Compact Search Input */}
             <div
               style={{
-                width: 240,
-                height: 40,
+                width: 210,
+                height: 32,
                 boxSizing: 'border-box',
                 flexShrink: 0,
                 display: 'flex',
                 alignItems: 'center',
                 background: 'var(--bg-input)',
                 border: '1px solid var(--border-color)',
-                borderRadius: 10,
-                padding: '0 12px',
-                gap: 8,
+                borderRadius: 8,
+                padding: '0 10px',
+                gap: 6,
               }}
             >
-              <Search size={15} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+              <Search size={13} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
               <input
                 type="text"
                 className="transactions-search-input"
@@ -6599,7 +6601,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   padding: 0,
                   margin: 0,
                   height: '100%',
-                  fontSize: 13,
+                  fontSize: 12,
                 }}
               />
               {searchQuery && (
@@ -6614,25 +6616,27 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   }}
                   title="Clear search"
                 >
-                  <X size={14} />
+                  <X size={12} />
                 </button>
               )}
             </div>
 
-            <Filter size={15} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+            {/* Right: Compact Filter Controls */}
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <Filter size={13} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
             <select
               value={filterType}
               onChange={(e) => setFilterType(e.target.value as any)}
               style={{
                 width: 'auto',
-                height: 40,
+                height: 32,
                 boxSizing: 'border-box',
                 background: 'var(--bg-input)',
                 border: '1px solid var(--border-color)',
                 color: 'var(--text-primary)',
-                padding: '0 12px',
-                borderRadius: 10,
-                fontSize: 13,
+                padding: '0 10px',
+                borderRadius: 8,
+                fontSize: 12,
                 outline: 'none',
                 cursor: 'pointer',
                 flexShrink: 0,
@@ -6651,17 +6655,17 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               onChange={(e) => setSelectedCategory(e.target.value)}
               style={{
                 width: 'auto',
-                height: 40,
+                height: 32,
                 boxSizing: 'border-box',
                 background: 'var(--bg-input)',
                 border: '1px solid var(--border-color)',
                 color: 'var(--text-primary)',
-                padding: '0 12px',
-                borderRadius: 10,
-                fontSize: 13,
+                padding: '0 10px',
+                borderRadius: 8,
+                fontSize: 12,
                 outline: 'none',
                 cursor: 'pointer',
-                maxWidth: 200,
+                maxWidth: 170,
                 flexShrink: 0,
               }}
               title="Filter by Category"
@@ -6678,17 +6682,17 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               onChange={(e) => setSelectedPaymentModeFilter(e.target.value)}
               style={{
                 width: 'auto',
-                height: 40,
+                height: 32,
                 boxSizing: 'border-box',
                 background: 'var(--bg-input)',
                 border: '1px solid var(--border-color)',
                 color: 'var(--text-primary)',
-                padding: '0 12px',
-                borderRadius: 10,
-                fontSize: 13,
+                padding: '0 10px',
+                borderRadius: 8,
+                fontSize: 12,
                 outline: 'none',
                 cursor: 'pointer',
-                maxWidth: 220,
+                maxWidth: 185,
                 flexShrink: 0,
               }}
               title="Filter by Payment Mode"
@@ -6706,14 +6710,14 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 onChange={(e) => setLedgerCardFilter(e.target.value)}
                 style={{
                   width: 'auto',
-                  height: 40,
+                  height: 32,
                   boxSizing: 'border-box',
                   background: 'var(--bg-input)',
                   border: '1px solid var(--border-color)',
                   color: 'var(--text-primary)',
-                  borderRadius: 10,
-                  padding: '0 12px',
-                  fontSize: 13,
+                  borderRadius: 8,
+                  padding: '0 10px',
+                  fontSize: 12,
                   fontWeight: 600,
                   outline: 'none',
                   cursor: 'pointer',
@@ -6741,22 +6745,23 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 8,
+                  gap: 6,
+                  height: 32,
+                  boxSizing: 'border-box',
                   background: fromDate || toDate ? 'rgba(99, 102, 241, 0.15)' : 'var(--bg-input)',
                   border: fromDate || toDate ? '1px solid var(--accent-indigo)' : '1px solid var(--border-color)',
                   color: fromDate || toDate ? 'var(--accent-indigo)' : 'var(--text-primary)',
-                  padding: '9px 14px',
-                  borderRadius: 12,
-                  fontSize: 13,
+                  padding: '0 10px',
+                  borderRadius: 8,
+                  fontSize: 12,
                   fontWeight: fromDate || toDate ? 600 : 500,
                   cursor: 'pointer',
                   transition: 'all 0.15s ease',
-                  minWidth: 130,
                   whiteSpace: 'nowrap',
                 }}
                 title="Filter by date range"
               >
-                <Calendar size={15} />
+                <Calendar size={13} />
                 <span>{getDateFilterLabel()}</span>
                 {(fromDate || toDate) && (
                   <span
@@ -6923,17 +6928,18 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 8,
+                  gap: 6,
+                  height: 32,
+                  boxSizing: 'border-box',
                   background: minAmount || maxAmount ? 'rgba(99, 102, 241, 0.15)' : 'var(--bg-input)',
                   border: minAmount || maxAmount ? '1px solid var(--accent-indigo)' : '1px solid var(--border-color)',
                   color: minAmount || maxAmount ? 'var(--accent-indigo)' : 'var(--text-primary)',
-                  padding: '9px 14px',
-                  borderRadius: 12,
-                  fontSize: 13,
+                  padding: '0 10px',
+                  borderRadius: 8,
+                  fontSize: 12,
                   fontWeight: minAmount || maxAmount ? 600 : 500,
                   cursor: 'pointer',
                   transition: 'all 0.15s ease',
-                  minWidth: 130,
                   whiteSpace: 'nowrap',
                 }}
                 title="Filter by amount range"
@@ -7151,38 +7157,31 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               )}
             </div>
 
-            <div
-              style={{
-                marginLeft: 'auto',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                flexShrink: 0,
-              }}
-            >
               {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={handleClearFilters}
                   style={{
+                    height: 32,
+                    boxSizing: 'border-box',
                     background: 'rgba(239, 68, 68, 0.12)',
                     border: '1px solid rgba(239, 68, 68, 0.3)',
                     color: '#EF4444',
-                    padding: '8px 14px',
-                    borderRadius: 10,
-                    fontSize: 12,
+                    padding: '0 10px',
+                    borderRadius: 8,
+                    fontSize: 11.5,
                     fontWeight: 700,
                     cursor: 'pointer',
                     transition: 'all 0.2s',
                     whiteSpace: 'nowrap',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 6,
+                    gap: 5,
                   }}
                   title="Clear all active filters"
                 >
-                  <RotateCcw size={12} />
-                  <span>Clear Filters</span>
+                  <RotateCcw size={11} />
+                  <span>Clear</span>
                 </button>
               )}
             </div>
