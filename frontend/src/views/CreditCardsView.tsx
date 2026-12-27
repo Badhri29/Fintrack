@@ -2013,6 +2013,7 @@ export const CreditCardsView: React.FC = () => {
                 style={{
                   position: 'relative',
                   overflow: cardArtwork.hasCustomFlip ? 'visible' : 'hidden',
+                  borderRadius: 16,
                   cursor: 'pointer',
                   boxShadow: isSelected ? '0 14px 34px rgba(99, 102, 241, 0.45)' : '0 8px 24px rgba(0, 0, 0, 0.35)',
                   border: isSelected ? '2px solid #818CF8' : `1px solid ${cardArtwork.borderColor || 'rgba(255, 255, 255, 0.14)'}`
@@ -2092,11 +2093,11 @@ export const CreditCardsView: React.FC = () => {
                           setExpandedCardId(prev => (prev === c.id ? null : c.id));
                         }}
                         style={{
-                          backgroundImage: `linear-gradient(180deg, rgba(15, 23, 42, 0.12) 0%, rgba(15, 23, 42, 0.04) 48%, rgba(15, 23, 42, 0.62) 100%), url('${cardArtwork.frontImage}')`,
+                          backgroundImage: `linear-gradient(180deg, rgba(15, 23, 42, 0.10) 0%, rgba(15, 23, 42, 0.04) 48%, rgba(15, 23, 42, 0.62) 100%), url('${cardArtwork.frontImage}')`,
                           backgroundSize: 'cover',
-                          backgroundPosition: 'center',
+                          backgroundPosition: 'center 35%',
                           color: '#FFFFFF',
-                          borderRadius: 'inherit',
+                          borderRadius: 16,
                           overflow: 'hidden',
                           boxSizing: 'border-box'
                         }}
@@ -2163,8 +2164,8 @@ export const CreditCardsView: React.FC = () => {
                         </div>
 
                         {/* Middle row: Cardholder name on teal stripe + Chip */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, margin: '8px 0' }}>
-                          <div style={{ fontSize: 11.5, fontWeight: 900, letterSpacing: '0.1em', color: '#0F172A', textTransform: 'uppercase', textShadow: '0 1px 0 rgba(255,255,255,0.35)' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, margin: '4px 0' }}>
+                          <div style={{ fontSize: 11, fontWeight: 900, letterSpacing: '0.1em', color: '#0F172A', textTransform: 'uppercase', textShadow: '0 1px 0 rgba(255,255,255,0.35)' }}>
                             {user?.name || 'CARDMEMBER'}
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -2173,7 +2174,7 @@ export const CreditCardsView: React.FC = () => {
                               <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, height: 1, background: 'rgba(0,0,0,0.3)' }} />
                               <div style={{ position: 'absolute', top: '75%', left: 0, right: 0, height: 1, background: 'rgba(0,0,0,0.3)' }} />
                             </div>
-                            <span style={{ fontSize: 11, fontWeight: 800, color: '#0F172A', background: 'rgba(255,255,255,0.38)', padding: '2px 7px', borderRadius: 999, backdropFilter: 'blur(3px)' }}>
+                            <span style={{ fontSize: 10.5, fontWeight: 800, color: '#0F172A', background: 'rgba(255,255,255,0.42)', padding: '2px 7px', borderRadius: 999, backdropFilter: 'blur(3px)' }}>
                               •••• {c.last4}
                             </span>
                           </div>
@@ -2181,7 +2182,7 @@ export const CreditCardsView: React.FC = () => {
 
                         {/* Bottom row: First SWYP wordmark + Avail + Pay Bill */}
                         <div className="cc-front-stats-wrap" style={{ position: 'relative', zIndex: 2 }}>
-                          <div className="cc-limit-line" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                          <div className="cc-limit-line" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                             <span className="cc-avail-limit-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textShadow: '0 1px 4px rgba(0,0,0,0.7)' }}>
                               <span>
                                 Avail: <strong style={{ color: '#6EE7B7' }}>{currencyService.format(availOnCard)}</strong>
@@ -2196,9 +2197,9 @@ export const CreditCardsView: React.FC = () => {
                                     setBalanceEditValue(String(Math.round(availOnCard)));
                                   }}
                                   title="Manually update available balance"
-                                  style={{ background: 'rgba(16, 185, 129, 0.25)', border: '1px solid rgba(110, 231, 183, 0.5)', color: '#A7F3D0', borderRadius: 6, padding: '2px 5px', fontSize: 10, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3, backdropFilter: 'blur(4px)' }}
+                                  style={{ background: 'rgba(16, 185, 129, 0.25)', border: '1px solid rgba(110, 231, 183, 0.5)', color: '#A7F3D0', borderRadius: 6, padding: '1px 5px', fontSize: 9.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3, backdropFilter: 'blur(4px)' }}
                                 >
-                                  <Edit3 size={10} />
+                                  <Edit3 size={9} />
                                   <span>Edit</span>
                                 </button>
                               )}
@@ -2207,14 +2208,17 @@ export const CreditCardsView: React.FC = () => {
                               {cardUtil.toFixed(1)}% used
                             </span>
                           </div>
-                          <div style={{ width: '100%', height: 5, background: 'rgba(255,255,255,0.28)', borderRadius: 999, overflow: 'hidden', marginBottom: 8 }}>
+                          <div style={{ width: '100%', height: 4, background: 'rgba(255,255,255,0.28)', borderRadius: 999, overflow: 'hidden', marginBottom: 6 }}>
                             <div style={{ width: `${Math.min(100, cardUtil)}%`, height: '100%', background: cardUtil <= 30 ? '#10B981' : cardUtil <= 50 ? '#F59E0B' : '#EF4444', borderRadius: 999 }} />
                           </div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
                             <div style={{ lineHeight: 0.9, textShadow: '0 2px 6px rgba(0,0,0,0.65)' }}>
-                              <div style={{ fontSize: 10, fontWeight: 700, fontStyle: 'italic', color: '#FDE68A' }}>First</div>
-                              <div style={{ fontSize: 18, fontWeight: 900, letterSpacing: '0.12em', color: '#FFFFFF' }}>SWYP</div>
+                              <div style={{ fontSize: 9, fontWeight: 700, fontStyle: 'italic', color: '#FDE68A' }}>First</div>
+                              <div style={{ fontSize: 16, fontWeight: 900, letterSpacing: '0.12em', color: '#FFFFFF' }}>SWYP</div>
                             </div>
+                            <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: '0.04em', color: 'rgba(255,255,255,0.88)', background: 'rgba(15,23,42,0.42)', padding: '2px 6px', borderRadius: 999, backdropFilter: 'blur(4px)', whiteSpace: 'nowrap' }}>
+                              Hover to flip ↻
+                            </span>
                             <button
                               type="button"
                               className="cc-pay-bill-btn"
@@ -2230,7 +2234,6 @@ export const CreditCardsView: React.FC = () => {
                             </button>
                           </div>
                         </div>
-                        <span className="cc-flip-hint-pill">Hover to flip</span>
                       </div>
 
                       {/* BACK FACE (Matte Teal Simply EMIfy! design with dynamic masked/revealed details) */}
@@ -2240,7 +2243,7 @@ export const CreditCardsView: React.FC = () => {
                           setSelectedCardId(isSelected ? 'all' : c.id);
                           setExpandedCardId(prev => (prev === c.id ? null : c.id));
                         }}
-                        style={{ borderRadius: 'inherit' }}
+                        style={{ borderRadius: 16 }}
                       >
                         <div className="cc-flip-magstripe" />
                         <div style={{ position: 'absolute', right: 3, top: 20, writingMode: 'vertical-rl', fontSize: 7.5, letterSpacing: '0.06em', color: 'rgba(255,255,255,0.72)' }}>
