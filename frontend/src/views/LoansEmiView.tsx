@@ -2401,37 +2401,59 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 {/* Internal Scrollable Body (keeps header & action buttons pinned and scrollbar cleanly inside panel) */}
                 <div style={{ flex: '1 1 0%', minHeight: 0, overflowY: 'auto', paddingRight: 6 }}>
                 {/* Key Loan Figures Overview */}
-                <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 12, padding: 14, marginBottom: 16, flexShrink: 0 }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 12, padding: 14, marginBottom: 16, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {/* Row 1: Principal, EMI, Total Repayment */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
                     <div>
-                      <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 600 }}>PRINCIPAL AMOUNT</span>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
+                      <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>PRINCIPAL AMOUNT</span>
+                      <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>
                         {currencyService.format(selectedLoan.principal)}
                       </div>
                     </div>
                     <div>
-                      <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 600 }}>MONTHLY EMI</span>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: '#6366F1' }}>
+                      <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>EMI AMOUNT</span>
+                      <div style={{ fontSize: 13.5, fontWeight: 800, color: '#6366F1' }}>
                         {currencyService.format(selectedLoanMetrics.emi)}
                       </div>
                     </div>
                     <div>
-                      <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 600 }}>OUTSTANDING</span>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: selectedLoanMetrics.remaining > 0 ? '#EF4444' : '#10B981' }}>
-                        {currencyService.format(selectedLoanMetrics.remaining)}
-                      </div>
-                    </div>
-                    <div>
-                      <span style={{ fontSize: 10, color: 'var(--text-muted)', fontWeight: 600 }}>TOTAL INTEREST</span>
-                      <div style={{ fontSize: 15, fontWeight: 800, color: '#EF4444' }}>
-                        {currencyService.format(selectedLoanMetrics.totalInterest)}
+                      <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>TOTAL REPAYMENT</span>
+                      <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                        {currencyService.format(selectedLoanMetrics.totalPayable)}
                       </div>
                     </div>
                   </div>
 
-                  <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
-                    <span style={{ color: 'var(--text-secondary)' }}>Total Repayment:</span>
-                    <strong style={{ color: 'var(--text-primary)' }}>{currencyService.format(selectedLoanMetrics.totalPayable)}</strong>
+                  {/* Row 2: Completed Principal & Outstanding Principal */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingTop: 8, borderTop: '1px dashed var(--border-color)' }}>
+                    <div>
+                      <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>COMPLETED PRINCIPAL</span>
+                      <div style={{ fontSize: 13.5, fontWeight: 800, color: '#10B981' }}>
+                        {currencyService.format(selectedLoanMetrics.completedPrincipal)}
+                      </div>
+                    </div>
+                    <div>
+                      <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>OUTSTANDING PRINCIPAL</span>
+                      <div style={{ fontSize: 13.5, fontWeight: 800, color: selectedLoanMetrics.outstandingPrincipal > 0 ? '#EF4444' : '#10B981' }}>
+                        {currencyService.format(selectedLoanMetrics.outstandingPrincipal)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Row 3: Completed Interest & Outstanding Interest */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingTop: 8, borderTop: '1px dashed var(--border-color)' }}>
+                    <div>
+                      <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>COMPLETED INTEREST</span>
+                      <div style={{ fontSize: 13.5, fontWeight: 800, color: '#10B981' }}>
+                        {currencyService.format(selectedLoanMetrics.completedInterest)}
+                      </div>
+                    </div>
+                    <div>
+                      <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>OUTSTANDING INTEREST</span>
+                      <div style={{ fontSize: 13.5, fontWeight: 800, color: selectedLoanMetrics.outstandingInterest > 0 ? '#F59E0B' : '#10B981' }}>
+                        {currencyService.format(selectedLoanMetrics.outstandingInterest)}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -4140,6 +4162,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
                           <input
                             type="password"
+                            name="pdf-common-unlock-key"
+                            autoComplete="new-password"
                             placeholder="Common PDF password for all files (optional)..."
                             value={loanBatchCommonPassword}
                             onChange={e => setLoanBatchCommonPassword(e.target.value)}
@@ -4266,6 +4290,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                                     <input
                                       type="password"
+                                      name={`pdf-item-unlock-${item.id}`}
+                                      autoComplete="new-password"
                                       placeholder="PDF password (if protected)..."
                                       value={item.password}
                                       onChange={e => {
@@ -4313,6 +4339,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                           <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>LOAN / ACCOUNT NAME</label>
                                           <input
                                             type="text"
+                                            autoComplete="off"
                                             value={item.name || ''}
                                             onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, name: e.target.value } : p))}
                                             className="modal-input"
@@ -4323,6 +4350,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                           <label style={{ display: 'block', fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>LOAN / REF NUMBER</label>
                                           <input
                                             type="text"
+                                            autoComplete="off"
                                             value={item.loanNumber || ''}
                                             onChange={e => setLoanPdfBatch(prev => prev.map(p => p.id === item.id ? { ...p, loanNumber: e.target.value } : p))}
                                             className="modal-input"
@@ -4584,21 +4612,81 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 </>
               )}
 
-              {/* Row 4.5: Already Paid EMIs (for loans started in the past) */}
+              {/* Row 4.5: Already Paid EMIs + Auto-Calculate from Start Date Button */}
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
                   ALREADY PAID EMIs (PREVIOUS MONTHS)
                 </label>
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="e.g. 12 (if loan started previously)"
-                  value={loanPaidMonths || ''}
-                  onChange={e => setLoanPaidMonths(Math.max(0, parseInt(e.target.value) || 0))}
-                  className="modal-input"
-                />
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="e.g. 12 (if loan started previously)"
+                    value={loanPaidMonths || ''}
+                    onChange={e => setLoanPaidMonths(Math.max(0, parseInt(e.target.value) || 0))}
+                    className="modal-input"
+                    style={{ flex: 1 }}
+                  />
+                  {(() => {
+                    const effectiveStart = (loanRepaymentSource === 'credit_card' && loanPdfBatch.length > 0)
+                      ? (loanPdfBatch.find(p => p.startDate)?.startDate || loanStartDate)
+                      : loanStartDate;
+                    const hasStart = Boolean(effectiveStart && effectiveStart.trim());
+                    return (
+                      <button
+                        type="button"
+                        disabled={!hasStart}
+                        onClick={() => {
+                          if (!effectiveStart) return;
+                          const sd = new Date(effectiveStart);
+                          if (isNaN(sd.getTime())) return;
+                          const now = new Date();
+                          const dueDayVal = (loanRepaymentSource === 'credit_card' && loanPdfBatch.length > 0)
+                            ? (loanPdfBatch[0]?.dueDay || loanDueDay || sd.getDate())
+                            : (loanDueDay || sd.getDate());
+                          let monthsElapsed = (now.getFullYear() - sd.getFullYear()) * 12 + (now.getMonth() - sd.getMonth());
+                          if (now.getDate() >= dueDayVal) {
+                            monthsElapsed += 1;
+                          }
+                          const paidCount = Math.max(0, monthsElapsed);
+                          setLoanPaidMonths(paidCount);
+                          if (loanPdfBatch.length > 0) {
+                            setLoanPdfBatch(prev =>
+                              prev.map(p => {
+                                const prin = Math.round(parseFloat(p.principal || '') || p.analysis?.principal || 0);
+                                const emiVal = Math.round(parseFloat(p.emi || '') || p.analysis?.emiAmount || 0);
+                                const dur = p.tenureMonths || p.analysis?.rows.length || 12;
+                                const totInt = p.analysis?.rows?.length
+                                  ? Math.round(p.analysis.rows.reduce((s, r) => s + r.interest, 0))
+                                  : Math.max(0, emiVal * dur - prin);
+                                const clampedPaid = Math.min(dur, paidCount);
+                                const nextRem = Math.max(0, prin + totInt - clampedPaid * emiVal);
+                                return { ...p, remaining: String(nextRem) };
+                              })
+                            );
+                          }
+                        }}
+                        style={{
+                          padding: '9px 12px',
+                          borderRadius: 8,
+                          border: '1px solid rgba(99, 102, 241, 0.45)',
+                          background: hasStart ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-secondary)',
+                          color: hasStart ? '#6366F1' : 'var(--text-muted)',
+                          fontWeight: 700,
+                          fontSize: 12,
+                          cursor: hasStart ? 'pointer' : 'not-allowed',
+                          opacity: hasStart ? 1 : 0.5,
+                          whiteSpace: 'nowrap'
+                        }}
+                        title={hasStart ? 'Calculate completed EMIs from Start Date up to today' : 'Enter a Start Date first to enable'}
+                      >
+                        Auto-Calc from Start
+                      </button>
+                    );
+                  })()}
+                </div>
                 <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4, display: 'block' }}>
-                  If you already paid past EMIs before entering this loan, enter the months count here so they are marked Paid without creating duplicate transactions.
+                  Enter past paid EMIs or click &quot;Auto-Calc from Start&quot; once Start Date is filled.
                 </span>
               </div>
 
@@ -5155,6 +5243,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8 }}>
                           <input
                             type="password"
+                            name="pdf-edit-unlock-key"
+                            autoComplete="new-password"
                             placeholder="PDF password (if protected)..."
                             value={editPdfPassword}
                             onChange={e => setEditPdfPassword(e.target.value)}

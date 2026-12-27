@@ -148,8 +148,33 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
     ? breakdownInterestSum
     : calculateLoanInterestAmount(loan.principal, emi, totalEmis);
   const totalPayable = loan.principal + totalInterest;
-  const paidPrincipal = Math.max(0, loan.principal - remaining);
-  const paidPct = loan.principal > 0 ? Math.min(100, Math.max(0, Math.round((paidPrincipal / loan.principal) * 100))) : 100;
+
+  let completedPrincipal = 0;
+  let completedInterest = 0;
+  const paidIndicesSet = Array.isArray(loan.paidScheduleIndices) && loan.paidScheduleIndices.length > 0
+    ? new Set(loan.paidScheduleIndices)
+    : new Set(Array.from({ length: completedEmis }, (_, idx) => idx + 1));
+
+  if (Array.isArray(loan.amortizationBreakdown) && loan.amortizationBreakdown.length > 0) {
+    loan.amortizationBreakdown.forEach(r => {
+      if (paidIndicesSet.has(r.index)) {
+        completedPrincipal += Number(r.principal) || 0;
+        completedInterest += Number(r.interest) || 0;
+      }
+    });
+    completedPrincipal = Math.min(loan.principal, Math.round(completedPrincipal));
+    completedInterest = Math.min(totalInterest, Math.round(completedInterest));
+  } else if (totalEmis > 0 && completedEmis > 0) {
+    completedPrincipal = Math.min(loan.principal, Math.round((completedEmis / totalEmis) * loan.principal));
+    completedInterest = Math.min(totalInterest, Math.round((completedEmis / totalEmis) * totalInterest));
+  }
+
+  const outstandingPrincipal = Math.max(0, Math.round(loan.principal - completedPrincipal));
+  const outstandingInterest = Math.max(0, Math.round(totalInterest - completedInterest));
+  const paidPrincipal = completedPrincipal > 0 ? completedPrincipal : Math.max(0, loan.principal - remaining);
+  const paidPct = totalEmis > 0 && completedEmis > 0
+    ? Math.min(100, Math.max(0, Math.round((completedEmis / totalEmis) * 100)))
+    : (loan.principal > 0 ? Math.min(100, Math.max(0, Math.round((paidPrincipal / loan.principal) * 100))) : 100);
 
   // Third-party / Proxy loan metrics
   const receivedEmisCount = Array.isArray(loan.receivedScheduleIndices) ? loan.receivedScheduleIndices.length : 0;
@@ -169,6 +194,10 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
     totalInterest,
     totalPayable,
     paidPrincipal,
+    completedPrincipal,
+    outstandingPrincipal,
+    completedInterest,
+    outstandingInterest,
     paidPct,
     isClosed,
     isForSomeoneElse: Boolean(loan.isForSomeoneElse),
