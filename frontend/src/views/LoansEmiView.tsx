@@ -1931,35 +1931,36 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 className="loans-filter-toolbar"
                 style={{
                   display: 'flex',
-                  flexWrap: 'wrap',
+                  flexWrap: 'nowrap',
                   alignItems: 'center',
-                  gap: 10,
+                  gap: 6,
                   background: 'rgba(255, 255, 255, 0.02)',
                   border: '1px solid var(--border-color)',
                   borderRadius: 12,
-                  padding: '10px 14px',
-                  marginBottom: 16
+                  padding: '8px 10px',
+                  marginBottom: 16,
+                  overflowX: 'auto'
                 }}
               >
-                <div style={{ flex: '0 1 210px', minWidth: 160, position: 'relative' }}>
+                <div style={{ flex: '1 1 130px', minWidth: 105, maxWidth: 175, position: 'relative' }}>
                   <input
                     type="text"
-                    placeholder="Search title or lender..."
+                    placeholder="Search..."
                     value={loanTitleLenderFilter}
                     onChange={e => setLoanTitleLenderFilter(e.target.value)}
                     className="modal-input"
-                    style={{ padding: '6px 10px', fontSize: 12, borderRadius: 8, width: '100%', boxSizing: 'border-box' }}
+                    style={{ padding: '5px 8px', fontSize: 11.5, borderRadius: 8, width: '100%', boxSizing: 'border-box' }}
                   />
                 </div>
 
-                <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', flexShrink: 0 }}>
                   <select
                     value={loanNetWorthFilter}
                     onChange={e => setLoanNetWorthFilter(e.target.value as 'all' | 'included' | 'excluded')}
                     className="modal-select"
-                    style={{ width: 'auto', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
+                    style={{ width: 'auto', maxWidth: 120, padding: '5px 6px', fontSize: 11.5, borderRadius: 8, cursor: 'pointer' }}
                   >
-                    <option value="included">✓ My Loans (In Net Worth)</option>
+                    <option value="included">✓ My Loans</option>
                     <option value="excluded">✕ Not My Loans</option>
                     <option value="all">All Loans</option>
                   </select>
@@ -1968,7 +1969,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     value={loanLenderSelect}
                     onChange={e => setLoanLenderSelect(e.target.value)}
                     className="modal-select"
-                    style={{ width: 'auto', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
+                    style={{ width: 'auto', maxWidth: 122, padding: '5px 6px', fontSize: 11.5, borderRadius: 8, cursor: 'pointer' }}
                     title="Filter by lender / bank"
                   >
                     <option value="all">All Lenders</option>
@@ -1981,26 +1982,26 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     value={loanStatusFilter}
                     onChange={e => setLoanStatusFilter(e.target.value as 'all' | 'active' | 'closed')}
                     className="modal-select"
-                    style={{ width: 'auto', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
+                    style={{ width: 'auto', maxWidth: 96, padding: '5px 6px', fontSize: 11.5, borderRadius: 8, cursor: 'pointer' }}
                   >
                     <option value="all">All Status</option>
-                    <option value="active">Active Loan</option>
-                    <option value="closed">Closed Loan</option>
+                    <option value="active">Active</option>
+                    <option value="closed">Closed</option>
                   </select>
 
                   <select
                     value={loanSortOption}
                     onChange={e => setLoanSortOption(e.target.value)}
                     className="modal-select"
-                    style={{ width: 'auto', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
+                    style={{ width: 'auto', maxWidth: 112, padding: '5px 6px', fontSize: 11.5, borderRadius: 8, cursor: 'pointer' }}
                   >
                     <option value="latest">Sort: Default</option>
-                    <option value="monthly_low">Lowest EMI Amount</option>
-                    <option value="monthly_high">Highest EMI Amount</option>
-                    <option value="amount_high">Highest Loan Amount</option>
-                    <option value="amount_low">Lowest Loan Amount</option>
-                    <option value="due_day">Earliest Due Date</option>
-                    <option value="due_day_desc">Latest Due Date</option>
+                    <option value="monthly_low">EMI: Low</option>
+                    <option value="monthly_high">EMI: High</option>
+                    <option value="amount_high">Loan: High</option>
+                    <option value="amount_low">Loan: Low</option>
+                    <option value="due_day">Due: Early</option>
+                    <option value="due_day_desc">Due: Late</option>
                   </select>
 
                   <button
@@ -2017,19 +2018,20 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       border: '1px solid rgba(239, 68, 68, 0.3)',
                       color: '#F87171',
                       borderRadius: 8,
-                      padding: '6px 10px',
-                      fontSize: 11.5,
+                      padding: '5px 8px',
+                      fontSize: 11,
                       fontWeight: 700,
                       cursor: 'pointer',
-                      whiteSpace: 'nowrap'
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0
                     }}
                     title="Clear filters and show all active loans"
                   >
-                    Clear Filter
+                    Clear
                   </button>
 
-                  <div className="loans-count-label" style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                    Showing <strong style={{ color: 'var(--text-primary)' }}>{sortedLoans.length}</strong> loans
+                  <div className="loans-count-label" style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    <strong style={{ color: 'var(--text-primary)' }}>{sortedLoans.length}</strong> loans
                   </div>
                 </div>
               </div>
