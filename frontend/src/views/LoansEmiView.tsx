@@ -3270,37 +3270,59 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                             </div>
 
                             {/* Dual Tracking Controls */}
-                            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 0.92fr) minmax(0, 1.08fr)', gap: 6, marginTop: 4, paddingTop: 6, borderTop: '1px dashed var(--border-color)' }}>
-                              {/* 1. Bank EMI Payment */}
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, padding: '4px 6px', borderRadius: 6, background: 'var(--bg-primary)', border: '1px solid var(--border-color)', minWidth: 0, overflow: 'hidden' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', minWidth: 0 }}>
-                                  <span style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--text-secondary)' }}>Bank:</span>
-                                  {s.status === 'paid' ? (
-                                    <span style={{ fontSize: 9.5, fontWeight: 800, color: '#10B981' }}>✓ PAID</span>
-                                  ) : (
-                                    <span style={{ fontSize: 9, fontWeight: 700, color: '#EF4444' }}>UNPAID</span>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 0.92fr) minmax(0, 1.08fr)', gap: 6, marginTop: 4, paddingTop: 6, borderTop: '1px dashed var(--border-color)', alignItems: 'end' }}>
+                              {/* 1. Foreclose pill (above Bank) + Bank EMI Payment */}
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                                {selectedLoan.repaymentSource === 'credit_card' && s.status !== 'paid' && (s.foreclosureAmount ?? 0) > 0 && (
+                                  <div
+                                    title={`Foreclose at #${s.index}: Principal ₹${(s.remainingPrincipalBefore ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} + 3% fee ₹${(((s.remainingPrincipalBefore ?? 0) * 0.03)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} = ₹${(s.foreclosureAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                                    style={{
+                                      fontSize: 8.5,
+                                      fontWeight: 700,
+                                      color: '#7C3AED',
+                                      background: 'rgba(139, 92, 246, 0.1)',
+                                      border: '1px solid rgba(139, 92, 246, 0.28)',
+                                      borderRadius: 5,
+                                      padding: '2px 6px',
+                                      whiteSpace: 'nowrap',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      textAlign: 'center'
+                                    }}
+                                  >
+                                    FC (3%): {currencyService.format(s.foreclosureAmount ?? 0)}
+                                  </div>
+                                )}
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, padding: '4px 6px', borderRadius: 6, background: 'var(--bg-primary)', border: '1px solid var(--border-color)', minWidth: 0, overflow: 'hidden' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', minWidth: 0 }}>
+                                    <span style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--text-secondary)' }}>Bank:</span>
+                                    {s.status === 'paid' ? (
+                                      <span style={{ fontSize: 9.5, fontWeight: 800, color: '#10B981' }}>✓ PAID</span>
+                                    ) : (
+                                      <span style={{ fontSize: 9, fontWeight: 700, color: '#EF4444' }}>UNPAID</span>
+                                    )}
+                                  </div>
+                                  {!isViewOnly && (
+                                    s.status === 'paid' ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleSchedulePaid(selectedLoan.id, s.index)}
+                                        title="Revert bank paid"
+                                        style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}
+                                      >
+                                        <RotateCcw size={11} />
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleSchedulePaid(selectedLoan.id, s.index)}
+                                        style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#10B981', padding: '2px 5px', borderRadius: 5, fontSize: 9, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
+                                      >
+                                        Pay Bank
+                                      </button>
+                                    )
                                   )}
                                 </div>
-                                {!isViewOnly && (
-                                  s.status === 'paid' ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleToggleSchedulePaid(selectedLoan.id, s.index)}
-                                      title="Revert bank paid"
-                                      style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}
-                                    >
-                                      <RotateCcw size={11} />
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleToggleSchedulePaid(selectedLoan.id, s.index)}
-                                      style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#10B981', padding: '2px 5px', borderRadius: 5, fontSize: 9, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
-                                    >
-                                      Pay Bank
-                                    </button>
-                                  )
-                                )}
                               </div>
 
                               {/* 2. From Person Receipt (with Partial Received support) */}

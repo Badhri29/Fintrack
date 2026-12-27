@@ -78,6 +78,8 @@ export interface MonthEmiScheduleItem {
   interestAmount?: number;
   gstAmount?: number;
   totalInstallment?: number;
+  remainingPrincipalBefore?: number;
+  foreclosureAmount?: number;
   status: 'paid' | 'pending' | 'upcoming';
   isCurrentMonth: boolean;
   isNextMonth: boolean;
@@ -341,6 +343,7 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
     }
   }
 
+  let runningPrincipal = Math.max(0, Number(loan.principal) || 0);
   for (let i = 0; i < totalMonths; i++) {
     const itemDate = new Date(sDate.getFullYear(), sDate.getMonth() + i, dueDay);
     const itemYear = itemDate.getFullYear();
@@ -407,9 +410,13 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
 
     const split = breakdownMap.get(index);
     const rowBaseEmi = split ? split.emi : (emiMetrics.baseEmi ?? emiMetrics.emi);
+    const rowPrincipal = split?.principal ?? rowBaseEmi;
     const rowInterest = split?.interest ?? 0;
     const rowGst = Math.round(rowInterest * ((emiMetrics.gstPercent || 0) / 100) * 100) / 100;
     const rowTotalEmi = Math.round((rowBaseEmi + rowGst) * 100) / 100;
+    const remPrincipalBefore = Math.max(0, Math.round(runningPrincipal * 100) / 100);
+    const foreclosureAmt = Math.round(remPrincipalBefore * 1.03 * 100) / 100;
+    runningPrincipal = Math.max(0, Math.round((runningPrincipal - rowPrincipal) * 100) / 100);
 
     schedule.push({
       index,
@@ -419,10 +426,12 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
       month: itemMonth,
       dateStr,
       emiAmount: rowTotalEmi,
-      principalAmount: split?.principal ?? rowBaseEmi,
+      principalAmount: rowPrincipal,
       interestAmount: rowInterest,
       gstAmount: rowGst,
       totalInstallment: rowTotalEmi,
+      remainingPrincipalBefore: remPrincipalBefore,
+      foreclosureAmount: foreclosureAmt,
       status,
       isCurrentMonth: isCurrent,
       isNextMonth: isNext,
