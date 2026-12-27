@@ -119,6 +119,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
 
   // Split screen state: selected loan for isolated EMI details inspector (like Admin tool)
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(initialLoanId || null);
+  const [multiSelectedLoanIds, setMultiSelectedLoanIds] = useState<string[]>([]);
   const [hoveredLoanCardId, setHoveredLoanCardId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -1558,7 +1559,27 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   // Ref for loan details inspector panel to smoothly scroll into view on mobile
   const loanDetailsInspectorRef = useRef<HTMLDivElement>(null);
 
-  const handleSelectLoan = (loanId: string) => {
+  const handleSelectLoan = (loanId: string, isCtrlClick?: boolean) => {
+    if (isCtrlClick) {
+      const currentIds = multiSelectedLoanIds.length > 0
+        ? [...multiSelectedLoanIds]
+        : (selectedLoanId ? [selectedLoanId] : []);
+      const exists = currentIds.includes(loanId);
+      const nextIds = exists ? currentIds.filter(id => id !== loanId) : [...currentIds, loanId];
+      if (nextIds.length >= 2) {
+        setMultiSelectedLoanIds(nextIds);
+        setSelectedLoanId(null);
+      } else if (nextIds.length === 1) {
+        setMultiSelectedLoanIds([]);
+        setSelectedLoanId(nextIds[0]);
+      } else {
+        setMultiSelectedLoanIds([]);
+        setSelectedLoanId(null);
+      }
+      return;
+    }
+
+    setMultiSelectedLoanIds([]);
     setSelectedLoanId(prev => {
       const next = prev === loanId ? null : loanId;
       if (next && typeof window !== 'undefined' && window.innerWidth <= 768) {
@@ -1569,6 +1590,142 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       return next;
     });
   };
+
+  // Multi-selected loans (via Ctrl+Click)
+  const multiSelectedLoans = useMemo(
+    () => loans.filter(l => multiSelectedLoanIds.includes(l.id)),
+    [loans, multiSelectedLoanIds]
+  );
+  const isMultiSelected = multiSelectedLoans.length >= 2;
+
+  const combinedInspectorData = useMemo(() => {
+    if (!isMultiSelected) return null;
+    let principal = 0;
+    let emi = 0;
+    let totalPayable = 0;
+    let completedPrincipal = 0;
+    let outstandingPrincipal = 0;
+    let completedInterest = 0;
+    let outstandingInterest = 0;
+    let completedGst = 0;
+    let outstandingGst = 0;
+    let gstPercent = 0;
+    let remaining = 0;
+    let maxTotalEmis = 0;
+    let maxRemainingEmis = 0;
+    let sumCompletedEmis = 0;
+    let sumTotalEmis = 0;
+    let remainingEmiAmount = 0;
+    let hasCreditCardLoan = false;
+
+    const monthBucket = new Map<string, {
+      monthKey: string;
+      monthStr: string;
+      year: number;
+      month: number;
+      emiAmount: number;
+      principalAmount: number;
+      interestAmount: number;
+      gstAmount: number;
+      allPaid: boolean;
+      isCurrentMonth: boolean;
+      isNextMonth: boolean;
+      isPastOrCurrent: boolean;
+    }>();
+
+    const now = new Date();
+    const curY = now.getFullYear();
+    const curM = now.getMonth();
+
+    multiSelectedLoans.forEach(l => {
+      const m = calculateLoanEMIs(l);
+      const sch = generateEmiSchedule(l, m);
+      principal += Number(l.principal) || 0;
+      emi += m.emi || 0;
+      totalPayable += m.totalPayable || 0;
+      completedPrincipal += m.completedPrincipal || 0;
+      outstandingPrincipal += m.outstandingPrincipal || 0;
+      completedInterest += m.completedInterest || 0;
+      outstandingInterest += m.outstandingInterest || 0;
+      completedGst += m.completedGst || 0;
+      outstandingGst += m.outstandingGst || 0;
+      gstPercent = Math.max(gstPercent, m.gstPercent || 0);
+      remaining += m.remaining || 0;
+      maxTotalEmis = Math.max(maxTotalEmis, m.totalEmis || 0);
+      maxRemainingEmis = Math.max(maxRemainingEmis, m.remainingEmis || 0);
+      sumCompletedEmis += m.completedEmis || 0;
+      sumTotalEmis += m.totalEmis || 0;
+      if (l.repaymentSource === 'credit_card') hasCreditCardLoan = true;
+
+      sch.forEach(s => {
+        if (s.status !== 'paid') {
+          remainingEmiAmount += s.emiAmount || 0;
+        }
+        const mKey = s.dateStr ? s.dateStr.slice(0, 7) : `${s.year}-${String((s.month ?? 0) + 1).padStart(2, '0')}`;
+        const sYear = s.year;
+        const sMonth = s.month ?? (Number(mKey.split('-')[1]) - 1);
+        const isCur = sYear === curY && sMonth === curM;
+        const isNext = (sYear === curY && sMonth === curM + 1) || (sMonth === 0 && sYear === curY + 1 && curM === 11);
+        const isPastOrCur = sYear < curY || (sYear === curY && sMonth <= curM);
+
+        const existing = monthBucket.get(mKey);
+        if (!existing) {
+          monthBucket.set(mKey, {
+            monthKey: mKey,
+            monthStr: s.monthStr,
+            year: sYear,
+            month: sMonth,
+            emiAmount: s.emiAmount || 0,
+            principalAmount: s.principalAmount ?? 0,
+            interestAmount: s.interestAmount ?? 0,
+            gstAmount: s.gstAmount ?? 0,
+            allPaid: s.status === 'paid',
+            isCurrentMonth: isCur,
+            isNextMonth: isNext,
+            isPastOrCurrent: isPastOrCur
+          });
+        } else {
+          existing.emiAmount += s.emiAmount || 0;
+          existing.principalAmount += s.principalAmount ?? 0;
+          existing.interestAmount += s.interestAmount ?? 0;
+          existing.gstAmount += s.gstAmount ?? 0;
+          existing.allPaid = existing.allPaid && s.status === 'paid';
+        }
+      });
+    });
+
+    const schedule = Array.from(monthBucket.values())
+      .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+      .map((item, idx) => ({
+        index: idx + 1,
+        ...item,
+        status: item.allPaid ? ('paid' as const) : (item.isPastOrCurrent ? ('pending' as const) : ('upcoming' as const))
+      }));
+
+    const paidPct = sumTotalEmis > 0 ? Math.min(100, Math.max(0, Math.round((sumCompletedEmis / sumTotalEmis) * 100))) : 0;
+
+    return {
+      count: multiSelectedLoans.length,
+      principal,
+      emi,
+      totalPayable,
+      completedPrincipal,
+      outstandingPrincipal,
+      completedInterest,
+      outstandingInterest,
+      completedGst,
+      outstandingGst,
+      gstPercent,
+      hasCreditCardLoan,
+      remaining,
+      totalEmis: maxTotalEmis,
+      remainingEmis: maxRemainingEmis,
+      remainingEmiAmount,
+      paidPct,
+      isClosed: remaining <= 0,
+      schedule
+    };
+  }, [isMultiSelected, multiSelectedLoans]);
 
   // Get currently selected loan for split view (null by default until user clicks a loan card)
   const selectedLoan = useMemo(() => {
@@ -1912,7 +2069,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               >
                 {sortedLoans.map(loan => {
                   const emiInfo = calculateLoanEMIs(loan);
-                  const isSelected = selectedLoan?.id === loan.id;
+                  const isSelected = isMultiSelected ? multiSelectedLoanIds.includes(loan.id) : selectedLoan?.id === loan.id;
                   const isIncludedInNetWorth = loan.includeInNetWorth !== false;
                   const todayDay = new Date().getDate();
                   const dueDay = loan.dueDay || 5;
@@ -1923,7 +2080,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       key={loan.id}
                       id={`loan-card-${loan.id}`}
                       className="summary-card loan-card-item"
-                      onClick={() => handleSelectLoan(loan.id)}
+                      onClick={e => handleSelectLoan(loan.id, e.ctrlKey || e.metaKey)}
                       onMouseEnter={() => setHoveredLoanCardId(loan.id)}
                       onMouseLeave={() => setHoveredLoanCardId(null)}
                       style={{
@@ -2351,7 +2508,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   : '0 16px 40px rgba(0, 0, 0, 0.55)'
               }}
             >
-              {!(selectedLoan && selectedLoanMetrics) ? (
+              {!(isMultiSelected && combinedInspectorData) && !(selectedLoan && selectedLoanMetrics) ? (
                 <div
                   style={{
                     flex: 1,
@@ -2386,7 +2543,259 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     Click any loan card on the left to view its EMI progress, monthly due dates, and full repayment schedule.
                   </div>
                 </div>
-              ) : (
+              ) : isMultiSelected && combinedInspectorData ? (
+                <>
+                {/* Multi-Select Split Screen Header */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 14, borderBottom: '1px solid var(--border-color)', marginBottom: 16, flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ position: 'relative', display: 'flex', height: 8, width: 8 }}>
+                      <span style={{ position: 'absolute', height: '100%', width: '100%', borderRadius: '50%', background: '#6366F1', opacity: 0.75, animation: 'ping 1.5s infinite' }} />
+                      <span style={{ borderRadius: '50%', height: 8, width: 8, background: '#6366F1' }} />
+                    </span>
+                    <h4 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
+                      {combinedInspectorData.count} Cards Selected
+                    </h4>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMultiSelectedLoanIds([]);
+                      setSelectedLoanId(null);
+                    }}
+                    style={{
+                      background: 'rgba(255, 255, 255, 0.08)',
+                      border: '1px solid var(--border-color)',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      borderRadius: 8,
+                      width: 28,
+                      height: 28,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 14
+                    }}
+                    title="Clear Multi-Selection"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div style={{ flex: '1 1 0%', minHeight: 0, overflowY: 'auto', paddingRight: 6 }}>
+                  {/* Combined Key Loan Figures Overview */}
+                  <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 12, padding: 14, marginBottom: 16, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                      <div>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>PRINCIPAL AMOUNT</span>
+                        <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                          {currencyService.format(combinedInspectorData.principal)}
+                        </div>
+                      </div>
+                      <div>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>EMI AMOUNT</span>
+                        <div style={{ fontSize: 13.5, fontWeight: 800, color: '#6366F1' }}>
+                          {currencyService.format(combinedInspectorData.emi)}
+                        </div>
+                      </div>
+                      <div>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>TOTAL REPAYMENT</span>
+                        <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                          {currencyService.format(combinedInspectorData.totalPayable)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingTop: 8, borderTop: '1px dashed var(--border-color)' }}>
+                      <div>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>COMPLETED PRINCIPAL</span>
+                        <div style={{ fontSize: 13.5, fontWeight: 800, color: '#10B981' }}>
+                          {currencyService.format(combinedInspectorData.completedPrincipal)}
+                        </div>
+                      </div>
+                      <div>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>OUTSTANDING PRINCIPAL</span>
+                        <div style={{ fontSize: 13.5, fontWeight: 800, color: combinedInspectorData.outstandingPrincipal > 0 ? '#EF4444' : '#10B981' }}>
+                          {currencyService.format(combinedInspectorData.outstandingPrincipal)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingTop: 8, borderTop: '1px dashed var(--border-color)' }}>
+                      <div>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>COMPLETED INTEREST</span>
+                        <div style={{ fontSize: 13.5, fontWeight: 800, color: '#10B981' }}>
+                          {currencyService.format(combinedInspectorData.completedInterest)}
+                        </div>
+                      </div>
+                      <div>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>OUTSTANDING INTEREST</span>
+                        <div style={{ fontSize: 13.5, fontWeight: 800, color: combinedInspectorData.outstandingInterest > 0 ? '#F59E0B' : '#10B981' }}>
+                          {currencyService.format(combinedInspectorData.outstandingInterest)}
+                        </div>
+                      </div>
+                    </div>
+
+                    {(combinedInspectorData.gstPercent > 0 || combinedInspectorData.hasCreditCardLoan) && (
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingTop: 8, borderTop: '1px dashed var(--border-color)' }}>
+                        <div>
+                          <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>
+                            GST PAID ({combinedInspectorData.gstPercent}%)
+                          </span>
+                          <div style={{ fontSize: 13.5, fontWeight: 800, color: '#10B981' }}>
+                            {currencyService.format(combinedInspectorData.completedGst)}
+                          </div>
+                        </div>
+                        <div>
+                          <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>
+                            GST PENDING ({combinedInspectorData.gstPercent}%)
+                          </span>
+                          <div style={{ fontSize: 13.5, fontWeight: 800, color: combinedInspectorData.outstandingGst > 0 ? '#38BDF8' : '#10B981' }}>
+                            {currencyService.format(combinedInspectorData.outstandingGst)}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Combined EMI Progress & Outstanding (Percentage only for Total EMIs Completed) */}
+                  <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 12, padding: 12, marginBottom: 16, flexShrink: 0 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 8 }}>
+                      EMI Progress &amp; Outstanding
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <div style={{ background: isLight ? '#FFFFFF' : 'rgba(0,0,0,0.2)', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)' }}>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>TOTAL EMIs COMPLETED</span>
+                        <strong style={{ fontSize: 12.5, color: '#10B981', fontWeight: 800 }}>
+                          {combinedInspectorData.paidPct}%
+                        </strong>
+                      </div>
+                      <div style={{ background: isLight ? '#FFFFFF' : 'rgba(0,0,0,0.2)', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)' }}>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>REMAINING EMIs</span>
+                        <strong style={{ fontSize: 12.5, color: '#F59E0B', fontWeight: 800 }}>
+                          {combinedInspectorData.remainingEmis} Months Left
+                        </strong>
+                      </div>
+                      <div style={{ background: isLight ? '#FFFFFF' : 'rgba(0,0,0,0.2)', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)' }}>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>REMAINING EMI AMOUNT</span>
+                        <strong style={{ fontSize: 12.5, color: '#EC4899', fontWeight: 800 }}>
+                          {currencyService.format(combinedInspectorData.remainingEmiAmount)}
+                        </strong>
+                      </div>
+                      <div style={{ background: isLight ? '#FFFFFF' : 'rgba(0,0,0,0.2)', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)' }}>
+                        <span style={{ fontSize: 9.5, color: 'var(--text-muted)', fontWeight: 600, display: 'block' }}>OUTSTANDING BALANCE</span>
+                        <strong style={{ fontSize: 12.5, color: combinedInspectorData.remaining > 0 ? '#EF4444' : '#10B981', fontWeight: 800 }}>
+                          {currencyService.format(combinedInspectorData.remaining)}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Combined Current & Next Month Status */}
+                  {(() => {
+                    const now = new Date();
+                    const curShort = now.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+                    const nextD = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                    const nextShort = nextD.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+                    const curRow = combinedInspectorData.schedule.find(s => s.isCurrentMonth);
+                    const nextRow = combinedInspectorData.schedule.find(s => s.isNextMonth);
+                    const isCurPaid = curRow ? curRow.status === 'paid' : combinedInspectorData.isClosed;
+                    return (
+                      <div style={{ marginBottom: 16, flexShrink: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 8, letterSpacing: '0.03em', textTransform: 'uppercase' }}>
+                          Current &amp; Next Month Status
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                          <div style={{ minWidth: 0, padding: '8px 10px', borderRadius: 10, background: isCurPaid ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)', border: isCurPaid ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(245, 158, 11, 0.25)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                              <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-primary)' }}>{curShort}</span>
+                              <span style={{ fontSize: 9.5, fontWeight: 800, color: isCurPaid ? '#10B981' : '#F59E0B' }}>
+                                {isCurPaid ? '✓ PAID' : 'PENDING'}
+                              </span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+                              <strong style={{ fontSize: 11, color: '#6366F1' }}>{currencyService.format(curRow?.emiAmount ?? combinedInspectorData.emi)}</strong>
+                            </div>
+                          </div>
+                          <div style={{ minWidth: 0, padding: '8px 10px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                              <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-secondary)' }}>{nextShort}</span>
+                              <span style={{ fontSize: 9.5, fontWeight: 700, color: '#6366F1' }}>Upcoming</span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+                              <strong style={{ fontSize: 11, color: 'var(--text-primary)' }}>{currencyService.format(nextRow?.emiAmount ?? combinedInspectorData.emi)}</strong>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Combined Month-by-Month Schedule (Grouped by Month, No Duplicates) */}
+                  <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                      <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
+                        Combined Monthly Schedule ({combinedInspectorData.schedule.length} Months)
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {combinedInspectorData.schedule.map(s => (
+                        <div
+                          key={s.monthKey}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '8px 10px',
+                            borderRadius: 8,
+                            background: s.isCurrentMonth ? 'rgba(99, 102, 241, 0.1)' : 'var(--bg-secondary)',
+                            border: s.isCurrentMonth ? '1px solid rgba(99, 102, 241, 0.3)' : '1px solid var(--border-color)',
+                            fontSize: 12
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, color: s.isCurrentMonth ? '#6366F1' : 'var(--text-primary)' }}>
+                              #{s.index} {s.monthStr} {s.isCurrentMonth ? '• (Current)' : ''}
+                            </div>
+                            <div style={{ fontSize: 10, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                              EMI: {currencyService.format(s.emiAmount)}
+                              {' • '}PRI: {currencyService.format(s.principalAmount)}
+                              {' • '}INT: {currencyService.format(s.interestAmount)}
+                              {s.gstAmount > 0 && (
+                                <>
+                                  {' • '}GST: {currencyService.format(s.gstAmount)}
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              padding: '2px 8px',
+                              borderRadius: 999,
+                              flexShrink: 0,
+                              background: s.status === 'paid'
+                                ? 'rgba(16, 185, 129, 0.15)'
+                                : s.status === 'pending'
+                                ? 'rgba(245, 158, 11, 0.15)'
+                                : 'rgba(255, 255, 255, 0.05)',
+                              color: s.status === 'paid'
+                                ? '#10B981'
+                                : s.status === 'pending'
+                                ? '#F59E0B'
+                                : 'var(--text-muted)'
+                            }}
+                          >
+                            {s.status === 'paid' ? '✓ PAID' : s.status === 'pending' ? 'PENDING' : 'UPCOMING'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                </>
+              ) : selectedLoan && selectedLoanMetrics ? (
                 <>
                 {/* Split Screen Header */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: 14, borderBottom: '1px solid var(--border-color)', marginBottom: 16, flexShrink: 0 }}>
@@ -3211,7 +3620,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   </div>
                 )}
                 </>
-              )}
+              ) : null}
               </div>
         </div>
       </div>
