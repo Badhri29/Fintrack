@@ -29,6 +29,7 @@ import {
   Copy
 } from 'lucide-react';
 import { playNotificationChime } from '../services/soundService';
+import { getCardArtwork } from '../services/cardArtworkService';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -1997,6 +1998,7 @@ export const CreditCardsView: React.FC = () => {
             const cardCatData = getCardCategoryBreakdown(c);
 
             const linkedAddons = cards.filter(a => a.isAddon && a.primaryCardId === c.id);
+            const cardArtwork = getCardArtwork(c);
 
             return (
               <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -2013,7 +2015,7 @@ export const CreditCardsView: React.FC = () => {
                   overflow: 'hidden',
                   cursor: 'pointer',
                   boxShadow: isSelected ? '0 14px 34px rgba(99, 102, 241, 0.45)' : '0 8px 24px rgba(0, 0, 0, 0.35)',
-                  border: isSelected ? '2px solid #818CF8' : '1px solid rgba(255, 255, 255, 0.14)'
+                  border: isSelected ? '2px solid #818CF8' : `1px solid ${cardArtwork.borderColor || 'rgba(255, 255, 255, 0.14)'}`
                 }}
               >
                 {isCardLocked && (
@@ -2086,13 +2088,70 @@ export const CreditCardsView: React.FC = () => {
                     setExpandedCardId(prev => (prev === c.id ? null : c.id));
                   }}
                   style={{
-                    background: c.gradient,
+                    background: cardArtwork.overlayPattern
+                      ? `${cardArtwork.overlayPattern}, ${cardArtwork.background}`
+                      : cardArtwork.background,
+                    backgroundSize: cardArtwork.overlayPattern ? 'cover, cover' : undefined,
                     color: '#FFFFFF',
                     position: 'relative',
                     cursor: 'pointer',
                     boxSizing: 'border-box'
                   }}
                 >
+                  {/* Authentic Card Top Accent Strip & Variant Watermark */}
+                  {cardArtwork.accentBarGradient && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: 3,
+                        background: cardArtwork.accentBarGradient,
+                        opacity: 0.9,
+                        pointerEvents: 'none'
+                      }}
+                    />
+                  )}
+                  {cardArtwork.motifText && (
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        position: 'absolute',
+                        right: 16,
+                        bottom: 42,
+                        textAlign: 'right',
+                        pointerEvents: 'none',
+                        userSelect: 'none',
+                        lineHeight: 0.95
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: 28,
+                          fontWeight: 900,
+                          letterSpacing: cardArtwork.id === 'onecard-metal' ? '0.2em' : '0.06em',
+                          color: cardArtwork.motifColor || 'rgba(255, 255, 255, 0.14)',
+                          fontStyle: cardArtwork.id === 'airtel-axis' ? 'italic' : 'normal'
+                        }}
+                      >
+                        {cardArtwork.motifText}
+                      </div>
+                      {cardArtwork.motifSubtext && (
+                        <div
+                          style={{
+                            fontSize: 8.5,
+                            fontWeight: 800,
+                            letterSpacing: '0.22em',
+                            color: cardArtwork.motifColor || 'rgba(255, 255, 255, 0.14)',
+                            marginTop: 2
+                          }}
+                        >
+                          {cardArtwork.motifSubtext}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {/* Decorative circles */}
                   <div style={{ position: 'absolute', top: -30, right: -30, width: 140, height: 140, borderRadius: '50%', background: 'rgba(255, 255, 255, 0.05)', pointerEvents: 'none' }} />
                   <div style={{ position: 'absolute', bottom: -40, right: 30, width: 120, height: 120, borderRadius: '50%', background: 'rgba(255, 255, 255, 0.03)', pointerEvents: 'none' }} />
