@@ -1602,9 +1602,13 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     [loans, multiSelectedLoanIds]
   );
   const isMultiSelected = multiSelectedLoans.length >= 2;
+  const targetCombinedLoans = useMemo(
+    () => (isMultiSelected ? multiSelectedLoans : (!selectedLoanId ? sortedLoans : [])),
+    [isMultiSelected, multiSelectedLoans, selectedLoanId, sortedLoans]
+  );
 
   const combinedInspectorData = useMemo(() => {
-    if (!isMultiSelected) return null;
+    if (targetCombinedLoans.length === 0) return null;
     let principal = 0;
     let emi = 0;
     let totalPayable = 0;
@@ -1642,7 +1646,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     const curY = now.getFullYear();
     const curM = now.getMonth();
 
-    multiSelectedLoans.forEach(l => {
+    targetCombinedLoans.forEach(l => {
       const m = calculateLoanEMIs(l);
       const sch = generateEmiSchedule(l, m);
       principal += Number(l.principal) || 0;
@@ -1710,7 +1714,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     const paidPct = sumTotalEmis > 0 ? Math.min(100, Math.max(0, Math.round((sumCompletedEmis / sumTotalEmis) * 100))) : 0;
 
     return {
-      count: multiSelectedLoans.length,
+      count: targetCombinedLoans.length,
       principal,
       emi,
       totalPayable,
@@ -1730,7 +1734,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       isClosed: remaining <= 0,
       schedule
     };
-  }, [isMultiSelected, multiSelectedLoans]);
+  }, [targetCombinedLoans]);
 
   // Get currently selected loan for split view (null by default until user clicks a loan card)
   const selectedLoan = useMemo(() => {
@@ -2519,7 +2523,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   : '0 16px 40px rgba(0, 0, 0, 0.55)'
               }}
             >
-              {!(isMultiSelected && combinedInspectorData) && !(selectedLoan && selectedLoanMetrics) ? (
+              {!combinedInspectorData && !(selectedLoan && selectedLoanMetrics) ? (
                 <div
                   style={{
                     flex: 1,
@@ -2548,15 +2552,15 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     <Landmark size={26} />
                   </div>
                   <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
-                    Select a Loan Card
+                    No Matching Loans
                   </div>
                   <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5, maxWidth: 260 }}>
-                    Click any loan card on the left to view its EMI progress, monthly due dates, and full repayment schedule.
+                    Adjust your filters or add a loan to view its combined EMI progress and repayment schedule.
                   </div>
                 </div>
-              ) : isMultiSelected && combinedInspectorData ? (
+              ) : combinedInspectorData && (isMultiSelected || !selectedLoan) ? (
                 <>
-                {/* Multi-Select Split Screen Header */}
+                {/* Combined Split Screen Header */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 14, borderBottom: '1px solid var(--border-color)', marginBottom: 16, flexShrink: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ position: 'relative', display: 'flex', height: 8, width: 8 }}>
@@ -2564,33 +2568,37 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       <span style={{ borderRadius: '50%', height: 8, width: 8, background: '#6366F1' }} />
                     </span>
                     <h4 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
-                      {combinedInspectorData.count} Cards Selected
+                      {isMultiSelected
+                        ? `${combinedInspectorData.count} Cards Selected`
+                        : `All Filtered Loans (${combinedInspectorData.count})`}
                     </h4>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMultiSelectedLoanIds([]);
-                      setSelectedLoanId(null);
-                    }}
-                    style={{
-                      background: 'rgba(255, 255, 255, 0.08)',
-                      border: '1px solid var(--border-color)',
-                      color: 'var(--text-secondary)',
-                      cursor: 'pointer',
-                      borderRadius: 8,
-                      width: 28,
-                      height: 28,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 14
-                    }}
-                    title="Clear Multi-Selection"
-                  >
-                    ✕
-                  </button>
+                  {isMultiSelected && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMultiSelectedLoanIds([]);
+                        setSelectedLoanId(null);
+                      }}
+                      style={{
+                        background: 'rgba(255, 255, 255, 0.08)',
+                        border: '1px solid var(--border-color)',
+                        color: 'var(--text-secondary)',
+                        cursor: 'pointer',
+                        borderRadius: 8,
+                        width: 28,
+                        height: 28,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 14
+                      }}
+                      title="Clear Multi-Selection"
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
 
                 <div style={{ flex: '1 1 0%', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', paddingRight: 4 }}>
