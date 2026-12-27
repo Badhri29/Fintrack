@@ -239,6 +239,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [loanCreditCardType, setLoanCreditCardType] = useState<'instant' | 'transaction_emi'>('transaction_emi');
   const [loanPdfBreakdown, setLoanPdfBreakdown] = useState<{ index: number; emi: number; principal: number; interest: number }[] | undefined>(undefined);
   const [loanPdfFileName, setLoanPdfFileName] = useState<string>('');
+  const [loanBatchCommonPassword, setLoanBatchCommonPassword] = useState<string>('');
   const [loanPdfBatch, setLoanPdfBatch] = useState<{
     id: string;
     file: File;
@@ -652,17 +653,27 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       if (!linkedCard) return;
       const nowBase = Date.now();
       let totalPrincipalBlocked = 0;
+      const todayIso = getTodayLocalDate();
+      const userEnteredName = loanName.trim();
+      const userEnteredLender = loanLender.trim();
+      const userEnteredLoanNo = loanNumber.trim();
+      const userChangedStart = Boolean(loanStartDate && loanStartDate !== todayIso);
+      const userChangedDueDay = loanDueDay !== 5;
+
       const newLoans: LoanModel[] = readyBatch.map((item, idx) => {
         const a = item.analysis!;
         const principal = Math.round(a.principal || a.rows.reduce((s, r) => s + r.principal, 0) || 0);
         const emi = Math.round(a.emiAmount || (a.rows[0]?.emi ?? 0));
-        const start = a.startDate || loanStartDate || getTodayLocalDate();
-        let end = a.endDate || '';
-        const tenure = a.tenureMonths || a.rows.length || 12;
+        const tenure = a.rows.length > 0
+          ? a.rows.length
+          : (a.tenureMonths || (emi > 0 && principal > emi ? Math.max(1, Math.round(principal / emi)) : 12));
+
+        const start = (userChangedStart ? loanStartDate : (a.startDate || loanStartDate)) || todayIso;
+        let end = a.endDate && a.endDate > start ? a.endDate : '';
         if (!end && start) {
           const sd = new Date(start);
           if (!isNaN(sd.getTime())) {
-            sd.setMonth(sd.getMonth() + Math.max(0, tenure - 1));
+            sd.setMonth(sd.getMonth() + tenure);
             end = `${sd.getFullYear()}-${String(sd.getMonth() + 1).padStart(2, '0')}-${String(sd.getDate()).padStart(2, '0')}`;
           }
         }
@@ -671,12 +682,17 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
         const calculatedRem = Math.max(0, principal - initialPaidCount * emi);
         totalPrincipalBlocked += calculatedRem;
 
+        const resolvedStartDay = start ? Number(start.split('-')[2]) : 5;
+        const resolvedDueDay = userChangedDueDay
+          ? Number(loanDueDay)
+          : (a.dueDay || (!isNaN(resolvedStartDay) && resolvedStartDay >= 1 && resolvedStartDay <= 31 ? resolvedStartDay : 5));
+
         return {
           id: `loan-${nowBase + idx}`,
-          name: (a.loanName || item.file.name.replace(/\.pdf$/i, '')).trim(),
-          loanNumber: a.loanNumber || `LN-${Math.floor(100000 + Math.random() * 900000)}`,
-          lender: `${linkedCard.name} (EMI)`,
-          dueDay: a.dueDay || Number(loanDueDay) || 5,
+          name: userEnteredName || (a.loanName || item.file.name.replace(/\.pdf$/i, '')).trim(),
+          loanNumber: a.loanNumber || userEnteredLoanNo || `LN-${Math.floor(100000 + Math.random() * 900000)}`,
+          lender: userEnteredLender || `${linkedCard.name} (EMI)`,
+          dueDay: resolvedDueDay,
           principal,
           emiAmount: emi,
           remainingAmount: calculatedRem,
@@ -797,6 +813,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     setLoanCreditCardType('transaction_emi');
     setLoanPdfBreakdown(undefined);
     setLoanPdfFileName('');
+    setLoanBatchCommonPassword('');
     setLoanPdfBatch([]);
     setLoanAmount('');
     setLoanEmi('');
@@ -878,13 +895,15 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const applyPdfAnalysisToSingleForm = (file: File, analysis: PdfLoanAnalysis) => {
     setLoanPdfFileName(file.name);
     setLoanPdfBreakdown(analysis.rows.length > 0 ? analysis.rows : undefined);
-    if (analysis.loanName) setLoanName(analysis.loanName);
-    if (analysis.loanNumber) setLoanNumber(analysis.loanNumber);
+    if (!loanName.trim() && analysis.loanName) setLoanName(analysis.loanName);
+    if (!loanNumber.trim() && analysis.loanNumber) setLoanNumber(analysis.loanNumber);
     const selectedCard = userCards.find(c => c.id === loanLinkedCardId);
-    if (selectedCard) {
-      setLoanLender(`${selectedCard.name} (EMI)`);
-    } else if (!loanLender.trim()) {
-      setLoanLender('Credit Card EMI');
+    if (!loanLender.trim()) {
+      if (selectedCard) {
+        setLoanLender(`${selectedCard.name} (EMI)`);
+      } else {
+        setLoanLender('Credit Card EMI');
+      }
     }
     if (analysis.principal && analysis.principal > 0) {
       setLoanAmount(String(Math.round(analysis.principal)));
@@ -893,17 +912,23 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     if (analysis.emiAmount && analysis.emiAmount > 0) {
       setLoanEmi(String(Math.round(analysis.emiAmount)));
     }
-    if (analysis.dueDay) {
+    if (loanDueDay === 5 && analysis.dueDay) {
       setLoanDueDay(analysis.dueDay);
     }
-    const resolvedStart = analysis.startDate || loanStartDate || getTodayLocalDate();
+    const todayIso = getTodayLocalDate();
+    const resolvedStart = (loanStartDate && loanStartDate !== todayIso)
+      ? loanStartDate
+      : (analysis.startDate || loanStartDate || todayIso);
     setLoanStartDate(resolvedStart);
-    if (analysis.endDate) {
+    const tenure = analysis.rows.length > 0
+      ? analysis.rows.length
+      : (analysis.tenureMonths || 0);
+    if (analysis.endDate && analysis.endDate > resolvedStart) {
       setLoanEndDate(analysis.endDate);
-    } else if (analysis.tenureMonths && analysis.tenureMonths > 0) {
+    } else if (tenure > 0) {
       const sd = new Date(resolvedStart);
       if (!isNaN(sd.getTime())) {
-        sd.setMonth(sd.getMonth() + Math.max(0, analysis.tenureMonths - 1));
+        sd.setMonth(sd.getMonth() + tenure);
         const y = sd.getFullYear();
         const m = String(sd.getMonth() + 1).padStart(2, '0');
         const d = String(sd.getDate()).padStart(2, '0');
@@ -4055,6 +4080,42 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>
                           UPLOAD EMI PDF(s) — MULTIPLE FILES SUPPORTED (1 FILE = 1 LOAN CARD)
                         </label>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
+                          <input
+                            type="password"
+                            placeholder="Common PDF password for all files (optional)..."
+                            value={loanBatchCommonPassword}
+                            onChange={e => setLoanBatchCommonPassword(e.target.value)}
+                            className="modal-input"
+                            style={{ flex: 1, fontSize: 11.5, padding: '6px 10px' }}
+                          />
+                          {loanPdfBatch.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const pwd = loanBatchCommonPassword;
+                                const snapshot = loanPdfBatch.map(p => ({ ...p, password: pwd || p.password }));
+                                setLoanPdfBatch(snapshot);
+                                for (const item of snapshot) {
+                                  await analyzeBatchPdfItem(item.id, item.file, pwd || item.password);
+                                }
+                              }}
+                              style={{
+                                padding: '6px 10px',
+                                borderRadius: 8,
+                                border: 'none',
+                                background: '#6366F1',
+                                color: '#FFF',
+                                fontWeight: 700,
+                                fontSize: 11.5,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              Unlock All
+                            </button>
+                          )}
+                        </div>
                         <input
                           type="file"
                           accept=".pdf,application/pdf"
@@ -4062,10 +4123,11 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                           onChange={async e => {
                             const files = Array.from(e.target.files || []);
                             if (files.length === 0) return;
+                            const commonPwd = loanBatchCommonPassword;
                             const newItems = files.map((file, idx) => ({
                               id: `pdf-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
                               file,
-                              password: '',
+                              password: commonPwd,
                               parsing: true,
                               needsPassword: false,
                               error: ''
@@ -4073,7 +4135,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                             setLoanPdfBatch(prev => [...prev, ...newItems]);
                             e.target.value = '';
                             for (const item of newItems) {
-                              await analyzeBatchPdfItem(item.id, item.file, '');
+                              await analyzeBatchPdfItem(item.id, item.file, commonPwd);
                             }
                           }}
                           style={{ fontSize: 12, color: 'var(--text-primary)', width: '100%' }}

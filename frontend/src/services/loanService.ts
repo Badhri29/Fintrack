@@ -113,7 +113,9 @@ export const calculateLoanInterestAmount = (principal: number, emi: number, tenu
 };
 
 export const calculateLoanEMIs = (loan: LoanModel) => {
-  const tenureMonths = calculateLoanTenureMonths(loan.startDate, loan.endDate, loan.tenureMonths);
+  const rawTenure = calculateLoanTenureMonths(loan.startDate, loan.endDate, loan.tenureMonths);
+  const breakdownLen = Array.isArray(loan.amortizationBreakdown) ? loan.amortizationBreakdown.length : 0;
+  const tenureMonths = breakdownLen > 1 ? Math.max(rawTenure, breakdownLen) : rawTenure;
   const emi = typeof loan.emiAmount === 'number' && !isNaN(loan.emiAmount) && loan.emiAmount > 0
     ? loan.emiAmount
     : calculateEMI(loan.principal, loan.interestRate || 0, tenureMonths);
@@ -738,7 +740,11 @@ export const loanService = {
         /(?:Loan\s*Tenure|EMI\s*Tenure|Tenure|No\.?\s*of\s*EMIs|No\.?\s*of\s*Installments|Installments|Duration)\s*(?:\(Months\))?\s*[:\-]?\s*(\d{1,3})\s*(?:Months|EMIs|Installments)?/i,
         /\b(\d{1,3})\s*(?:Months|EMIs)\b/i
       ]);
-      const tenureMonths = sortedRows.length > 0 ? sortedRows.length : tenureFromHeader;
+      const estimatedTenure =
+        principal && emiAmount && emiAmount > 0 && principal > emiAmount * 1.1
+          ? Math.max(1, Math.round(principal / emiAmount))
+          : undefined;
+      const tenureMonths = sortedRows.length > 0 ? sortedRows.length : (tenureFromHeader ?? estimatedTenure);
 
       const loanNumber = extractTextField([
         /(?:Loan\s*(?:Account\s*)?(?:No|Number|ID|Ref)|Booking\s*(?:Ref(?:erence)?\s*)?(?:No|ID)|Reference\s*(?:No|Number|ID)|Transaction\s*Ref(?:erence)?\s*(?:No|ID)|Service\s*Request\s*(?:No|ID)|SR\s*No|Ref\.?\s*No|ARN|LAN)\s*[:\-]?\s*([A-Z0-9\/\-_]{4,28})/i
@@ -757,10 +763,10 @@ export const loanService = {
       const startDate = rowDates.length > 0 ? rowDates[0] : (headerStartIso || undefined);
 
       let endDate = rowDates.length > 1 ? rowDates[rowDates.length - 1] : undefined;
-      if (!endDate && startDate && tenureMonths && tenureMonths > 1) {
+      if (!endDate && startDate && tenureMonths && tenureMonths > 0) {
         const sd = new Date(startDate);
         if (!isNaN(sd.getTime())) {
-          sd.setMonth(sd.getMonth() + (tenureMonths - 1));
+          sd.setMonth(sd.getMonth() + tenureMonths);
           endDate = `${sd.getFullYear()}-${String(sd.getMonth() + 1).padStart(2, '0')}-${String(sd.getDate()).padStart(2, '0')}`;
         }
       }
