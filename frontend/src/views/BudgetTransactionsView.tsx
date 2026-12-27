@@ -6635,18 +6635,20 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
             {/* Fixed-width Search Input to keep all button positions 100% stable */}
             <div
               style={{
-                width: 280,
+                width: 240,
+                height: 40,
+                boxSizing: 'border-box',
                 flexShrink: 0,
                 display: 'flex',
                 alignItems: 'center',
                 background: 'var(--bg-input)',
                 border: '1px solid var(--border-color)',
-                borderRadius: 12,
-                padding: '10px 14px',
-                gap: 10,
+                borderRadius: 10,
+                padding: '0 12px',
+                gap: 8,
               }}
             >
-              <Search size={16} style={{ color: 'var(--text-secondary)' }} />
+              <Search size={15} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
               <input
                 type="text"
                 placeholder="Search transactions..."
@@ -6654,10 +6656,14 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 style={{
                   border: 'none',
+                  boxShadow: 'none',
                   background: 'transparent',
                   outline: 'none',
                   color: 'var(--text-primary)',
                   width: '100%',
+                  padding: 0,
+                  margin: 0,
+                  height: '100%',
                   fontSize: 13,
                 }}
               />
@@ -6678,75 +6684,86 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               )}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
-              <Filter size={15} style={{ color: 'var(--text-secondary)' }} />
-              <select
-                value={filterType}
-                onChange={(e) => setFilterType(e.target.value as any)}
-                style={{
-                  background: 'var(--bg-input)',
-                  border: '1px solid var(--border-color)',
-                  color: 'var(--text-primary)',
-                  padding: '10px 12px',
-                  borderRadius: 12,
-                  fontSize: 13,
-                  outline: 'none',
-                  cursor: 'pointer',
-                }}
-                title="Filter by Type"
-              >
-                {typeFilterOptions.map((tp) => (
-                  <option key={tp} value={tp}>
-                    {tp === 'all' ? 'All Types' : tp.charAt(0).toUpperCase() + tp.slice(1)}
-                  </option>
-                ))}
-              </select>
+            <Filter size={15} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+            <select
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value as any)}
+              style={{
+                width: 'auto',
+                height: 40,
+                boxSizing: 'border-box',
+                background: 'var(--bg-input)',
+                border: '1px solid var(--border-color)',
+                color: 'var(--text-primary)',
+                padding: '0 12px',
+                borderRadius: 10,
+                fontSize: 13,
+                outline: 'none',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+              title="Filter by Type"
+            >
+              {typeFilterOptions.map((tp) => (
+                <option key={tp} value={tp}>
+                  {tp === 'all' ? 'All Types' : tp.charAt(0).toUpperCase() + tp.slice(1)}
+                </option>
+              ))}
+            </select>
 
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                style={{
-                  background: 'var(--bg-input)',
-                  border: '1px solid var(--border-color)',
-                  color: 'var(--text-primary)',
-                  padding: '10px 12px',
-                  borderRadius: 12,
-                  fontSize: 13,
-                  outline: 'none',
-                  cursor: 'pointer',
-                }}
-                title="Filter by Category"
-              >
-                {dynamicCategoryFilterOptions.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+            <select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              style={{
+                width: 'auto',
+                height: 40,
+                boxSizing: 'border-box',
+                background: 'var(--bg-input)',
+                border: '1px solid var(--border-color)',
+                color: 'var(--text-primary)',
+                padding: '0 12px',
+                borderRadius: 10,
+                fontSize: 13,
+                outline: 'none',
+                cursor: 'pointer',
+                maxWidth: 200,
+                flexShrink: 0,
+              }}
+              title="Filter by Category"
+            >
+              {dynamicCategoryFilterOptions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
 
-              <select
-                value={selectedPaymentModeFilter}
-                onChange={(e) => setSelectedPaymentModeFilter(e.target.value)}
-                style={{
-                  background: 'var(--bg-input)',
-                  border: '1px solid var(--border-color)',
-                  color: 'var(--text-primary)',
-                  padding: '10px 12px',
-                  borderRadius: 12,
-                  fontSize: 13,
-                  outline: 'none',
-                  cursor: 'pointer',
-                  maxWidth: 200,
-                }}
-                title="Filter by Payment Mode"
-              >
-                {paymentModeFilterOptions.map((pm) => (
-                  <option key={pm} value={pm}>
-                    {pm}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              value={selectedPaymentModeFilter}
+              onChange={(e) => setSelectedPaymentModeFilter(e.target.value)}
+              style={{
+                width: 'auto',
+                height: 40,
+                boxSizing: 'border-box',
+                background: 'var(--bg-input)',
+                border: '1px solid var(--border-color)',
+                color: 'var(--text-primary)',
+                padding: '0 12px',
+                borderRadius: 10,
+                fontSize: 13,
+                outline: 'none',
+                cursor: 'pointer',
+                maxWidth: 220,
+                flexShrink: 0,
+              }}
+              title="Filter by Payment Mode"
+            >
+              {paymentModeFilterOptions.map((pm) => (
+                <option key={pm} value={pm}>
+                  {pm}
+                </option>
+              ))}
+            </select>
 
             {/* Modern Date Filter Popover */}
             <div style={{ position: 'relative', flexShrink: 0 }} ref={dateFilterRef}>
@@ -7203,21 +7220,6 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   <span>Clear Filters</span>
                 </button>
               )}
-
-              <div
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: 'var(--text-secondary)',
-                  background: 'var(--bg-card)',
-                  border: '1px solid var(--border-color)',
-                  padding: '8px 12px',
-                  borderRadius: 8,
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                Showing {filteredTransactions.length} of {scopeTransactions.length} transactions
-              </div>
             </div>
           </div>
 
@@ -7517,8 +7519,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                       transactions
                     </span>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span>Rows per page:</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+                      <span style={{ whiteSpace: 'nowrap' }}>Rows per page:</span>
                       <select
                         value={pageSize}
                         onChange={(e) => {
@@ -7526,6 +7528,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                           setCurrentPage(1);
                         }}
                         style={{
+                          width: 'auto',
                           background: 'var(--bg-input)',
                           border: '1px solid var(--border-color)',
                           color: 'var(--text-primary)',
