@@ -4440,6 +4440,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 )}
               </div>
 
+              {!(loanRepaymentSource === 'credit_card' && loanPdfBatch.length > 0) && (
+                <>
               {/* Row 1: Loan Name & Loan Number */}
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', gap: 12 }}>
                 <div style={{ minWidth: 0 }}>
@@ -4579,6 +4581,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   />
                 </div>
               </div>
+                </>
+              )}
 
               {/* Row 4.5: Already Paid EMIs (for loans started in the past) */}
               <div>
