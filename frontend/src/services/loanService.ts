@@ -1,5 +1,24 @@
 import api from './api';
 import { getUserStorageKey } from './storageHelper';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+export interface PdfLoanAnalysis {
+  needsPassword?: boolean;
+  error?: string;
+  loanName?: string;
+  loanNumber?: string;
+  principal?: number;
+  emiAmount?: number;
+  tenureMonths?: number;
+  startDate?: string;
+  endDate?: string;
+  dueDay?: number;
+  rows: { index: number; emi: number; principal: number; interest: number }[];
+  rawText?: string;
+}
 
 export interface LoanModel {
   id: string;
@@ -537,81 +556,213 @@ export const loanService = {
   },
 
   /**
+   * Analyze a credit card EMI / amortization PDF (including password-protected PDFs)
+   * and extract loan name, loan number, principal, EMI, dates, due day, and month-by-month rows.
+   */
+  async analyzeLoanPdf(file: File, password?: string): Promise<PdfLoanAnalysis> {
+    const buffer = await file.arrayBuffer();
+    try {
+      const loadingTask = pdfjsLib.getDocument({
+        data: new Uint8Array(buffer),
+        password: password || undefined
+      });
+      const pdf = await loadingTask.promise;
+
+      const allLines: string[] = [];
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        const items = (textContent.items || []) as Array<{ str: string; transform?: number[] }>;
+
+        // Group text items by Y coordinate so table rows stay on single lines
+        const lineBuckets: { y: number; items: { x: number; str: string }[] }[] = [];
+        for (const item of items) {
+          const str = (item.str || '').trim();
+          if (!str) continue;
+          const x = item.transform ? item.transform[4] : 0;
+          const y = item.transform ? item.transform[5] : 0;
+          let bucket = lineBuckets.find(b => Math.abs(b.y - y) <= 3.5);
+          if (!bucket) {
+            bucket = { y, items: [] };
+            lineBuckets.push(bucket);
+          }
+          bucket.items.push({ x, str });
+        }
+        lineBuckets.sort((a, b) => b.y - a.y);
+        for (const bucket of lineBuckets) {
+          bucket.items.sort((a, b) => a.x - b.x);
+          const line = bucket.items.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
+          if (line) allLines.push(line);
+        }
+      }
+
+      const rawText = allLines.join('\n');
+
+      // 1. Extract month-by-month EMI / Principal / Interest rows
+      const rows: { index: number; emi: number; principal: number; interest: number }[] = [];
+      const rowDates: string[] = [];
+      const dateRegex = /\b(\d{4}-\d{2}-\d{2}|\d{2}[\/\-]\d{2}[\/\-]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})\b/;
+
+      const parseDateToIso = (raw: string): string | null => {
+        const s = raw.trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        const dmy = s.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{2,4})$/);
+        if (dmy) {
+          const yr = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
+          return `${yr}-${dmy[2]}-${dmy[1]}`;
+        }
+        const parsed = new Date(s);
+        if (!isNaN(parsed.getTime())) {
+          const y = parsed.getFullYear();
+          const m = String(parsed.getMonth() + 1).padStart(2, '0');
+          const d = String(parsed.getDate()).padStart(2, '0');
+          return `${y}-${m}-${d}`;
+        }
+        return null;
+      };
+
+      const numRegex = /(?:₹|INR|Rs\.?)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/g;
+      let autoIdx = 1;
+
+      for (const line of allLines) {
+        const dm = line.match(dateRegex);
+        const lineWithoutDates = line.replace(/\b\d{4}-\d{2}-\d{2}\b|\b\d{2}[\/\-]\d{2}[\/\-]\d{2,4}\b/g, ' ');
+        const nums: number[] = [];
+        let nm: RegExpExecArray | null;
+        numRegex.lastIndex = 0;
+        while ((nm = numRegex.exec(lineWithoutDates)) !== null) {
+          const val = Number(nm[1].replace(/,/g, ''));
+          if (!isNaN(val) && val > 0) nums.push(val);
+        }
+
+        // Case A: [installmentNo, emi, principal, interest, ...]
+        let matched = false;
+        if (nums.length >= 4 && Number.isInteger(nums[0]) && nums[0] >= 1 && nums[0] <= 360) {
+          const idx = nums[0];
+          const triplet = nums.slice(1, 4).sort((a, b) => b - a);
+          const emi = Math.round(triplet[0]);
+          const principal = Math.round(triplet[1]);
+          const interest = Math.round(triplet[2]);
+          if (emi > 0 && Math.abs(principal + interest - emi) <= Math.max(5, emi * 0.05)) {
+            rows.push({ index: idx, emi, principal, interest });
+            if (dm) {
+              const iso = parseDateToIso(dm[1]);
+              if (iso) rowDates.push(iso);
+            }
+            matched = true;
+          }
+        }
+        // Case B: [date, emi, principal, interest, ...] without explicit integer index
+        if (!matched && dm && nums.length >= 3) {
+          const triplet = nums.slice(0, 3).sort((a, b) => b - a);
+          const emi = Math.round(triplet[0]);
+          const principal = Math.round(triplet[1]);
+          const interest = Math.round(triplet[2]);
+          if (emi > 0 && Math.abs(principal + interest - emi) <= Math.max(5, emi * 0.05)) {
+            rows.push({ index: autoIdx++, emi, principal, interest });
+            const iso = parseDateToIso(dm[1]);
+            if (iso) rowDates.push(iso);
+          }
+        }
+      }
+
+      const dedup = new Map<number, { index: number; emi: number; principal: number; interest: number }>();
+      rows.forEach(r => dedup.set(r.index, r));
+      const sortedRows = Array.from(dedup.values()).sort((a, b) => a.index - b.index);
+
+      // 2. Extract summary fields from header lines
+      const extractNumberField = (patterns: RegExp[]): number | undefined => {
+        for (const p of patterns) {
+          const m = rawText.match(p);
+          if (m && m[1]) {
+            const v = Number(m[1].replace(/,/g, ''));
+            if (!isNaN(v) && v > 0) return v;
+          }
+        }
+        return undefined;
+      };
+
+      const extractTextField = (patterns: RegExp[]): string | undefined => {
+        for (const p of patterns) {
+          const m = rawText.match(p);
+          if (m && m[1]) {
+            const cleaned = m[1].trim();
+            if (cleaned.length >= 2) return cleaned;
+          }
+        }
+        return undefined;
+      };
+
+      const sumRowsPrincipal = sortedRows.reduce((s, r) => s + r.principal, 0);
+      const principal =
+        extractNumberField([
+          /(?:Loan\s*Amount|Principal\s*Amount|Converted\s*Amount|Sanctioned\s*Amount|Transaction\s*Amount|Total\s*Principal)\s*[:\-]?\s*(?:₹|INR|Rs\.?)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i
+        ]) ?? (sumRowsPrincipal > 0 ? sumRowsPrincipal : undefined);
+
+      const emiAmount =
+        extractNumberField([
+          /(?:EMI\s*Amount|Monthly\s*EMI|Monthly\s*Installment|Installment\s*Amount)\s*[:\-]?\s*(?:₹|INR|Rs\.?)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i
+        ]) ?? (sortedRows.length > 0 ? sortedRows[0].emi : undefined);
+
+      const tenureFromHeader = extractNumberField([
+        /(?:Tenure|No\.?\s*of\s*EMIs|Installments|Duration)\s*[:\-]?\s*(\d{1,3})\s*(?:Months|EMIs)?/i
+      ]);
+      const tenureMonths = sortedRows.length > 0 ? sortedRows.length : tenureFromHeader;
+
+      const loanNumber = extractTextField([
+        /(?:Loan\s*(?:Account\s*)?(?:No|Number|ID)|Reference\s*(?:No|ID)|Booking\s*ID|ARN|LAN)\s*[:\-]?\s*([A-Z0-9\-_]{4,24})/i
+      ]);
+
+      const rawName = extractTextField([
+        /(?:Merchant\s*Name|Product\s*Name|Loan\s*Name|Transaction\s*Description|Description|Particulars)\s*[:\-]?\s*([^\n\r]{3,50})/i
+      ]);
+      const fallbackFileName = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
+      const loanName = rawName || fallbackFileName || 'Credit Card EMI Loan';
+
+      const startDate = rowDates.length > 0 ? rowDates[0] : undefined;
+      const endDate = rowDates.length > 1 ? rowDates[rowDates.length - 1] : undefined;
+      const dueDay = startDate ? Math.min(31, Math.max(1, Number(startDate.split('-')[2]) || 5)) : undefined;
+
+      return {
+        loanName,
+        loanNumber,
+        principal,
+        emiAmount,
+        tenureMonths,
+        startDate,
+        endDate,
+        dueDay,
+        rows: sortedRows,
+        rawText
+      };
+    } catch (err: any) {
+      if (err?.name === 'PasswordException') {
+        const isWrong = err?.code === 2;
+        return {
+          needsPassword: true,
+          error: isWrong
+            ? 'Incorrect PDF password. Please check and try again.'
+            : 'This PDF is password-protected. Enter the password to unlock and analyze it.',
+          rows: []
+        };
+      }
+      return {
+        error: err?.message || 'Failed to read PDF file.',
+        rows: []
+      };
+    }
+  },
+
+  /**
    * Parse an uploaded EMI amortization schedule PDF to extract month-by-month
    * { index, emi, principal, interest } rows.
    */
   async parseEmiSchedulePdf(
-    file: File
+    file: File,
+    password?: string
   ): Promise<{ index: number; emi: number; principal: number; interest: number }[]> {
-    const buffer = await file.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-    const latinText = new TextDecoder('latin1').decode(bytes);
-
-    const extractedChunks: string[] = [latinText];
-
-    // Also attempt to decompress FlateDecode PDF streams using browser DecompressionStream
-    if (typeof DecompressionStream !== 'undefined') {
-      const streamRegex = /stream[\r\n]+([\s\S]*?)[\r\n]*endstream/g;
-      let m: RegExpExecArray | null;
-      while ((m = streamRegex.exec(latinText)) !== null) {
-        const rawStr = m[1];
-        const startOffset = m.index + m[0].indexOf(rawStr);
-        const slice = bytes.slice(startOffset, startOffset + rawStr.length);
-        try {
-          const ds = new DecompressionStream('deflate');
-          const writer = ds.writable.getWriter();
-          writer.write(slice);
-          writer.close();
-          const decompressed = await new Response(ds.readable).text();
-          extractedChunks.push(decompressed);
-        } catch {
-          // Ignore non-deflate streams
-        }
-      }
-    }
-
-    // Extract text literals from PDF Tj / TJ operators or plain text lines
-    const combinedText = extractedChunks
-      .map(chunk => {
-        const literalMatches = chunk.match(/\(([^()\\]*(?:\\.[^()\\]*)*)\)/g);
-        if (literalMatches && literalMatches.length > 0) {
-          return literalMatches
-            .map(s => s.slice(1, -1).replace(/\\([()\\])/g, '$1'))
-            .join(' ');
-        }
-        return chunk;
-      })
-      .join('\n');
-
-    const rows: { index: number; emi: number; principal: number; interest: number }[] = [];
-    const lines = combinedText.split(/[\r\n]+/);
-    const numRegex = /(?:₹|INR|Rs\.?)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/g;
-
-    lines.forEach(line => {
-      const trimmed = line.trim();
-      if (!trimmed) return;
-      const nums: number[] = [];
-      let nm: RegExpExecArray | null;
-      while ((nm = numRegex.exec(trimmed)) !== null) {
-        const val = Number(nm[1].replace(/,/g, ''));
-        if (!isNaN(val) && val > 0) nums.push(val);
-      }
-      // Look for lines containing [installmentNo, emi, principal, interest] or [installmentNo, principal, interest, emi]
-      if (nums.length >= 4 && Number.isInteger(nums[0]) && nums[0] >= 1 && nums[0] <= 360) {
-        const idx = nums[0];
-        const triplet = nums.slice(1, 4).sort((a, b) => b - a);
-        const emi = Math.round(triplet[0]);
-        const principal = Math.round(triplet[1]);
-        const interest = Math.round(triplet[2]);
-        if (Math.abs(principal + interest - emi) <= Math.max(5, emi * 0.05)) {
-          rows.push({ index: idx, emi, principal, interest });
-        }
-      }
-    });
-
-    const dedup = new Map<number, { index: number; emi: number; principal: number; interest: number }>();
-    rows.forEach(r => dedup.set(r.index, r));
-    return Array.from(dedup.values()).sort((a, b) => a.index - b.index);
+    const analysis = await this.analyzeLoanPdf(file, password);
+    return analysis.rows || [];
   },
 
   /**

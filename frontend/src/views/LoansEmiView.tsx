@@ -239,6 +239,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [loanPdfBreakdown, setLoanPdfBreakdown] = useState<{ index: number; emi: number; principal: number; interest: number }[] | undefined>(undefined);
   const [loanPdfFileName, setLoanPdfFileName] = useState<string>('');
   const [loanPdfParsing, setLoanPdfParsing] = useState<boolean>(false);
+  const [loanPdfFile, setLoanPdfFile] = useState<File | null>(null);
+  const [loanPdfPassword, setLoanPdfPassword] = useState<string>('');
+  const [loanPdfNeedsPassword, setLoanPdfNeedsPassword] = useState<boolean>(false);
+  const [loanPdfError, setLoanPdfError] = useState<string>('');
   const [loanIsForSomeoneElse, setLoanIsForSomeoneElse] = useState<boolean>(false);
   const [loanBorrowerName, setLoanBorrowerName] = useState<string>('');
   const [loanBorrowerPhone, setLoanBorrowerPhone] = useState<string>('');
@@ -701,6 +705,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     setLoanCreditCardType('transaction_emi');
     setLoanPdfBreakdown(undefined);
     setLoanPdfFileName('');
+    setLoanPdfFile(null);
+    setLoanPdfPassword('');
+    setLoanPdfNeedsPassword(false);
+    setLoanPdfError('');
     setLoanAmount('');
     setLoanEmi('');
     setLoanRemaining('');
@@ -744,6 +752,71 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     setEditBorrowerPhone(loan.borrowerPhone || '');
     setEditBorrowerNotes(loan.borrowerNotes || '');
     setIsEditLoanOpen(true);
+  };
+
+  // Analyze uploaded PDF for Add New Loan (supports password-protected PDFs & full auto-fill)
+  const runAddLoanPdfAnalysis = async (file: File, password?: string) => {
+    setLoanPdfFile(file);
+    setLoanPdfFileName(file.name);
+    setLoanPdfParsing(true);
+    setLoanPdfError('');
+    try {
+      const analysis = await loanService.analyzeLoanPdf(file, password);
+      if (analysis.needsPassword) {
+        setLoanPdfNeedsPassword(true);
+        setLoanPdfError(analysis.error || 'This PDF is password-protected. Enter the password to unlock it.');
+        setLoanPdfBreakdown(undefined);
+        return;
+      }
+      if (analysis.error && analysis.rows.length === 0 && !analysis.principal) {
+        setLoanPdfNeedsPassword(false);
+        setLoanPdfError(analysis.error);
+        setLoanPdfBreakdown(undefined);
+        return;
+      }
+
+      setLoanPdfNeedsPassword(false);
+      setLoanPdfError('');
+      setLoanPdfBreakdown(analysis.rows.length > 0 ? analysis.rows : undefined);
+
+      // Auto-populate all loan card fields from the PDF
+      if (analysis.loanName) setLoanName(analysis.loanName);
+      if (analysis.loanNumber) setLoanNumber(analysis.loanNumber);
+      const selectedCard = userCards.find(c => c.id === loanLinkedCardId);
+      if (selectedCard) {
+        setLoanLender(`${selectedCard.name} (EMI)`);
+      } else if (!loanLender.trim()) {
+        setLoanLender('Credit Card EMI');
+      }
+      if (analysis.principal && analysis.principal > 0) {
+        setLoanAmount(String(Math.round(analysis.principal)));
+        setLoanRemaining(String(Math.round(analysis.principal)));
+      }
+      if (analysis.emiAmount && analysis.emiAmount > 0) {
+        setLoanEmi(String(Math.round(analysis.emiAmount)));
+      }
+      if (analysis.dueDay) {
+        setLoanDueDay(analysis.dueDay);
+      }
+      const resolvedStart = analysis.startDate || loanStartDate || getTodayLocalDate();
+      setLoanStartDate(resolvedStart);
+      if (analysis.endDate) {
+        setLoanEndDate(analysis.endDate);
+      } else if (analysis.tenureMonths && analysis.tenureMonths > 0) {
+        const sd = new Date(resolvedStart);
+        if (!isNaN(sd.getTime())) {
+          sd.setMonth(sd.getMonth() + Math.max(0, analysis.tenureMonths - 1));
+          const y = sd.getFullYear();
+          const m = String(sd.getMonth() + 1).padStart(2, '0');
+          const d = String(sd.getDate()).padStart(2, '0');
+          setLoanEndDate(`${y}-${m}-${d}`);
+        }
+      }
+    } catch {
+      setLoanPdfError('Failed to analyze PDF file.');
+    } finally {
+      setLoanPdfParsing(false);
+    }
   };
 
   // Save Edited Loan
@@ -3713,6 +3786,199 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
             </div>
 
             <form onSubmit={handleAddLoanSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {/* Repayment Method at Top for Straight Credit Card / PDF Flow */}
+              <div style={{ padding: '12px 14px', background: 'rgba(99, 102, 241, 0.06)', borderRadius: 10, border: '1px solid var(--border-color)' }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 8 }}>
+                  REPAYMENT METHOD (HOW THIS LOAN IS BILLED / PAID)
+                </label>
+                <div style={{ display: 'flex', gap: 16, marginBottom: loanRepaymentSource === 'credit_card' ? 10 : 0 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', fontWeight: 600 }}>
+                    <input
+                      type="radio"
+                      name="loanRepaymentSource"
+                      value="bank"
+                      checked={loanRepaymentSource === 'bank'}
+                      onChange={() => setLoanRepaymentSource('bank')}
+                    />
+                    <span>🏦 Direct Bank Account</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer', fontWeight: 600 }}>
+                    <input
+                      type="radio"
+                      name="loanRepaymentSource"
+                      value="credit_card"
+                      checked={loanRepaymentSource === 'credit_card'}
+                      onChange={() => setLoanRepaymentSource('credit_card')}
+                    />
+                    <span>💳 Credit Card EMI</span>
+                  </label>
+                </div>
+
+                {loanRepaymentSource === 'credit_card' && (
+                  <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                        SELECT LINKED CREDIT CARD *
+                      </label>
+                      <select
+                        value={loanLinkedCardId}
+                        onChange={e => {
+                          const cid = e.target.value;
+                          setLoanLinkedCardId(cid);
+                          const cardObj = userCards.find(c => c.id === cid);
+                          if (cardObj) {
+                            setLoanLender(`${cardObj.name} (EMI)`);
+                          }
+                        }}
+                        className="modal-select"
+                        required
+                      >
+                        <option value="">-- Choose Credit Card --</option>
+                        {userCards.map(c => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.bank} •••• {c.last4})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                        CREDIT CARD LOAN CATEGORY *
+                      </label>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        <label
+                          style={{
+                            display: 'flex', flexDirection: 'column', gap: 2, cursor: 'pointer',
+                            padding: '8px 10px', borderRadius: 8,
+                            background: loanCreditCardType === 'transaction_emi' ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
+                            border: loanCreditCardType === 'transaction_emi' ? '1px solid #6366F1' : '1px solid var(--border-color)'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                            <input
+                              type="radio"
+                              name="loanCreditCardType"
+                              checked={loanCreditCardType === 'transaction_emi'}
+                              onChange={() => setLoanCreditCardType('transaction_emi')}
+                            />
+                            <span>Transaction EMI</span>
+                          </div>
+                          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', paddingLeft: 18 }}>
+                            Blocks card limit by principal; principal paid tops up limit
+                          </span>
+                        </label>
+                        <label
+                          style={{
+                            display: 'flex', flexDirection: 'column', gap: 2, cursor: 'pointer',
+                            padding: '8px 10px', borderRadius: 8,
+                            background: loanCreditCardType === 'instant' ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
+                            border: loanCreditCardType === 'instant' ? '1px solid #6366F1' : '1px solid var(--border-color)'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                            <input
+                              type="radio"
+                              name="loanCreditCardType"
+                              checked={loanCreditCardType === 'instant'}
+                              onChange={() => setLoanCreditCardType('instant')}
+                            />
+                            <span>Instant Loan</span>
+                          </div>
+                          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', paddingLeft: 18 }}>
+                            Does NOT reduce card limit; monthly EMI bills to card
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+
+                    {loanCreditCardType === 'transaction_emi' && (
+                      <div style={{ padding: '12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed rgba(99, 102, 241, 0.5)' }}>
+                        <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>
+                          UPLOAD EMI PDF (AUTO-FILLS NAME, PRINCIPAL, EMI, DATES &amp; SCHEDULE)
+                        </label>
+                        <input
+                          type="file"
+                          accept=".pdf,application/pdf"
+                          onChange={async e => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            setLoanPdfPassword('');
+                            await runAddLoanPdfAnalysis(file, '');
+                          }}
+                          style={{ fontSize: 12, color: 'var(--text-primary)', width: '100%' }}
+                        />
+
+                        {loanPdfNeedsPassword && loanPdfFile && (
+                          <div style={{ marginTop: 10, padding: '10px', borderRadius: 8, background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.35)' }}>
+                            <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#F59E0B', marginBottom: 6 }}>
+                              🔒 PDF PASSWORD REQUIRED
+                            </label>
+                            <div style={{ display: 'flex', gap: 8 }}>
+                              <input
+                                type="password"
+                                placeholder="Enter PDF password..."
+                                value={loanPdfPassword}
+                                onChange={e => setLoanPdfPassword(e.target.value)}
+                                className="modal-input"
+                                style={{ flex: 1, fontSize: 12 }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => runAddLoanPdfAnalysis(loanPdfFile, loanPdfPassword)}
+                                disabled={loanPdfParsing || !loanPdfPassword}
+                                style={{
+                                  padding: '6px 12px',
+                                  borderRadius: 8,
+                                  border: 'none',
+                                  background: '#6366F1',
+                                  color: '#FFF',
+                                  fontWeight: 700,
+                                  fontSize: 12,
+                                  cursor: loanPdfParsing || !loanPdfPassword ? 'not-allowed' : 'pointer',
+                                  opacity: loanPdfParsing || !loanPdfPassword ? 0.6 : 1
+                                }}
+                              >
+                                {loanPdfParsing ? 'Unlocking...' : 'Unlock & Read'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {loanPdfError && (
+                          <span style={{ fontSize: 11, color: '#EF4444', marginTop: 6, display: 'block', fontWeight: 600 }}>
+                            {loanPdfError}
+                          </span>
+                        )}
+
+                        {loanPdfParsing && !loanPdfNeedsPassword && (
+                          <span style={{ fontSize: 11, color: '#6366F1', marginTop: 6, display: 'block', fontWeight: 600 }}>
+                            Analyzing PDF &amp; preparing loan card details...
+                          </span>
+                        )}
+
+                        {!loanPdfParsing && !loanPdfNeedsPassword && loanPdfFileName && !loanPdfError && (
+                          <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 6, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', fontSize: 11, color: '#10B981', fontWeight: 600 }}>
+                            ✓ PDF Analyzed ({loanPdfFileName}) — Loan card fields auto-filled!
+                            {loanPdfBreakdown && loanPdfBreakdown.length > 0 && (
+                              <span style={{ display: 'block', marginTop: 2 }}>
+                                Extracted {loanPdfBreakdown.length} EMI rows (Month 1 Principal: {currencyService.format(loanPdfBreakdown[0].principal)}, Interest: {currencyService.format(loanPdfBreakdown[0].interest)})
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <span style={{ fontSize: 11, color: '#10B981', display: 'block' }}>
+                      {loanCreditCardType === 'instant'
+                        ? '✓ Instant Loan: Card available limit remains untouched. Monthly EMI automatically bills to the card on the due date.'
+                        : '✓ Transaction EMI: Available limit reduces by unpaid principal and tops up strictly by the Principal portion as each EMI/bill is paid.'}
+                    </span>
+                  </div>
+                )}
+              </div>
+
               {/* Row 1: Loan Name & Loan Number */}
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', gap: 12 }}>
                 <div style={{ minWidth: 0 }}>
@@ -3869,158 +4135,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4, display: 'block' }}>
                   If you already paid past EMIs before entering this loan, enter the months count here so they are marked Paid without creating duplicate transactions.
                 </span>
-              </div>
-
-              {/* Repayment Source: Direct Bank Account vs Credit Card EMI */}
-              <div style={{ padding: '10px 12px', background: 'rgba(255, 255, 255, 0.03)', borderRadius: 8, border: '1px solid var(--border-color)' }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>
-                  REPAYMENT METHOD (HOW THIS LOAN IS BILLED / PAID)
-                </label>
-                <div style={{ display: 'flex', gap: 14, marginBottom: loanRepaymentSource === 'credit_card' ? 10 : 0 }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
-                    <input
-                      type="radio"
-                      name="loanRepaymentSource"
-                      value="bank"
-                      checked={loanRepaymentSource === 'bank'}
-                      onChange={() => setLoanRepaymentSource('bank')}
-                    />
-                    <span>🏦 Direct Bank Account</span>
-                  </label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
-                    <input
-                      type="radio"
-                      name="loanRepaymentSource"
-                      value="credit_card"
-                      checked={loanRepaymentSource === 'credit_card'}
-                      onChange={() => setLoanRepaymentSource('credit_card')}
-                    />
-                    <span>💳 Credit Card EMI</span>
-                  </label>
-                </div>
-
-                {loanRepaymentSource === 'credit_card' && (
-                  <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div>
-                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                        SELECT LINKED CREDIT CARD *
-                      </label>
-                      <select
-                        value={loanLinkedCardId}
-                        onChange={e => setLoanLinkedCardId(e.target.value)}
-                        className="modal-select"
-                        required
-                      >
-                        <option value="">-- Choose Credit Card --</option>
-                        {userCards.map(c => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.bank} •••• {c.last4})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
-                        CREDIT CARD LOAN CATEGORY *
-                      </label>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                        <label
-                          style={{
-                            display: 'flex', flexDirection: 'column', gap: 2, cursor: 'pointer',
-                            padding: '8px 10px', borderRadius: 8,
-                            background: loanCreditCardType === 'transaction_emi' ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
-                            border: loanCreditCardType === 'transaction_emi' ? '1px solid #6366F1' : '1px solid var(--border-color)'
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
-                            <input
-                              type="radio"
-                              name="loanCreditCardType"
-                              checked={loanCreditCardType === 'transaction_emi'}
-                              onChange={() => setLoanCreditCardType('transaction_emi')}
-                            />
-                            <span>Transaction EMI</span>
-                          </div>
-                          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', paddingLeft: 18 }}>
-                            Blocks card limit by principal; principal paid tops up limit
-                          </span>
-                        </label>
-                        <label
-                          style={{
-                            display: 'flex', flexDirection: 'column', gap: 2, cursor: 'pointer',
-                            padding: '8px 10px', borderRadius: 8,
-                            background: loanCreditCardType === 'instant' ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
-                            border: loanCreditCardType === 'instant' ? '1px solid #6366F1' : '1px solid var(--border-color)'
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
-                            <input
-                              type="radio"
-                              name="loanCreditCardType"
-                              checked={loanCreditCardType === 'instant'}
-                              onChange={() => setLoanCreditCardType('instant')}
-                            />
-                            <span>Instant Loan</span>
-                          </div>
-                          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', paddingLeft: 18 }}>
-                            Does NOT reduce card limit; monthly EMI bills to card
-                          </span>
-                        </label>
-                      </div>
-                    </div>
-
-                    {loanCreditCardType === 'transaction_emi' && (
-                      <div style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed var(--border-color)' }}>
-                        <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
-                          UPLOAD EMI AMORTIZATION PDF (OPTIONAL — AUTO-READS PRINCIPAL &amp; INTEREST)
-                        </label>
-                        <input
-                          type="file"
-                          accept=".pdf,application/pdf"
-                          onChange={async e => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            setLoanPdfParsing(true);
-                            try {
-                              const rows = await loanService.parseEmiSchedulePdf(file);
-                              setLoanPdfFileName(file.name);
-                              if (rows.length > 0) {
-                                setLoanPdfBreakdown(rows);
-                                if (!loanEmi && rows[0].emi > 0) {
-                                  setLoanEmi(String(rows[0].emi));
-                                }
-                              } else {
-                                setLoanPdfBreakdown(undefined);
-                                setBannerMsg({ type: 'error', text: `Could not auto-detect Principal/Interest rows in "${file.name}". Standard amortization will be used.` });
-                                setTimeout(() => setBannerMsg(null), 4000);
-                              }
-                            } catch {
-                              setLoanPdfBreakdown(undefined);
-                            } finally {
-                              setLoanPdfParsing(false);
-                            }
-                          }}
-                          style={{ fontSize: 12, color: 'var(--text-primary)', width: '100%' }}
-                        />
-                        {loanPdfParsing && (
-                          <span style={{ fontSize: 11, color: '#6366F1', marginTop: 4, display: 'block' }}>Parsing PDF schedule...</span>
-                        )}
-                        {!loanPdfParsing && loanPdfBreakdown && loanPdfBreakdown.length > 0 && (
-                          <span style={{ fontSize: 11, color: '#10B981', marginTop: 4, display: 'block', fontWeight: 600 }}>
-                            ✓ Extracted {loanPdfBreakdown.length} EMI rows from {loanPdfFileName} (Month 1 Principal: {currencyService.format(loanPdfBreakdown[0].principal)}, Interest: {currencyService.format(loanPdfBreakdown[0].interest)})
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    <span style={{ fontSize: 11, color: '#10B981', display: 'block' }}>
-                      {loanCreditCardType === 'instant'
-                        ? '✓ Instant Loan: Card available limit remains untouched. Monthly EMI automatically bills to the card on the due date.'
-                        : '✓ Transaction EMI: Available limit reduces by unpaid principal and tops up strictly by the Principal portion as each EMI/bill is paid.'}
-                    </span>
-                  </div>
-                )}
               </div>
 
               {/* Third-Party Loan Toggle & Beneficiary Details (Placed prominently right after Repayment Method) */}
