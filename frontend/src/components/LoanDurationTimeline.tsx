@@ -99,7 +99,21 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
     return () => observer.disconnect();
   }, []);
 
-  // Replay smooth drawing animation whenever range filter changes
+  // Replay smooth drawing animation whenever filtered loans list actually changes
+  const loansSignature = useMemo(() => loans.map(l => l.id).join('|'), [loans]);
+  const prevSigRef = useRef<string>(loansSignature);
+  useEffect(() => {
+    if (prevSigRef.current === loansSignature) return;
+    prevSigRef.current = loansSignature;
+    if (!animVisible) return;
+    setAnimKey(k => k + 1);
+    setAnimVisible(false);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => setAnimVisible(true));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loansSignature]);
+
   const handleRangeChange = (next: TimelineRange) => {
     setRange(next);
     setAnimVisible(false);
@@ -591,6 +605,7 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left' }}>
                 <th style={{ padding: '10px 12px', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Loan</th>
+                <th style={{ padding: '10px 12px', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Lender</th>
                 <th style={{ padding: '10px 12px', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Start Date</th>
                 <th style={{ padding: '10px 12px', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>End Date</th>
                 <th style={{ padding: '10px 12px', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Principal Amount</th>
@@ -617,6 +632,9 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                         <span style={{ width: 9, height: 9, borderRadius: '50%', background: item.color, flexShrink: 0 }} />
                         <span>{item.loan.name}</span>
                       </span>
+                    </td>
+                    <td style={{ padding: '11px 12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                      {item.loan.lender || '—'}
                     </td>
                     <td style={{ padding: '11px 12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                       {formatMonthYear(item.start)}
