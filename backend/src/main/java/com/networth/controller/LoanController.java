@@ -19,12 +19,27 @@ public class LoanController {
     @Autowired
     private LoanRepository loanRepository;
 
+    private String normalizeLoanName(String name) {
+        if (name == null) return "Loan";
+        if (name.matches("(?i).*\\bcc\\s*trans\\.?\\s*convert\\s*to\\s*emi\\b.*")) {
+            return name.replaceAll("(?i)\\bcc\\s*trans\\.?\\s*convert\\s*to\\s*emi\\b", "CC Transactions convert to EMI");
+        }
+        return name;
+    }
+
     @GetMapping
     public ResponseEntity<Map<String, Object>> getLoans(@AuthenticationPrincipal UserPrincipal principal) {
         if (principal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "message", "Unauthorized"));
         }
         List<Loan> loans = loanRepository.findByUserIdOrderByCreatedAtAsc(principal.getId());
+        for (Loan loan : loans) {
+            String normalized = normalizeLoanName(loan.getName());
+            if (!normalized.equals(loan.getName())) {
+                loan.setName(normalized);
+                loanRepository.save(loan);
+            }
+        }
         return ResponseEntity.ok(Map.of("success", true, "data", loans));
     }
 
@@ -259,7 +274,7 @@ public class LoanController {
             Loan loan = Loan.builder()
                     .id(id)
                     .userId(principal.getId())
-                    .name((String) body.getOrDefault("name", "Loan"))
+                    .name(normalizeLoanName((String) body.getOrDefault("name", "Loan")))
                     .loanNumber((String) body.get("loanNumber"))
                     .lender((String) body.getOrDefault("lender", "Lender"))
                     .principal(principalAmt)

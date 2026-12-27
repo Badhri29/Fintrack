@@ -416,7 +416,23 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          setLoans(parsed);
+          let changed = false;
+          const normalized = parsed.map((l: LoanModel) => {
+            if (typeof l?.name === 'string' && /\bcc\s*trans\.?\s*convert\s*to\s*emi\b/i.test(l.name)) {
+              const updatedName = l.name.replace(/\bcc\s*trans\.?\s*convert\s*to\s*emi\b/gi, 'CC Transactions convert to EMI');
+              if (updatedName !== l.name) {
+                changed = true;
+                return { ...l, name: updatedName };
+              }
+            }
+            return l;
+          });
+          if (changed) {
+            try {
+              localStorage.setItem(storageKey, JSON.stringify(normalized));
+            } catch {}
+          }
+          setLoans(normalized);
           fetchTransactions();
           return;
         }
