@@ -914,9 +914,17 @@ export const CreditCardsView: React.FC = () => {
       const pay = map[c.name].payments;
       const emi = map[c.name].activeLoanEmis || 0;
       const manualOut = map[c.name].manualOutstanding || 0;
-      const billedOutstanding = Math.max(0, p + emi + manualOut - pay);
       const billedPrin = map[c.name].billedLoanPrincipal || 0;
-      const unbilledPrincipal = Math.max(0, (map[c.name].blockedLoanPrincipal || 0) - billedPrin);
+      const fullBlockedLoanPrincipal = map[c.name].blockedLoanPrincipal || 0;
+      // When the user enters Manual Outstanding (e.g., real statement balance from bank app),
+      // it already includes any currently billed EMI — so do NOT double-count `activeLoanEmis`
+      // or subtract `billedPrin` from `fullBlockedLoanPrincipal`.
+      const billedOutstanding = manualOut > 0
+        ? Math.max(0, p + manualOut - pay)
+        : Math.max(0, p + emi - pay);
+      const unbilledPrincipal = manualOut > 0
+        ? Math.max(0, fullBlockedLoanPrincipal)
+        : Math.max(0, fullBlockedLoanPrincipal - billedPrin);
       // Transaction EMI unpaid principal physically blocks the card's real available limit
       // regardless of the utilization toggle; personal spends & manual outstanding also deduct from it.
       const netWithBlockedLoans = Math.max(0, billedOutstanding + unbilledPrincipal);
