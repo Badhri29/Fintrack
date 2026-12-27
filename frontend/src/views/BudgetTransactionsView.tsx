@@ -6367,13 +6367,13 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   }
 
   return (
-    <main className="budget-planning-page" style={{ paddingBottom: 60 }}>
+    <main className="budget-planning-page" style={{ paddingTop: 14, paddingBottom: 60 }}>
       {/* SECTION 1: BUDGET PLANNER */}
       {(viewMode === 'combined' || viewMode === 'budget') && (
         <section
           ref={budgetSectionRef}
           id="budget-planner-section"
-          style={{ marginBottom: viewMode === 'combined' ? 40 : 0 }}
+          style={{ marginBottom: viewMode === 'combined' ? 24 : 0 }}
         >
           {/* Sticky Header for Planner controls */}
           <div className="sticky-section-header budget-section-sticky-bar">
