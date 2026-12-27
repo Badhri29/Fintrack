@@ -2087,7 +2087,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     <div
                       key={loan.id}
                       id={`loan-card-${loan.id}`}
-                      className="summary-card loan-card-item"
+                      className={`summary-card loan-card-item${isSelected ? ' is-selected' : ''}`}
                       onClick={e => handleSelectLoan(loan.id, e.ctrlKey || e.metaKey)}
                       onMouseEnter={() => setHoveredLoanCardId(loan.id)}
                       onMouseLeave={() => setHoveredLoanCardId(null)}

@@ -302,6 +302,18 @@
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05) !important;
 }
 
+.summary-card.loan-card-item.is-selected {
+  background: linear-gradient(145deg, rgba(99, 102, 241, 0.16) 0%, rgba(129, 140, 248, 0.08) 100%) !important;
+  border: 2px solid #6366F1 !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22), 0 8px 24px rgba(99, 102, 241, 0.14) !important;
+}
+
+[data-theme="light"] .summary-card.loan-card-item.is-selected {
+  background: linear-gradient(145deg, #EEF2FF 0%, #F5F3FF 100%) !important;
+  border: 2px solid #6366F1 !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18), 0 8px 24px rgba(99, 102, 241, 0.12) !important;
+}
+
 .no-scrollbar::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
 .no-scrollbar { -ms-overflow-style: none !important; scrollbar-width: none !important; }
 
