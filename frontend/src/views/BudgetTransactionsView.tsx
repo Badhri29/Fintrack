@@ -6437,8 +6437,43 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
           id="transactions-ledger-section"
         >
           {/* Sticky Header for Transactions controls */}
-          <div className="sticky-section-header transactions-section-sticky-bar">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div className="sticky-section-header transactions-section-sticky-bar" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
+              {/* Row 1: Transactions Title */}
+              <div
+                className="section-title-clickable"
+                onClick={() => scrollToSection('transactions')}
+                title="Click to scroll to start of Transactions"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  padding: '2px 4px',
+                  borderRadius: 8,
+                }}
+              >
+                <div
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 6,
+                    background: 'rgba(16, 185, 129, 0.15)',
+                    color: 'var(--accent-green)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <ReceiptText size={16} />
+                </div>
+                <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Transactions
+                </span>
+              </div>
+
+              {/* Row 2: Overall / Credit Card / Loan & EMI Toggle */}
               <div className="segmented-control" style={{ padding: 2, display: 'inline-flex', gap: 3 }}>
                 {[
                   { id: 'overall', label: 'Overall Transactions', count: scopeCounts.overall },
@@ -6479,51 +6514,6 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                     </button>
                   );
                 })}
-              </div>
-
-              <div
-                className="section-title-clickable"
-                onClick={() => scrollToSection('transactions')}
-                title="Click to scroll to start of Transactions"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                  padding: '4px 8px',
-                  borderRadius: 8,
-                }}
-              >
-                <div
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 6,
-                    background: 'rgba(16, 185, 129, 0.15)',
-                    color: 'var(--accent-green)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <ReceiptText size={16} />
-                </div>
-                <div>
-                  <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
-                    Transactions Ledger
-                  </span>
-                  <span
-                    className="transactions-subtext"
-                    style={{
-                      fontSize: 12,
-                      color: 'var(--text-secondary)',
-                      marginLeft: 8,
-                    }}
-                  >
-                    Search, filter, and track individual income & expense items
-                  </span>
-                </div>
               </div>
             </div>
 
