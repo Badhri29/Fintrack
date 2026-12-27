@@ -1893,8 +1893,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 display: 'flex',
                 flexDirection: 'column',
                 maxHeight: 'calc(100vh - 96px)',
-                minHeight: selectedLoan && selectedLoanMetrics ? 'auto' : 440,
-                height: selectedLoan && selectedLoanMetrics ? 'calc(100vh - 96px)' : 'auto',
+                height: 'calc(100vh - 96px)',
                 overflow: 'hidden',
                 boxShadow: isLight
                   ? '0 10px 30px rgba(15, 23, 42, 0.08)'
