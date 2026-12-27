@@ -746,9 +746,21 @@ export const loanService = {
           : undefined;
       const tenureMonths = sortedRows.length > 0 ? sortedRows.length : (tenureFromHeader ?? estimatedTenure);
 
-      const loanNumber = extractTextField([
-        /(?:Loan\s*(?:Account\s*)?(?:No|Number|ID|Ref)|Booking\s*(?:Ref(?:erence)?\s*)?(?:No|ID)|Reference\s*(?:No|Number|ID)|Transaction\s*Ref(?:erence)?\s*(?:No|ID)|Service\s*Request\s*(?:No|ID)|SR\s*No|Ref\.?\s*No|ARN|LAN)\s*[:\-]?\s*([A-Z0-9\/\-_]{4,28})/i
-      ]);
+      const loanNumberPatterns = [
+        /(?:Loan\s*(?:Account\s*|Ref(?:erence)?\s*)?(?:No\.?|Number|ID|Ref\.?)|Booking\s*(?:Ref(?:erence)?\s*)?(?:No\.?|Number|ID)|EMI\s*(?:Ref(?:erence)?\s*)?(?:No\.?|Number|ID)|Reference\s*(?:No\.?|Number|ID)|Transaction\s*Ref(?:erence)?\s*(?:No\.?|Number|ID)|Service\s*Request\s*(?:No\.?|Number|ID)|SR\s*No\.?|Ref\.?\s*No\.?|Deal\s*ID|ARN|LAN)\s*[:\-#]?\s*([A-Z0-9\/\-_]{4,28})/gi
+      ];
+      let loanNumber: string | undefined;
+      for (const pat of loanNumberPatterns) {
+        let m: RegExpExecArray | null;
+        while ((m = pat.exec(rawText)) !== null) {
+          const candidate = (m[1] || '').trim();
+          if (candidate.length >= 4 && /\d/.test(candidate)) {
+            loanNumber = candidate;
+            break;
+          }
+        }
+        if (loanNumber) break;
+      }
 
       const rawName = extractTextField([
         /(?:Merchant\s*Name|Product\s*Name|Loan\s*Name|Loan\s*Type|Transaction\s*Description|Narration|Description|Particulars)\s*[:\-]?\s*([^\n\r]{3,55})/i

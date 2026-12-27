@@ -4249,7 +4249,11 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
 
                                   {isReady && item.analysis && (
                                     <div style={{ fontSize: 11, color: '#10B981', marginTop: 6, fontWeight: 600 }}>
-                                      ✓ {item.analysis.loanName || 'Loan'} • Principal: {currencyService.format(item.analysis.principal || 0)} • EMI: {currencyService.format(item.analysis.emiAmount || 0)} • {item.analysis.rows.length || item.analysis.tenureMonths || 0} months
+                                      ✓ {item.analysis.loanName || 'Loan'}
+                                      {item.analysis.loanNumber ? ` • Ref: ${item.analysis.loanNumber}` : ''}
+                                      {' • '}Principal: {currencyService.format(item.analysis.principal || 0)}
+                                      {' • '}EMI: {currencyService.format(item.analysis.emiAmount || 0)}
+                                      {' • '}{item.analysis.rows.length || item.analysis.tenureMonths || 0} months
                                     </div>
                                   )}
                                 </div>
