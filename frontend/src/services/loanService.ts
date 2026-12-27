@@ -139,7 +139,12 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
     : Math.max(0, loan.principal - (completedEmis * emi));
 
   const remainingEmis = Math.max(0, totalEmis - completedEmis);
-  const totalInterest = calculateLoanInterestAmount(loan.principal, emi, totalEmis);
+  const breakdownInterestSum = Array.isArray(loan.amortizationBreakdown) && loan.amortizationBreakdown.length > 0
+    ? Math.round(loan.amortizationBreakdown.reduce((s, r) => s + (Number(r.interest) || 0), 0))
+    : 0;
+  const totalInterest = breakdownInterestSum > 0
+    ? breakdownInterestSum
+    : calculateLoanInterestAmount(loan.principal, emi, totalEmis);
   const totalPayable = loan.principal + totalInterest;
   const paidPrincipal = Math.max(0, loan.principal - remaining);
   const paidPct = loan.principal > 0 ? Math.min(100, Math.max(0, Math.round((paidPrincipal / loan.principal) * 100))) : 100;
@@ -609,79 +614,7 @@ export const loanService = {
 
       const rawText = allLines.join('\n');
 
-      // 1. Extract month-by-month EMI / Principal / Interest rows
-      const rows: { index: number; emi: number; principal: number; interest: number }[] = [];
-      const rowDates: string[] = [];
-      const dateRegex = /\b(\d{4}-\d{2}-\d{2}|\d{2}[\/\-]\d{2}[\/\-]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})\b/;
-
-      const parseDateToIso = (raw: string): string | null => {
-        const s = raw.trim();
-        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-        const dmy = s.match(/^(\d{2})[\/\-](\d{2})[\/\-](\d{2,4})$/);
-        if (dmy) {
-          const yr = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
-          return `${yr}-${dmy[2]}-${dmy[1]}`;
-        }
-        const parsed = new Date(s);
-        if (!isNaN(parsed.getTime())) {
-          const y = parsed.getFullYear();
-          const m = String(parsed.getMonth() + 1).padStart(2, '0');
-          const d = String(parsed.getDate()).padStart(2, '0');
-          return `${y}-${m}-${d}`;
-        }
-        return null;
-      };
-
-      const numRegex = /(?:₹|INR|Rs\.?)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/g;
-      let autoIdx = 1;
-
-      for (const line of allLines) {
-        const dm = line.match(dateRegex);
-        const lineWithoutDates = line.replace(/\b\d{4}-\d{2}-\d{2}\b|\b\d{2}[\/\-]\d{2}[\/\-]\d{2,4}\b/g, ' ');
-        const nums: number[] = [];
-        let nm: RegExpExecArray | null;
-        numRegex.lastIndex = 0;
-        while ((nm = numRegex.exec(lineWithoutDates)) !== null) {
-          const val = Number(nm[1].replace(/,/g, ''));
-          if (!isNaN(val) && val > 0) nums.push(val);
-        }
-
-        // Case A: [installmentNo, emi, principal, interest, ...]
-        let matched = false;
-        if (nums.length >= 4 && Number.isInteger(nums[0]) && nums[0] >= 1 && nums[0] <= 360) {
-          const idx = nums[0];
-          const triplet = nums.slice(1, 4).sort((a, b) => b - a);
-          const emi = Math.round(triplet[0]);
-          const principal = Math.round(triplet[1]);
-          const interest = Math.round(triplet[2]);
-          if (emi > 0 && Math.abs(principal + interest - emi) <= Math.max(5, emi * 0.05)) {
-            rows.push({ index: idx, emi, principal, interest });
-            if (dm) {
-              const iso = parseDateToIso(dm[1]);
-              if (iso) rowDates.push(iso);
-            }
-            matched = true;
-          }
-        }
-        // Case B: [date, emi, principal, interest, ...] without explicit integer index
-        if (!matched && dm && nums.length >= 3) {
-          const triplet = nums.slice(0, 3).sort((a, b) => b - a);
-          const emi = Math.round(triplet[0]);
-          const principal = Math.round(triplet[1]);
-          const interest = Math.round(triplet[2]);
-          if (emi > 0 && Math.abs(principal + interest - emi) <= Math.max(5, emi * 0.05)) {
-            rows.push({ index: autoIdx++, emi, principal, interest });
-            const iso = parseDateToIso(dm[1]);
-            if (iso) rowDates.push(iso);
-          }
-        }
-      }
-
-      const dedup = new Map<number, { index: number; emi: number; principal: number; interest: number }>();
-      rows.forEach(r => dedup.set(r.index, r));
-      const sortedRows = Array.from(dedup.values()).sort((a, b) => a.index - b.index);
-
-      // 2. Extract summary fields from header lines
+      // 1. Extract summary numbers first so row-matching can prefer triplets matching header EMI
       const extractNumberField = (patterns: RegExp[]): number | undefined => {
         for (const p of patterns) {
           const m = rawText.match(p);
@@ -704,34 +637,133 @@ export const loanService = {
         return undefined;
       };
 
-      const sumRowsPrincipal = sortedRows.reduce((s, r) => s + r.principal, 0);
-      const principal =
-        extractNumberField([
-          /(?:Loan\s*Amount|Principal\s*Amount|Converted\s*Amount|Sanctioned\s*Amount|Transaction\s*Amount|Total\s*Principal)\s*[:\-]?\s*(?:₹|INR|Rs\.?)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i
-        ]) ?? (sumRowsPrincipal > 0 ? sumRowsPrincipal : undefined);
+      const headerPrincipal = extractNumberField([
+        /(?:Loan\s*Amount|Principal\s*Amount|Converted\s*Amount|Sanctioned\s*Amount|Transaction\s*Amount|Total\s*Principal|Amount\s*Financed)\s*[:\-]?\s*(?:₹|INR|Rs\.?)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i
+      ]);
+      const headerEmi = extractNumberField([
+        /(?:EMI\s*Amount|Monthly\s*EMI|Monthly\s*Installment|Installment\s*Amount|EMI)\s*[:\-]?\s*(?:₹|INR|Rs\.?)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i
+      ]);
 
-      const emiAmount =
-        extractNumberField([
-          /(?:EMI\s*Amount|Monthly\s*EMI|Monthly\s*Installment|Installment\s*Amount)\s*[:\-]?\s*(?:₹|INR|Rs\.?)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/i
-        ]) ?? (sortedRows.length > 0 ? sortedRows[0].emi : undefined);
+      // 2. Extract month-by-month EMI / Principal / Interest rows
+      const rows: { index: number; emi: number; principal: number; interest: number }[] = [];
+      const rowDates: string[] = [];
+      const dateRegex = /\b(\d{4}[-/]\d{2}[-/]\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}[-\s]+[A-Za-z]{3,9}[-\s,]+\d{2,4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{2,4})\b/;
+      const stripDatesRegex = /\b(\d{4}[-/]\d{2}[-/]\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}[-\s]+[A-Za-z]{3,9}[-\s,]+\d{2,4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{2,4})\b/g;
+
+      const parseDateToIso = (raw: string): string | null => {
+        const s = raw.trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        const ymdSlash = s.match(/^(\d{4})\/(\d{2})\/(\d{2})$/);
+        if (ymdSlash) return `${ymdSlash[1]}-${ymdSlash[2]}-${ymdSlash[3]}`;
+        const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+        if (dmy) {
+          const yr = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
+          return `${yr}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+        }
+        const parsed = new Date(s);
+        if (!isNaN(parsed.getTime())) {
+          const y = parsed.getFullYear();
+          const m = String(parsed.getMonth() + 1).padStart(2, '0');
+          const d = String(parsed.getDate()).padStart(2, '0');
+          return `${y}-${m}-${d}`;
+        }
+        return null;
+      };
+
+      const numRegex = /(?:₹|INR|Rs\.?)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/g;
+      let autoIdx = 1;
+
+      const findBestTriplet = (candidates: number[]): { emi: number; principal: number; interest: number } | null => {
+        if (candidates.length < 3) return null;
+        let best: { emi: number; principal: number; interest: number; score: number } | null = null;
+        for (let i = 0; i < candidates.length; i++) {
+          for (let j = i + 1; j < candidates.length; j++) {
+            for (let k = j + 1; k < candidates.length; k++) {
+              const sorted = [candidates[i], candidates[j], candidates[k]].sort((a, b) => b - a);
+              const emi = Math.round(sorted[0]);
+              const principal = Math.round(sorted[1]);
+              const interest = Math.round(sorted[2]);
+              if (emi < 50) continue;
+              const diff = Math.abs(principal + interest - emi);
+              if (diff <= Math.max(10, emi * 0.05)) {
+                let score = diff;
+                if (headerEmi && Math.abs(emi - headerEmi) <= Math.max(15, headerEmi * 0.05)) {
+                  score -= 1000;
+                }
+                if (!best || score < best.score) {
+                  best = { emi, principal, interest, score };
+                }
+              }
+            }
+          }
+        }
+        return best ? { emi: best.emi, principal: best.principal, interest: best.interest } : null;
+      };
+
+      for (const line of allLines) {
+        const dm = line.match(dateRegex);
+        const lineWithoutDates = line.replace(stripDatesRegex, ' ');
+        const nums: number[] = [];
+        let nm: RegExpExecArray | null;
+        numRegex.lastIndex = 0;
+        while ((nm = numRegex.exec(lineWithoutDates)) !== null) {
+          const val = Number(nm[1].replace(/,/g, ''));
+          if (!isNaN(val) && val >= 0) nums.push(val);
+        }
+
+        const hasLeadingIdx = nums.length >= 4 && Number.isInteger(nums[0]) && nums[0] >= 1 && nums[0] <= 360;
+        const idx = hasLeadingIdx ? nums[0] : (dm ? autoIdx : -1);
+        const candidateNums = hasLeadingIdx ? nums.slice(1) : (dm ? nums : []);
+        const triplet = findBestTriplet(candidateNums);
+
+        if (triplet && idx > 0) {
+          if (!hasLeadingIdx) autoIdx++;
+          rows.push({ index: idx, emi: triplet.emi, principal: triplet.principal, interest: triplet.interest });
+          if (dm) {
+            const iso = parseDateToIso(dm[1]);
+            if (iso) rowDates.push(iso);
+          }
+        }
+      }
+
+      const dedup = new Map<number, { index: number; emi: number; principal: number; interest: number }>();
+      rows.forEach(r => dedup.set(r.index, r));
+      const sortedRows = Array.from(dedup.values()).sort((a, b) => a.index - b.index);
+
+      const sumRowsPrincipal = sortedRows.reduce((s, r) => s + r.principal, 0);
+      const principal = headerPrincipal ?? (sumRowsPrincipal > 0 ? sumRowsPrincipal : undefined);
+      const emiAmount = headerEmi ?? (sortedRows.length > 0 ? sortedRows[0].emi : undefined);
 
       const tenureFromHeader = extractNumberField([
-        /(?:Tenure|No\.?\s*of\s*EMIs|Installments|Duration)\s*[:\-]?\s*(\d{1,3})\s*(?:Months|EMIs)?/i
+        /(?:Loan\s*Tenure|EMI\s*Tenure|Tenure|No\.?\s*of\s*EMIs|No\.?\s*of\s*Installments|Installments|Duration)\s*(?:\(Months\))?\s*[:\-]?\s*(\d{1,3})\s*(?:Months|EMIs|Installments)?/i,
+        /\b(\d{1,3})\s*(?:Months|EMIs)\b/i
       ]);
       const tenureMonths = sortedRows.length > 0 ? sortedRows.length : tenureFromHeader;
 
       const loanNumber = extractTextField([
-        /(?:Loan\s*(?:Account\s*)?(?:No|Number|ID)|Reference\s*(?:No|ID)|Booking\s*ID|ARN|LAN)\s*[:\-]?\s*([A-Z0-9\-_]{4,24})/i
+        /(?:Loan\s*(?:Account\s*)?(?:No|Number|ID|Ref)|Booking\s*(?:Ref(?:erence)?\s*)?(?:No|ID)|Reference\s*(?:No|Number|ID)|Transaction\s*Ref(?:erence)?\s*(?:No|ID)|Service\s*Request\s*(?:No|ID)|SR\s*No|Ref\.?\s*No|ARN|LAN)\s*[:\-]?\s*([A-Z0-9\/\-_]{4,28})/i
       ]);
 
       const rawName = extractTextField([
-        /(?:Merchant\s*Name|Product\s*Name|Loan\s*Name|Transaction\s*Description|Description|Particulars)\s*[:\-]?\s*([^\n\r]{3,50})/i
+        /(?:Merchant\s*Name|Product\s*Name|Loan\s*Name|Loan\s*Type|Transaction\s*Description|Narration|Description|Particulars)\s*[:\-]?\s*([^\n\r]{3,55})/i
       ]);
       const fallbackFileName = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
       const loanName = rawName || fallbackFileName || 'Credit Card EMI Loan';
 
-      const startDate = rowDates.length > 0 ? rowDates[0] : undefined;
-      const endDate = rowDates.length > 1 ? rowDates[rowDates.length - 1] : undefined;
+      const headerStartRaw = extractTextField([
+        /(?:First\s*EMI\s*Date|EMI\s*Start\s*Date|Start\s*Date|Booking\s*Date|Transaction\s*Date|Loan\s*Date|Due\s*Date)\s*[:\-]?\s*(\d{4}[-/]\d{2}[-/]\d{2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}[-\s]+[A-Za-z]{3,9}[-\s,]+\d{2,4})/i
+      ]);
+      const headerStartIso = headerStartRaw ? parseDateToIso(headerStartRaw) : null;
+      const startDate = rowDates.length > 0 ? rowDates[0] : (headerStartIso || undefined);
+
+      let endDate = rowDates.length > 1 ? rowDates[rowDates.length - 1] : undefined;
+      if (!endDate && startDate && tenureMonths && tenureMonths > 1) {
+        const sd = new Date(startDate);
+        if (!isNaN(sd.getTime())) {
+          sd.setMonth(sd.getMonth() + (tenureMonths - 1));
+          endDate = `${sd.getFullYear()}-${String(sd.getMonth() + 1).padStart(2, '0')}-${String(sd.getDate()).padStart(2, '0')}`;
+        }
+      }
       const dueDay = startDate ? Math.min(31, Math.max(1, Number(startDate.split('-')[2]) || 5)) : undefined;
 
       return {

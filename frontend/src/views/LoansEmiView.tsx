@@ -275,6 +275,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [editPdfBreakdown, setEditPdfBreakdown] = useState<{ index: number; emi: number; principal: number; interest: number }[] | undefined>(undefined);
   const [editPdfFileName, setEditPdfFileName] = useState<string>('');
   const [editPdfParsing, setEditPdfParsing] = useState<boolean>(false);
+  const [editPdfFile, setEditPdfFile] = useState<File | null>(null);
+  const [editPdfPassword, setEditPdfPassword] = useState<string>('');
+  const [editPdfError, setEditPdfError] = useState<string>('');
   const [editIsForSomeoneElse, setEditIsForSomeoneElse] = useState<boolean>(false);
   const [editBorrowerName, setEditBorrowerName] = useState<string>('');
   const [editBorrowerPhone, setEditBorrowerPhone] = useState<string>('');
@@ -833,6 +836,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     setEditCreditCardLoanType(loan.creditCardLoanType || (loan.name.toLowerCase().includes('instant') ? 'instant' : 'transaction_emi'));
     setEditPdfBreakdown(loan.amortizationBreakdown);
     setEditPdfFileName(loan.pdfScheduleFileName || '');
+    setEditPdfFile(null);
+    setEditPdfPassword('');
+    setEditPdfError('');
     setEditIsForSomeoneElse(Boolean(loan.isForSomeoneElse));
     setEditBorrowerName(loan.borrowerName || '');
     setEditBorrowerPhone(loan.borrowerPhone || '');
@@ -903,6 +909,51 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
         const d = String(sd.getDate()).padStart(2, '0');
         setLoanEndDate(`${y}-${m}-${d}`);
       }
+    }
+  };
+
+  const runEditLoanPdfAnalysis = async (file: File, password?: string) => {
+    setEditPdfFile(file);
+    setEditPdfFileName(file.name);
+    setEditPdfParsing(true);
+    setEditPdfError('');
+    try {
+      const analysis = await loanService.analyzeLoanPdf(file, password);
+      if (analysis.needsPassword) {
+        setEditPdfError(analysis.error || 'This PDF is password-protected. Enter the password above and click Unlock & Read.');
+        return;
+      }
+      if (analysis.error && analysis.rows.length === 0 && !analysis.principal) {
+        setEditPdfError(analysis.error);
+        return;
+      }
+      setEditPdfError('');
+      setEditPdfBreakdown(analysis.rows.length > 0 ? analysis.rows : undefined);
+      if (analysis.loanName) setEditName(analysis.loanName);
+      if (analysis.loanNumber) setEditLoanNumber(analysis.loanNumber);
+      if (analysis.principal && analysis.principal > 0) {
+        setEditAmount(String(Math.round(analysis.principal)));
+        const paidCount = Math.max(0, Number(editPaidMonths) || 0);
+        const emiVal = analysis.emiAmount ? Math.round(analysis.emiAmount) : (parseFloat(editEmi) || 0);
+        setEditRemaining(String(Math.max(0, Math.round(analysis.principal) - paidCount * emiVal)));
+      }
+      if (analysis.emiAmount && analysis.emiAmount > 0) setEditEmi(String(Math.round(analysis.emiAmount)));
+      if (analysis.dueDay) setEditDueDay(analysis.dueDay);
+      const resolvedStart = analysis.startDate || editStartDate || getTodayLocalDate();
+      setEditStartDate(resolvedStart);
+      if (analysis.endDate) {
+        setEditEndDate(analysis.endDate);
+      } else if (analysis.tenureMonths && analysis.tenureMonths > 0) {
+        const sd = new Date(resolvedStart);
+        if (!isNaN(sd.getTime())) {
+          sd.setMonth(sd.getMonth() + Math.max(0, analysis.tenureMonths - 1));
+          setEditEndDate(`${sd.getFullYear()}-${String(sd.getMonth() + 1).padStart(2, '0')}-${String(sd.getDate()).padStart(2, '0')}`);
+        }
+      }
+    } catch {
+      setEditPdfError('Failed to analyze PDF file.');
+    } finally {
+      setEditPdfParsing(false);
     }
   };
 
@@ -2546,8 +2597,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                 <span style={{ fontWeight: 700, color: s.isCurrentMonth ? '#6366F1' : 'var(--text-primary)' }}>
                                   #{s.index} {s.monthStr} {s.isCurrentMonth ? '• (Current)' : ''}
                                 </span>
-                                <span style={{ fontSize: 10.5, color: 'var(--text-muted)', marginLeft: 8 }}>
+                                <span style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 8, whiteSpace: 'nowrap' }}>
                                   EMI: <strong>{currencyService.format(s.emiAmount)}</strong>
+                                  {' • '}PRI: <strong>{currencyService.format(s.principalAmount ?? 0)}</strong>
+                                  {' • '}INT: <strong>{currencyService.format(s.interestAmount ?? 0)}</strong>
                                 </span>
                               </div>
 
@@ -2738,8 +2791,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                             <div style={{ fontWeight: 600, color: s.isCurrentMonth ? '#6366F1' : 'var(--text-primary)' }}>
                               #{s.index} {s.monthStr} {s.isCurrentMonth ? '• (Current)' : ''}
                             </div>
-                            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                            <div style={{ fontSize: 10, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                               EMI: {currencyService.format(s.emiAmount)}
+                              {' • '}PRI: {currencyService.format(s.principalAmount ?? 0)}
+                              {' • '}INT: {currencyService.format(s.interestAmount ?? 0)}
                             </div>
                           </div>
 
@@ -4839,9 +4894,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     </div>
 
                     {editCreditCardLoanType === 'transaction_emi' && (
-                      <div style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed var(--border-color)' }}>
+                      <div style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed rgba(99, 102, 241, 0.5)' }}>
                         <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
-                          UPLOAD EMI AMORTIZATION PDF (OPTIONAL)
+                          UPLOAD / RE-ANALYZE EMI PDF (UPDATES LOAN FIELDS &amp; SCHEDULE)
                         </label>
                         <input
                           type="file"
@@ -4849,29 +4904,49 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                           onChange={async e => {
                             const file = e.target.files?.[0];
                             if (!file) return;
-                            setEditPdfParsing(true);
-                            try {
-                              const rows = await loanService.parseEmiSchedulePdf(file);
-                              setEditPdfFileName(file.name);
-                              if (rows.length > 0) {
-                                setEditPdfBreakdown(rows);
-                              } else {
-                                setEditPdfBreakdown(undefined);
-                                setBannerMsg({ type: 'error', text: `Could not auto-detect Principal/Interest rows in "${file.name}".` });
-                                setTimeout(() => setBannerMsg(null), 4000);
-                              }
-                            } catch {
-                              setEditPdfBreakdown(undefined);
-                            } finally {
-                              setEditPdfParsing(false);
-                            }
+                            await runEditLoanPdfAnalysis(file, editPdfPassword);
                           }}
                           style={{ fontSize: 12, color: 'var(--text-primary)', width: '100%' }}
                         />
-                        {editPdfParsing && (
-                          <span style={{ fontSize: 11, color: '#6366F1', marginTop: 4, display: 'block' }}>Parsing PDF schedule...</span>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8 }}>
+                          <input
+                            type="password"
+                            placeholder="PDF password (if protected)..."
+                            value={editPdfPassword}
+                            onChange={e => setEditPdfPassword(e.target.value)}
+                            className="modal-input"
+                            style={{ flex: 1, fontSize: 11.5, padding: '6px 10px' }}
+                          />
+                          {editPdfFile && (
+                            <button
+                              type="button"
+                              onClick={() => runEditLoanPdfAnalysis(editPdfFile, editPdfPassword)}
+                              disabled={editPdfParsing}
+                              style={{
+                                padding: '6px 10px',
+                                borderRadius: 8,
+                                border: 'none',
+                                background: '#6366F1',
+                                color: '#FFF',
+                                fontWeight: 700,
+                                fontSize: 11.5,
+                                cursor: editPdfParsing ? 'not-allowed' : 'pointer',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              {editPdfParsing ? 'Reading...' : 'Unlock & Read'}
+                            </button>
+                          )}
+                        </div>
+                        {editPdfError && (
+                          <span style={{ fontSize: 11, color: '#F59E0B', marginTop: 5, display: 'block', fontWeight: 600 }}>
+                            {editPdfError}
+                          </span>
                         )}
-                        {!editPdfParsing && editPdfBreakdown && editPdfBreakdown.length > 0 && (
+                        {editPdfParsing && (
+                          <span style={{ fontSize: 11, color: '#6366F1', marginTop: 4, display: 'block' }}>Analyzing PDF schedule...</span>
+                        )}
+                        {!editPdfParsing && !editPdfError && editPdfBreakdown && editPdfBreakdown.length > 0 && (
                           <span style={{ fontSize: 11, color: '#10B981', marginTop: 4, display: 'block', fontWeight: 600 }}>
                             ✓ Loaded {editPdfBreakdown.length} EMI rows {editPdfFileName ? `from ${editPdfFileName}` : ''}
                           </span>
