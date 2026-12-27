@@ -235,6 +235,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [loanPaidMonths, setLoanPaidMonths] = useState<number>(0);
   const [loanRepaymentSource, setLoanRepaymentSource] = useState<'bank' | 'credit_card'>('bank');
   const [loanLinkedCardId, setLoanLinkedCardId] = useState<string>('');
+  const [loanCreditCardType, setLoanCreditCardType] = useState<'instant' | 'transaction_emi'>('transaction_emi');
+  const [loanPdfBreakdown, setLoanPdfBreakdown] = useState<{ index: number; emi: number; principal: number; interest: number }[] | undefined>(undefined);
+  const [loanPdfFileName, setLoanPdfFileName] = useState<string>('');
+  const [loanPdfParsing, setLoanPdfParsing] = useState<boolean>(false);
   const [loanIsForSomeoneElse, setLoanIsForSomeoneElse] = useState<boolean>(false);
   const [loanBorrowerName, setLoanBorrowerName] = useState<string>('');
   const [loanBorrowerPhone, setLoanBorrowerPhone] = useState<string>('');
@@ -258,6 +262,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [editPaidMonths, setEditPaidMonths] = useState<number>(0);
   const [editRepaymentSource, setEditRepaymentSource] = useState<'bank' | 'credit_card'>('bank');
   const [editLinkedCardId, setEditLinkedCardId] = useState<string>('');
+  const [editCreditCardLoanType, setEditCreditCardLoanType] = useState<'instant' | 'transaction_emi'>('transaction_emi');
+  const [editPdfBreakdown, setEditPdfBreakdown] = useState<{ index: number; emi: number; principal: number; interest: number }[] | undefined>(undefined);
+  const [editPdfFileName, setEditPdfFileName] = useState<string>('');
+  const [editPdfParsing, setEditPdfParsing] = useState<boolean>(false);
   const [editIsForSomeoneElse, setEditIsForSomeoneElse] = useState<boolean>(false);
   const [editBorrowerName, setEditBorrowerName] = useState<string>('');
   const [editBorrowerPhone, setEditBorrowerPhone] = useState<string>('');
@@ -664,6 +672,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       repaymentSource: loanRepaymentSource,
       linkedCardId: loanRepaymentSource === 'credit_card' ? loanLinkedCardId : undefined,
       linkedCardName: loanRepaymentSource === 'credit_card' && linkedCard ? linkedCard.name : undefined,
+      creditCardLoanType: loanRepaymentSource === 'credit_card' ? loanCreditCardType : undefined,
+      amortizationBreakdown: loanRepaymentSource === 'credit_card' && loanCreditCardType === 'transaction_emi' ? loanPdfBreakdown : undefined,
+      pdfScheduleFileName: loanRepaymentSource === 'credit_card' && loanCreditCardType === 'transaction_emi' && loanPdfFileName ? loanPdfFileName : undefined,
       isForSomeoneElse: loanIsForSomeoneElse,
       borrowerName: loanIsForSomeoneElse ? loanBorrowerName.trim() : undefined,
       borrowerPhone: loanIsForSomeoneElse ? loanBorrowerPhone.trim() : undefined,
@@ -673,11 +684,23 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
 
     const updated = [...loans, newLoan];
     saveLoans(updated);
+
+    // If this is a Transaction EMI Loan on a card with a manually tracked availableBalance, block the unpaid principal
+    if (loanRepaymentSource === 'credit_card' && loanCreditCardType === 'transaction_emi' && linkedCard) {
+      if (linkedCard.availableBalance !== undefined && linkedCard.availableBalance !== null && !isNaN(Number(linkedCard.availableBalance))) {
+        const nextAvail = Math.max(0, Number(linkedCard.availableBalance) - calculatedRem);
+        cardService.updateCard(linkedCard.id, { availableBalance: nextAvail }, user?.email);
+      }
+    }
+
     setIsAddLoanOpen(false);
     setLoanName('');
     setLoanNumber('');
     setLoanLender('');
     setLoanDueDay(5);
+    setLoanCreditCardType('transaction_emi');
+    setLoanPdfBreakdown(undefined);
+    setLoanPdfFileName('');
     setLoanAmount('');
     setLoanEmi('');
     setLoanRemaining('');
@@ -713,6 +736,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     setEditPaidMonths(loan.paidMonths || (Array.isArray(loan.paidScheduleIndices) ? loan.paidScheduleIndices.length : 0));
     setEditRepaymentSource(loan.repaymentSource || 'bank');
     setEditLinkedCardId(loan.linkedCardId || '');
+    setEditCreditCardLoanType(loan.creditCardLoanType || (loan.name.toLowerCase().includes('instant') ? 'instant' : 'transaction_emi'));
+    setEditPdfBreakdown(loan.amortizationBreakdown);
+    setEditPdfFileName(loan.pdfScheduleFileName || '');
     setEditIsForSomeoneElse(Boolean(loan.isForSomeoneElse));
     setEditBorrowerName(loan.borrowerName || '');
     setEditBorrowerPhone(loan.borrowerPhone || '');
@@ -762,6 +788,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           repaymentSource: editRepaymentSource,
           linkedCardId: editRepaymentSource === 'credit_card' ? editLinkedCardId : undefined,
           linkedCardName: editRepaymentSource === 'credit_card' ? (userCards.find(c => c.id === editLinkedCardId)?.name || l.linkedCardName) : undefined,
+          creditCardLoanType: editRepaymentSource === 'credit_card' ? editCreditCardLoanType : undefined,
+          amortizationBreakdown: editRepaymentSource === 'credit_card' && editCreditCardLoanType === 'transaction_emi' ? editPdfBreakdown : undefined,
+          pdfScheduleFileName: editRepaymentSource === 'credit_card' && editCreditCardLoanType === 'transaction_emi' && editPdfFileName ? editPdfFileName : undefined,
           isForSomeoneElse: editIsForSomeoneElse,
           borrowerName: editIsForSomeoneElse ? editBorrowerName.trim() : undefined,
           borrowerPhone: editIsForSomeoneElse ? editBorrowerPhone.trim() : undefined,
@@ -819,6 +848,20 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     });
 
     saveLoans(updated);
+
+    // Top up (or revert) only the principal portion on the linked card's manual availableBalance for Transaction EMI loans
+    if (targetLoan.repaymentSource === 'credit_card' && targetLoan.creditCardLoanType === 'transaction_emi') {
+      const sch = generateEmiSchedule(targetLoan, metrics);
+      const item = sch.find(s => s.index === monthIndex);
+      const principalPortion = item?.principalAmount ?? metrics.emi;
+      const linkedCard = userCards.find(c => c.id === targetLoan.linkedCardId || (targetLoan.linkedCardName && c.name.toLowerCase() === targetLoan.linkedCardName.trim().toLowerCase()));
+      if (linkedCard && linkedCard.availableBalance !== undefined && linkedCard.availableBalance !== null && !isNaN(Number(linkedCard.availableBalance))) {
+        const delta = isAlreadyPaid ? -principalPortion : principalPortion;
+        const nextAvail = Math.max(0, Math.min(linkedCard.limit || Infinity, Number(linkedCard.availableBalance) + delta));
+        cardService.updateCard(linkedCard.id, { availableBalance: nextAvail }, user?.email);
+      }
+    }
+
     setBannerMsg({
       type: 'success',
       text: isAlreadyPaid
@@ -868,6 +911,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     });
 
     saveLoans(updated);
+
     setBannerMsg({
       type: 'success',
       text: `Marked ${pastPendingIndices.length} pending EMI(s) as Paid without logging transactions!`
@@ -913,6 +957,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     });
 
     saveLoans(updated);
+
     setBannerMsg({
       type: 'success',
       text: isAlreadyReceived
@@ -1014,6 +1059,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     });
 
     saveLoans(updated);
+
     setBannerMsg({
       type: 'success',
       text: `Marked ${pastPendingIndices.length} month(s) as Received from ${borrower}!`
@@ -1140,6 +1186,17 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
         return l;
       });
       saveLoans(updated);
+
+      // For Transaction EMI credit card loans with manual availableBalance, top up ONLY the principal portion
+      if (payingLoan.repaymentSource === 'credit_card' && payingLoan.creditCardLoanType === 'transaction_emi') {
+        const paidItem = schedule.find(s => s.index === nextIndex);
+        const principalPortion = paidItem?.principalAmount ?? amt;
+        const linkedCard = userCards.find(c => c.id === payingLoan.linkedCardId || (payingLoan.linkedCardName && c.name.toLowerCase() === payingLoan.linkedCardName.trim().toLowerCase()));
+        if (linkedCard && linkedCard.availableBalance !== undefined && linkedCard.availableBalance !== null && !isNaN(Number(linkedCard.availableBalance))) {
+          const nextAvail = Math.max(0, Math.min(linkedCard.limit || Infinity, Number(linkedCard.availableBalance) + principalPortion));
+          cardService.updateCard(linkedCard.id, { availableBalance: nextAvail }, user?.email);
+        }
+      }
 
       setBannerMsg({
         type: 'success',
@@ -3843,25 +3900,124 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 </div>
 
                 {loanRepaymentSource === 'credit_card' && (
-                  <div style={{ marginTop: 8 }}>
-                    <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                      SELECT LINKED CREDIT CARD *
-                    </label>
-                    <select
-                      value={loanLinkedCardId}
-                      onChange={e => setLoanLinkedCardId(e.target.value)}
-                      className="modal-select"
-                      required
-                    >
-                      <option value="">-- Choose Credit Card --</option>
-                      {userCards.map(c => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.bank} •••• {c.last4})
-                        </option>
-                      ))}
-                    </select>
-                    <span style={{ fontSize: 11, color: '#10B981', marginTop: 4, display: 'block' }}>
-                      ✓ Monthly EMI will be included in this card's bill. Paying your card bill settles this EMI automatically with ZERO duplicate expense debits!
+                  <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                        SELECT LINKED CREDIT CARD *
+                      </label>
+                      <select
+                        value={loanLinkedCardId}
+                        onChange={e => setLoanLinkedCardId(e.target.value)}
+                        className="modal-select"
+                        required
+                      >
+                        <option value="">-- Choose Credit Card --</option>
+                        {userCards.map(c => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.bank} •••• {c.last4})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                        CREDIT CARD LOAN CATEGORY *
+                      </label>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        <label
+                          style={{
+                            display: 'flex', flexDirection: 'column', gap: 2, cursor: 'pointer',
+                            padding: '8px 10px', borderRadius: 8,
+                            background: loanCreditCardType === 'transaction_emi' ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
+                            border: loanCreditCardType === 'transaction_emi' ? '1px solid #6366F1' : '1px solid var(--border-color)'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                            <input
+                              type="radio"
+                              name="loanCreditCardType"
+                              checked={loanCreditCardType === 'transaction_emi'}
+                              onChange={() => setLoanCreditCardType('transaction_emi')}
+                            />
+                            <span>Transaction EMI</span>
+                          </div>
+                          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', paddingLeft: 18 }}>
+                            Blocks card limit by principal; principal paid tops up limit
+                          </span>
+                        </label>
+                        <label
+                          style={{
+                            display: 'flex', flexDirection: 'column', gap: 2, cursor: 'pointer',
+                            padding: '8px 10px', borderRadius: 8,
+                            background: loanCreditCardType === 'instant' ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
+                            border: loanCreditCardType === 'instant' ? '1px solid #6366F1' : '1px solid var(--border-color)'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                            <input
+                              type="radio"
+                              name="loanCreditCardType"
+                              checked={loanCreditCardType === 'instant'}
+                              onChange={() => setLoanCreditCardType('instant')}
+                            />
+                            <span>Instant Loan</span>
+                          </div>
+                          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', paddingLeft: 18 }}>
+                            Does NOT reduce card limit; monthly EMI bills to card
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+
+                    {loanCreditCardType === 'transaction_emi' && (
+                      <div style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed var(--border-color)' }}>
+                        <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                          UPLOAD EMI AMORTIZATION PDF (OPTIONAL — AUTO-READS PRINCIPAL &amp; INTEREST)
+                        </label>
+                        <input
+                          type="file"
+                          accept=".pdf,application/pdf"
+                          onChange={async e => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            setLoanPdfParsing(true);
+                            try {
+                              const rows = await loanService.parseEmiSchedulePdf(file);
+                              setLoanPdfFileName(file.name);
+                              if (rows.length > 0) {
+                                setLoanPdfBreakdown(rows);
+                                if (!loanEmi && rows[0].emi > 0) {
+                                  setLoanEmi(String(rows[0].emi));
+                                }
+                              } else {
+                                setLoanPdfBreakdown(undefined);
+                                setBannerMsg({ type: 'error', text: `Could not auto-detect Principal/Interest rows in "${file.name}". Standard amortization will be used.` });
+                                setTimeout(() => setBannerMsg(null), 4000);
+                              }
+                            } catch {
+                              setLoanPdfBreakdown(undefined);
+                            } finally {
+                              setLoanPdfParsing(false);
+                            }
+                          }}
+                          style={{ fontSize: 12, color: 'var(--text-primary)', width: '100%' }}
+                        />
+                        {loanPdfParsing && (
+                          <span style={{ fontSize: 11, color: '#6366F1', marginTop: 4, display: 'block' }}>Parsing PDF schedule...</span>
+                        )}
+                        {!loanPdfParsing && loanPdfBreakdown && loanPdfBreakdown.length > 0 && (
+                          <span style={{ fontSize: 11, color: '#10B981', marginTop: 4, display: 'block', fontWeight: 600 }}>
+                            ✓ Extracted {loanPdfBreakdown.length} EMI rows from {loanPdfFileName} (Month 1 Principal: {currencyService.format(loanPdfBreakdown[0].principal)}, Interest: {currencyService.format(loanPdfBreakdown[0].interest)})
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <span style={{ fontSize: 11, color: '#10B981', display: 'block' }}>
+                      {loanCreditCardType === 'instant'
+                        ? '✓ Instant Loan: Card available limit remains untouched. Monthly EMI automatically bills to the card on the due date.'
+                        : '✓ Transaction EMI: Available limit reduces by unpaid principal and tops up strictly by the Principal portion as each EMI/bill is paid.'}
                     </span>
                   </div>
                 )}
@@ -4366,22 +4522,115 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 </div>
 
                 {editRepaymentSource === 'credit_card' && (
-                  <div style={{ marginTop: 8 }}>
-                    <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
-                      LINKED CREDIT CARD
-                    </label>
-                    <select
-                      value={editLinkedCardId}
-                      onChange={e => setEditLinkedCardId(e.target.value)}
-                      className="modal-select"
-                    >
-                      <option value="">-- Choose Credit Card --</option>
-                      {userCards.map(c => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.bank} •••• {c.last4})
-                        </option>
-                      ))}
-                    </select>
+                  <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                        LINKED CREDIT CARD
+                      </label>
+                      <select
+                        value={editLinkedCardId}
+                        onChange={e => setEditLinkedCardId(e.target.value)}
+                        className="modal-select"
+                      >
+                        <option value="">-- Choose Credit Card --</option>
+                        {userCards.map(c => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.bank} •••• {c.last4})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                        CREDIT CARD LOAN CATEGORY
+                      </label>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        <label
+                          style={{
+                            display: 'flex', flexDirection: 'column', gap: 2, cursor: 'pointer',
+                            padding: '8px 10px', borderRadius: 8,
+                            background: editCreditCardLoanType === 'transaction_emi' ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
+                            border: editCreditCardLoanType === 'transaction_emi' ? '1px solid #6366F1' : '1px solid var(--border-color)'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                            <input
+                              type="radio"
+                              name="editCreditCardLoanType"
+                              checked={editCreditCardLoanType === 'transaction_emi'}
+                              onChange={() => setEditCreditCardLoanType('transaction_emi')}
+                            />
+                            <span>Transaction EMI</span>
+                          </div>
+                          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', paddingLeft: 18 }}>
+                            Blocks limit by principal; principal paid tops up limit
+                          </span>
+                        </label>
+                        <label
+                          style={{
+                            display: 'flex', flexDirection: 'column', gap: 2, cursor: 'pointer',
+                            padding: '8px 10px', borderRadius: 8,
+                            background: editCreditCardLoanType === 'instant' ? 'rgba(99, 102, 241, 0.14)' : 'var(--bg-surface)',
+                            border: editCreditCardLoanType === 'instant' ? '1px solid #6366F1' : '1px solid var(--border-color)'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                            <input
+                              type="radio"
+                              name="editCreditCardLoanType"
+                              checked={editCreditCardLoanType === 'instant'}
+                              onChange={() => setEditCreditCardLoanType('instant')}
+                            />
+                            <span>Instant Loan</span>
+                          </div>
+                          <span style={{ fontSize: 10.5, color: 'var(--text-secondary)', paddingLeft: 18 }}>
+                            Does NOT reduce card limit; monthly EMI bills to card
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+
+                    {editCreditCardLoanType === 'transaction_emi' && (
+                      <div style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed var(--border-color)' }}>
+                        <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                          UPLOAD EMI AMORTIZATION PDF (OPTIONAL)
+                        </label>
+                        <input
+                          type="file"
+                          accept=".pdf,application/pdf"
+                          onChange={async e => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            setEditPdfParsing(true);
+                            try {
+                              const rows = await loanService.parseEmiSchedulePdf(file);
+                              setEditPdfFileName(file.name);
+                              if (rows.length > 0) {
+                                setEditPdfBreakdown(rows);
+                              } else {
+                                setEditPdfBreakdown(undefined);
+                                setBannerMsg({ type: 'error', text: `Could not auto-detect Principal/Interest rows in "${file.name}".` });
+                                setTimeout(() => setBannerMsg(null), 4000);
+                              }
+                            } catch {
+                              setEditPdfBreakdown(undefined);
+                            } finally {
+                              setEditPdfParsing(false);
+                            }
+                          }}
+                          style={{ fontSize: 12, color: 'var(--text-primary)', width: '100%' }}
+                        />
+                        {editPdfParsing && (
+                          <span style={{ fontSize: 11, color: '#6366F1', marginTop: 4, display: 'block' }}>Parsing PDF schedule...</span>
+                        )}
+                        {!editPdfParsing && editPdfBreakdown && editPdfBreakdown.length > 0 && (
+                          <span style={{ fontSize: 11, color: '#10B981', marginTop: 4, display: 'block', fontWeight: 600 }}>
+                            ✓ Loaded {editPdfBreakdown.length} EMI rows {editPdfFileName ? `from ${editPdfFileName}` : ''}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

@@ -23,6 +23,9 @@ export interface LoanModel {
   repaymentSource?: 'bank' | 'credit_card'; // Payment method: direct bank debit or through credit card
   linkedCardId?: string; // ID of the Credit Card that bills this EMI
   linkedCardName?: string; // Display name of the Credit Card
+  creditCardLoanType?: 'instant' | 'transaction_emi'; // 'instant' does not block card limit; 'transaction_emi' blocks unbilled principal & restores principal on repayment
+  amortizationBreakdown?: { index: number; emi: number; principal: number; interest: number }[];
+  pdfScheduleFileName?: string;
 
   // Proxy / Third-Party Loan Fields (Loan taken on behalf of someone else)
   isForSomeoneElse?: boolean;
@@ -41,6 +44,8 @@ export interface MonthEmiScheduleItem {
   month?: number;
   dateStr: string;
   emiAmount: number;
+  principalAmount?: number;
+  interestAmount?: number;
   status: 'paid' | 'pending' | 'upcoming';
   isCurrentMonth: boolean;
   isNextMonth: boolean;
@@ -149,6 +154,31 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth();
 
+  // Precompute month-by-month principal & interest breakdown (from uploaded PDF or standard amortization)
+  const breakdownMap = new Map<number, { emi: number; principal: number; interest: number }>();
+  if (Array.isArray(loan.amortizationBreakdown) && loan.amortizationBreakdown.length > 0) {
+    loan.amortizationBreakdown.forEach((b) => {
+      breakdownMap.set(b.index, b);
+    });
+  } else {
+    let remPrincipal = Math.max(0, Number(loan.principal) || 0);
+    const monthlyRate = (Number(loan.interestRate) || 0) / 12 / 100;
+    const emiVal = emiMetrics.emi || 0;
+    for (let j = 1; j <= totalMonths; j++) {
+      let prin = 0;
+      let intr = 0;
+      if (monthlyRate > 0 && emiVal > 0) {
+        intr = Math.round(remPrincipal * monthlyRate);
+        prin = j === totalMonths ? Math.round(remPrincipal) : Math.max(0, Math.round(emiVal - intr));
+      } else {
+        prin = j === totalMonths ? Math.round(remPrincipal) : Math.round((Number(loan.principal) || 0) / totalMonths);
+        intr = Math.max(0, Math.round(emiVal - prin));
+      }
+      remPrincipal = Math.max(0, remPrincipal - prin);
+      breakdownMap.set(j, { emi: emiVal || prin + intr, principal: prin, interest: intr });
+    }
+  }
+
   for (let i = 0; i < totalMonths; i++) {
     const itemDate = new Date(sDate.getFullYear(), sDate.getMonth() + i, dueDay);
     const itemYear = itemDate.getFullYear();
@@ -213,6 +243,9 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
       receivedStatus = 'upcoming';
     }
 
+    const split = breakdownMap.get(index);
+    const rowEmi = split ? split.emi : emiMetrics.emi;
+
     schedule.push({
       index,
       monthStr,
@@ -220,13 +253,15 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
       year: itemYear,
       month: itemMonth,
       dateStr,
-      emiAmount: emiMetrics.emi,
+      emiAmount: rowEmi,
+      principalAmount: split?.principal ?? rowEmi,
+      interestAmount: split?.interest ?? 0,
       status,
       isCurrentMonth: isCurrent,
       isNextMonth: isNext,
       isReceived: isMonthReceived,
       isPartialReceived,
-      receivedAmount: isMonthReceived ? emiMetrics.emi : partialAmt,
+      receivedAmount: isMonthReceived ? rowEmi : partialAmt,
       receivedStatus
     });
   }
@@ -349,6 +384,9 @@ export const loanService = {
       repaymentSource: l.repaymentSource,
       linkedCardId: l.linkedCardId,
       linkedCardName: l.linkedCardName,
+      creditCardLoanType: l.creditCardLoanType || null,
+      amortizationBreakdownJson: l.amortizationBreakdown ? JSON.stringify(l.amortizationBreakdown) : null,
+      pdfScheduleFileName: l.pdfScheduleFileName || null,
       isForSomeoneElse: Boolean(l.isForSomeoneElse),
       borrowerName: l.borrowerName || null,
       borrowerPhone: l.borrowerPhone || null,
@@ -403,6 +441,14 @@ export const loanService = {
             repaymentSource: l.repaymentSource,
             linkedCardId: l.linkedCardId,
             linkedCardName: l.linkedCardName,
+            creditCardLoanType: l.creditCardLoanType || undefined,
+            amortizationBreakdown: (() => {
+              try {
+                if (l.amortizationBreakdownJson) return JSON.parse(l.amortizationBreakdownJson);
+              } catch {}
+              return undefined;
+            })(),
+            pdfScheduleFileName: l.pdfScheduleFileName || undefined,
             isForSomeoneElse: Boolean(l.isForSomeoneElse),
             borrowerName: l.borrowerName,
             borrowerPhone: l.borrowerPhone,
@@ -466,6 +512,106 @@ export const loanService = {
     });
 
     return totalEmi;
+  },
+
+  /**
+   * Calculate unbilled principal blocked on a credit card ONLY by 'transaction_emi' loans.
+   * 'instant' loans do NOT reduce credit card available limit.
+   * As EMIs are paid, unpaid principal drops by that month's principalAmount (topping up available limit).
+   */
+  getCardBlockedPrincipal(cardId: string, cardName?: string, email?: string): number {
+    const linkedLoans = this.getLinkedLoansForCard(cardId, cardName, email);
+    let blocked = 0;
+    linkedLoans.forEach(l => {
+      if (l.creditCardLoanType !== 'transaction_emi') return;
+      const metrics = calculateLoanEMIs(l);
+      if (metrics.isClosed) return;
+      const schedule = generateEmiSchedule(l, metrics);
+      schedule.forEach(item => {
+        if (item.status !== 'paid') {
+          blocked += Number(item.principalAmount) || 0;
+        }
+      });
+    });
+    return Math.max(0, Math.round(blocked));
+  },
+
+  /**
+   * Parse an uploaded EMI amortization schedule PDF to extract month-by-month
+   * { index, emi, principal, interest } rows.
+   */
+  async parseEmiSchedulePdf(
+    file: File
+  ): Promise<{ index: number; emi: number; principal: number; interest: number }[]> {
+    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    const latinText = new TextDecoder('latin1').decode(bytes);
+
+    const extractedChunks: string[] = [latinText];
+
+    // Also attempt to decompress FlateDecode PDF streams using browser DecompressionStream
+    if (typeof DecompressionStream !== 'undefined') {
+      const streamRegex = /stream[\r\n]+([\s\S]*?)[\r\n]*endstream/g;
+      let m: RegExpExecArray | null;
+      while ((m = streamRegex.exec(latinText)) !== null) {
+        const rawStr = m[1];
+        const startOffset = m.index + m[0].indexOf(rawStr);
+        const slice = bytes.slice(startOffset, startOffset + rawStr.length);
+        try {
+          const ds = new DecompressionStream('deflate');
+          const writer = ds.writable.getWriter();
+          writer.write(slice);
+          writer.close();
+          const decompressed = await new Response(ds.readable).text();
+          extractedChunks.push(decompressed);
+        } catch {
+          // Ignore non-deflate streams
+        }
+      }
+    }
+
+    // Extract text literals from PDF Tj / TJ operators or plain text lines
+    const combinedText = extractedChunks
+      .map(chunk => {
+        const literalMatches = chunk.match(/\(([^()\\]*(?:\\.[^()\\]*)*)\)/g);
+        if (literalMatches && literalMatches.length > 0) {
+          return literalMatches
+            .map(s => s.slice(1, -1).replace(/\\([()\\])/g, '$1'))
+            .join(' ');
+        }
+        return chunk;
+      })
+      .join('\n');
+
+    const rows: { index: number; emi: number; principal: number; interest: number }[] = [];
+    const lines = combinedText.split(/[\r\n]+/);
+    const numRegex = /(?:₹|INR|Rs\.?)?\s*([0-9][0-9,]*(?:\.\d{1,2})?)/g;
+
+    lines.forEach(line => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      const nums: number[] = [];
+      let nm: RegExpExecArray | null;
+      while ((nm = numRegex.exec(trimmed)) !== null) {
+        const val = Number(nm[1].replace(/,/g, ''));
+        if (!isNaN(val) && val > 0) nums.push(val);
+      }
+      // Look for lines containing [installmentNo, emi, principal, interest] or [installmentNo, principal, interest, emi]
+      if (nums.length >= 4 && Number.isInteger(nums[0]) && nums[0] >= 1 && nums[0] <= 360) {
+        const idx = nums[0];
+        const triplet = nums.slice(1, 4).sort((a, b) => b - a);
+        const emi = Math.round(triplet[0]);
+        const principal = Math.round(triplet[1]);
+        const interest = Math.round(triplet[2]);
+        if (Math.abs(principal + interest - emi) <= Math.max(5, emi * 0.05)) {
+          rows.push({ index: idx, emi, principal, interest });
+        }
+      }
+    });
+
+    const dedup = new Map<number, { index: number; emi: number; principal: number; interest: number }>();
+    rows.forEach(r => dedup.set(r.index, r));
+    return Array.from(dedup.values()).sort((a, b) => a.index - b.index);
   },
 
   /**

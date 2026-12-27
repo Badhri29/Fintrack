@@ -803,7 +803,7 @@ export const CreditCardsView: React.FC = () => {
   // Calculate card-by-card balance and metrics
   // NET OUTSTANDING = TOTAL CREDIT PURCHASES + ACTIVE LINKED LOAN EMIs - TOTAL BILL PAYMENTS
   const cardBalancesMap = useMemo(() => {
-    const map: Record<string, { purchases: number; payments: number; activeLoanEmis: number; blockedLoanPrincipal: number; linkedLoans: LoanModel[]; netOutstanding: number; avail: number; util: number }> = {};
+    const map: Record<string, { purchases: number; payments: number; activeLoanEmis: number; blockedLoanPrincipal: number; billedLoanPrincipal: number; linkedLoans: LoanModel[]; netOutstanding: number; avail: number; util: number }> = {};
 
     cards.forEach(c => {
       const cleanCardName = (c.name || '').trim().toLowerCase();
@@ -818,6 +818,7 @@ export const CreditCardsView: React.FC = () => {
 
       let emiSum = 0;
       let blockedLoanPrincipal = 0;
+      let billedLoanPrincipal = 0;
       linked.forEach(l => {
         const m = calculateLoanEMIs(l);
         if (!m.isClosed) {
@@ -825,12 +826,21 @@ export const CreditCardsView: React.FC = () => {
           // Check if this month's / target period's EMI is paid or pending
           const nowMonth = new Date().getMonth();
           const targetMonths = selectedMonths && selectedMonths.length > 0 ? selectedMonths : [nowMonth];
-          const hasUnpaidEmiInTarget = sch.some(s => s.month !== undefined && targetMonths.includes(s.month) && s.status !== 'paid');
-          if (hasUnpaidEmiInTarget) {
-            emiSum += m.emi;
+          const unpaidTargetItems = sch.filter(s => s.month !== undefined && targetMonths.includes(s.month) && s.status !== 'paid');
+          if (unpaidTargetItems.length > 0) {
+            emiSum += unpaidTargetItems.reduce((sum, s) => sum + (s.emiAmount || m.emi), 0);
           }
-          // The remaining loan balance blocks credit limit; as EMIs are repaid each month, m.remaining decreases and frees up available limit!
-          blockedLoanPrincipal += (m.remaining || 0);
+
+          // Instant Loan does NOT block card credit limit (only its monthly EMI bills to the card).
+          // Transaction EMI Loan blocks card limit strictly by unpaid Principal, and tops up by Principal paid!
+          const inferredType = l.creditCardLoanType || (l.name.toLowerCase().includes('instant') ? 'instant' : 'transaction_emi');
+          if (inferredType === 'transaction_emi') {
+            const unpaidPrincipalTotal = sch
+              .filter(s => s.status !== 'paid')
+              .reduce((sum, s) => sum + (s.principalAmount ?? (s.emiAmount || m.emi)), 0);
+            blockedLoanPrincipal += unpaidPrincipalTotal;
+            billedLoanPrincipal += unpaidTargetItems.reduce((sum, s) => sum + (s.principalAmount ?? (s.emiAmount || m.emi)), 0);
+          }
         }
       });
 
@@ -839,6 +849,7 @@ export const CreditCardsView: React.FC = () => {
         payments: 0,
         activeLoanEmis: emiSum,
         blockedLoanPrincipal: blockedLoanPrincipal,
+        billedLoanPrincipal: billedLoanPrincipal,
         linkedLoans: linked,
         netOutstanding: 0,
         avail: c.limit,
@@ -867,7 +878,8 @@ export const CreditCardsView: React.FC = () => {
       const pay = map[c.name].payments;
       const emi = map[c.name].activeLoanEmis || 0;
       const netPurchases = Math.max(0, p + emi - pay);
-      const unbilledPrincipal = Math.max(0, (map[c.name].blockedLoanPrincipal || 0) - emi);
+      const billedPrin = map[c.name].billedLoanPrincipal || 0;
+      const unbilledPrincipal = Math.max(0, (map[c.name].blockedLoanPrincipal || 0) - billedPrin);
       const loanBlocked = includeLoansInUtilization ? unbilledPrincipal : 0;
       let net = Math.max(0, netPurchases + loanBlocked);
       let avail = Math.max(0, c.limit - net);
@@ -2245,30 +2257,8 @@ export const CreditCardsView: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* 6. Card Due Day, Bill Day & Pay Bill Action */}
-                  <div className="cc-front-due-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div className="cc-due-info" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
-                      <span className="cc-due-text">
-                        Bill: <strong>{c.billingDay}th</strong> • Due: <strong>{c.dueDay}th</strong>
-                      </span>
-                      {cardStats.activeLoanEmis > 0 && (
-                        <span
-                          className="cc-emi-badge"
-                          style={{
-                            fontWeight: 800,
-                            color: '#38BDF8',
-                            background: 'rgba(56, 189, 248, 0.22)',
-                            border: '1px solid rgba(56, 189, 248, 0.45)',
-                            display: 'inline-flex',
-                            alignItems: 'center'
-                          }}
-                          title={`Active Loan EMI: ${currencyService.format(cardStats.activeLoanEmis)}/month`}
-                        >
-                          💳 EMI: {currencyService.format(cardStats.activeLoanEmis)}/mo
-                        </span>
-                      )}
-                    </div>
-
+                  {/* 6. Pay Bill Action (Bill Date, Due Date & EMI details moved to hover drawer) */}
+                  <div className="cc-front-due-row" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
                     <button
                       type="button"
                       className="cc-pay-bill-btn"
@@ -2301,7 +2291,7 @@ export const CreditCardsView: React.FC = () => {
                   <div className="credit-card-drawer-inner">
                     <div className="credit-card-drawer-content" style={{ padding: '16px 20px', fontSize: 12 }}>
                       {/* Header Limits Strip */}
-                      <div className="cc-drawer-limits-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 10, borderBottom: '1px dashed var(--border-color)', marginBottom: 12 }}>
+                      <div className="cc-drawer-limits-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 10, borderBottom: '1px dashed var(--border-color)', marginBottom: 10 }}>
                         <div>
                           <span className="cc-drawer-micro-label" style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block' }}>
                             Total Limit
@@ -2316,6 +2306,26 @@ export const CreditCardsView: React.FC = () => {
                           </span>
                           <strong className="cc-drawer-spent-value" style={{ fontSize: 14, color: '#EF4444' }}>
                             {currencyService.format(cardStats.purchases)}
+                          </strong>
+                        </div>
+                      </div>
+
+                      {/* Billing Cycle, Due Date & EMI/Due Details (Visible on Hover) */}
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, paddingBottom: 10, borderBottom: '1px dashed var(--border-color)', marginBottom: 12 }}>
+                        <div>
+                          <span className="cc-drawer-micro-label" style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>Bill Date</span>
+                          <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>{c.billingDay}th</strong>
+                        </div>
+                        <div>
+                          <span className="cc-drawer-micro-label" style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>Due Date</span>
+                          <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>{c.dueDay}th</strong>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <span className="cc-drawer-micro-label" style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>
+                            {cardStats.activeLoanEmis > 0 ? 'Monthly EMI' : 'Due Amount'}
+                          </span>
+                          <strong style={{ fontSize: 12.5, color: cardStats.activeLoanEmis > 0 ? '#38BDF8' : 'var(--text-primary)' }}>
+                            {currencyService.format(cardStats.activeLoanEmis > 0 ? cardStats.activeLoanEmis : cardStats.netOutstanding)}
                           </strong>
                         </div>
                       </div>
