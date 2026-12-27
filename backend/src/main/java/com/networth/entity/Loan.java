@@ -79,6 +79,13 @@ public class Loan {
 
     private String linkedCardName;
 
+    private String creditCardLoanType;
+
+    @Column(columnDefinition = "TEXT")
+    private String amortizationBreakdownJson;
+
+    private String pdfScheduleFileName;
+
     // Proxy / Third-Party Loan Fields
     @Builder.Default
     private Boolean isForSomeoneElse = false;

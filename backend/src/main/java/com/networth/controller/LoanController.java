@@ -93,6 +93,9 @@ public class LoanController {
                 .repaymentSource((String) body.getOrDefault("repaymentSource", "bank"))
                 .linkedCardId((String) body.get("linkedCardId"))
                 .linkedCardName((String) body.get("linkedCardName"))
+                .creditCardLoanType(body.get("creditCardLoanType") != null ? body.get("creditCardLoanType").toString() : null)
+                .amortizationBreakdownJson(body.get("amortizationBreakdownJson") != null ? body.get("amortizationBreakdownJson").toString() : null)
+                .pdfScheduleFileName(body.get("pdfScheduleFileName") != null ? body.get("pdfScheduleFileName").toString() : null)
                 .isForSomeoneElse(Boolean.TRUE.equals(body.get("isForSomeoneElse")))
                 .borrowerName((String) body.get("borrowerName"))
                 .borrowerPhone((String) body.get("borrowerPhone"))
@@ -164,6 +167,15 @@ public class LoanController {
         if (body.containsKey("repaymentSource")) loan.setRepaymentSource((String) body.get("repaymentSource"));
         if (body.containsKey("linkedCardId")) loan.setLinkedCardId((String) body.get("linkedCardId"));
         if (body.containsKey("linkedCardName")) loan.setLinkedCardName((String) body.get("linkedCardName"));
+        if (body.containsKey("creditCardLoanType")) {
+            loan.setCreditCardLoanType(body.get("creditCardLoanType") != null ? body.get("creditCardLoanType").toString() : null);
+        }
+        if (body.containsKey("amortizationBreakdownJson")) {
+            loan.setAmortizationBreakdownJson(body.get("amortizationBreakdownJson") != null ? body.get("amortizationBreakdownJson").toString() : null);
+        }
+        if (body.containsKey("pdfScheduleFileName")) {
+            loan.setPdfScheduleFileName(body.get("pdfScheduleFileName") != null ? body.get("pdfScheduleFileName").toString() : null);
+        }
         if (body.containsKey("isForSomeoneElse")) {
             loan.setIsForSomeoneElse(Boolean.TRUE.equals(body.get("isForSomeoneElse")));
         }
@@ -263,6 +275,9 @@ public class LoanController {
                     .repaymentSource((String) body.getOrDefault("repaymentSource", "bank"))
                     .linkedCardId((String) body.get("linkedCardId"))
                     .linkedCardName((String) body.get("linkedCardName"))
+                    .creditCardLoanType(body.get("creditCardLoanType") != null ? body.get("creditCardLoanType").toString() : null)
+                    .amortizationBreakdownJson(body.get("amortizationBreakdownJson") != null ? body.get("amortizationBreakdownJson").toString() : null)
+                    .pdfScheduleFileName(body.get("pdfScheduleFileName") != null ? body.get("pdfScheduleFileName").toString() : null)
                     .isForSomeoneElse(Boolean.TRUE.equals(body.get("isForSomeoneElse")))
                     .borrowerName((String) body.get("borrowerName"))
                     .borrowerPhone((String) body.get("borrowerPhone"))
@@ -273,7 +288,24 @@ public class LoanController {
             saved.add(loan);
         }
 
-        loanRepository.saveAll(saved);
+        List<Loan> existing = loanRepository.findByUserIdOrderByCreatedAtAsc(principal.getId());
+        Set<String> incomingIds = new HashSet<>();
+        for (Loan s : saved) {
+            incomingIds.add(s.getId());
+        }
+        List<Loan> toDelete = new ArrayList<>();
+        for (Loan e : existing) {
+            if (!incomingIds.contains(e.getId())) {
+                toDelete.add(e);
+            }
+        }
+        if (!toDelete.isEmpty()) {
+            loanRepository.deleteAll(toDelete);
+        }
+
+        if (!saved.isEmpty()) {
+            loanRepository.saveAll(saved);
+        }
         return ResponseEntity.ok(Map.of("success", true, "count", saved.size(), "data", saved));
     }
 

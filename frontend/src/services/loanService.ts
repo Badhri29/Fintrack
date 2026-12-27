@@ -435,6 +435,14 @@ export const loanService = {
     });
   },
 
+  deleteLoan(loanId: string, email?: string): void {
+    const remaining = this.getLoans(email).filter(l => l.id !== loanId);
+    this.saveLoans(remaining, email);
+    api.delete(`/loans/${encodeURIComponent(loanId)}`).catch(err => {
+      console.debug('Async loan delete notice:', err?.message);
+    });
+  },
+
   async fetchLoansFromServer(email?: string): Promise<LoanModel[]> {
     try {
       const res = await api.get('/loans');

@@ -1375,7 +1375,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const confirmDeleteLoan = () => {
     if (!loanToDelete) return;
     const updated = loans.filter(l => l.id !== loanToDelete.id);
-    saveLoans(updated);
+    setLoans(updated);
+    loanService.deleteLoan(loanToDelete.id, user?.email);
     if (selectedLoanId === loanToDelete.id) {
       setSelectedLoanId(null);
     }
