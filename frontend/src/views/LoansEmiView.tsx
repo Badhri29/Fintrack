@@ -2077,8 +2077,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   padding: 22,
                   display: 'flex',
                   flexDirection: 'column',
-                  maxHeight: cardsContainerHeight ? `${Math.max(cardsContainerHeight, 760)}px` : 'calc(100vh - 100px)',
-                  height: 'auto',
+                  maxHeight: cardsContainerHeight ? `${Math.max(cardsContainerHeight, 860)}px` : 'calc(100vh - 80px)',
+                  height: cardsContainerHeight ? `${Math.max(cardsContainerHeight, 860)}px` : 'calc(100vh - 80px)',
                   overflow: 'hidden',
                   alignSelf: 'flex-start',
                   boxShadow: isLight ? '0 8px 24px rgba(0,0,0,0.06)' : '0 16px 40px rgba(0,0,0,0.5)',
@@ -2361,7 +2361,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 )}
 
                 {/* Month-by-Month Amortization Schedule (Start Date to End Date) */}
-                <div style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                <div style={{ flex: '1 1 0%', minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexShrink: 0 }}>
                     <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                       Schedule ({selectedLoan.startDate || 'Start'} to {selectedLoan.endDate || 'End'})
@@ -2407,7 +2407,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     return null;
                   })()}
 
-                  <div style={{ flex: '1 1 200px', minHeight: 180, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 4 }}>
+                  <div style={{ flex: '1 1 0%', minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 4 }}>
                     {selectedLoanSchedule.map(s => {
                       if (selectedLoan.isForSomeoneElse) {
                         return (
