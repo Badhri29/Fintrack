@@ -2078,6 +2078,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         borderRadius: 16,
                         position: 'relative',
                         transition: 'all 0.2s ease',
+                        background: isSelected
+                          ? 'linear-gradient(145deg, rgba(99, 102, 241, 0.12) 0%, rgba(129, 140, 248, 0.06) 100%)'
+                          : undefined,
                         border: isSelected
                           ? '2px solid #6366F1'
                           : isIncludedInNetWorth
