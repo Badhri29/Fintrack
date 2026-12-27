@@ -206,8 +206,12 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
         || effectiveBreakdown.find(r => !Array.isArray(loan.paidScheduleIndices) || !loan.paidScheduleIndices.includes(r.index))
         || effectiveBreakdown[0];
       if (targetRow) {
+        const rawRowEmi = Number(targetRow.emi) || 0;
+        const safeRowEmi = (rawRowEmi > 0 && (baseEmi <= 0 || rawRowEmi <= baseEmi * 2.5))
+          ? rawRowEmi
+          : baseEmi;
         const rowGst = Math.round((Number(targetRow.interest) || 0) * (gstPercent / 100));
-        emi = (Number(targetRow.emi) || baseEmi) + rowGst;
+        emi = safeRowEmi + rowGst;
       }
     }
   }
@@ -520,9 +524,7 @@ const buildOneCardDeepaExactBreakdown = (): { index: number; emi: number; princi
 
 const isIdfcLoan183478814 = (l: LoanModel): boolean => {
   const num = (l.loanNumber || '').replace(/\s+/g, '');
-  const isNumMatch = num === '183478814';
-  const isPrincipalMatch = Math.abs((Number(l.principal) || 0) - 327006) < 5;
-  return isNumMatch && isPrincipalMatch;
+  return num === '183478814';
 };
 
 const buildIdfcLoan183478814ExactBreakdown = (): { index: number; emi: number; principal: number; interest: number }[] => {
