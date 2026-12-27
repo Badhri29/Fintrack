@@ -32,6 +32,7 @@ import { useTheme } from '../context/ThemeContext';
 import {
   type LoanModel,
   type MonthEmiScheduleItem,
+  type PdfLoanAnalysis,
   calculateEMI,
   calculateLoanTenureMonths,
   calculateLoanInterestAmount,
@@ -238,11 +239,15 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [loanCreditCardType, setLoanCreditCardType] = useState<'instant' | 'transaction_emi'>('transaction_emi');
   const [loanPdfBreakdown, setLoanPdfBreakdown] = useState<{ index: number; emi: number; principal: number; interest: number }[] | undefined>(undefined);
   const [loanPdfFileName, setLoanPdfFileName] = useState<string>('');
-  const [loanPdfParsing, setLoanPdfParsing] = useState<boolean>(false);
-  const [loanPdfFile, setLoanPdfFile] = useState<File | null>(null);
-  const [loanPdfPassword, setLoanPdfPassword] = useState<string>('');
-  const [loanPdfNeedsPassword, setLoanPdfNeedsPassword] = useState<boolean>(false);
-  const [loanPdfError, setLoanPdfError] = useState<string>('');
+  const [loanPdfBatch, setLoanPdfBatch] = useState<{
+    id: string;
+    file: File;
+    password: string;
+    parsing: boolean;
+    needsPassword: boolean;
+    error: string;
+    analysis?: PdfLoanAnalysis;
+  }[]>([]);
   const [loanIsForSomeoneElse, setLoanIsForSomeoneElse] = useState<boolean>(false);
   const [loanBorrowerName, setLoanBorrowerName] = useState<string>('');
   const [loanBorrowerPhone, setLoanBorrowerPhone] = useState<string>('');
@@ -632,9 +637,94 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     saveLoans(updated);
   };
 
-  // Add Loan Submission
+  // Add Loan Submission (supports both single loan and multi-PDF batch creation)
   const handleAddLoanSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const linkedCard = userCards.find(c => c.id === loanLinkedCardId);
+    const readyBatch = loanPdfBatch.filter(
+      item => item.analysis && !item.needsPassword && (!item.error || item.analysis.rows.length > 0 || (item.analysis.principal ?? 0) > 0)
+    );
+
+    if (loanRepaymentSource === 'credit_card' && loanCreditCardType === 'transaction_emi' && readyBatch.length >= 2) {
+      if (!linkedCard) return;
+      const nowBase = Date.now();
+      let totalPrincipalBlocked = 0;
+      const newLoans: LoanModel[] = readyBatch.map((item, idx) => {
+        const a = item.analysis!;
+        const principal = Math.round(a.principal || a.rows.reduce((s, r) => s + r.principal, 0) || 0);
+        const emi = Math.round(a.emiAmount || (a.rows[0]?.emi ?? 0));
+        const start = a.startDate || loanStartDate || getTodayLocalDate();
+        let end = a.endDate || '';
+        const tenure = a.tenureMonths || a.rows.length || 12;
+        if (!end && start) {
+          const sd = new Date(start);
+          if (!isNaN(sd.getTime())) {
+            sd.setMonth(sd.getMonth() + Math.max(0, tenure - 1));
+            end = `${sd.getFullYear()}-${String(sd.getMonth() + 1).padStart(2, '0')}-${String(sd.getDate()).padStart(2, '0')}`;
+          }
+        }
+        const initialPaidCount = Math.max(0, Number(loanPaidMonths) || 0);
+        const initialPaidIndices = Array.from({ length: initialPaidCount }, (_, i) => i + 1);
+        const calculatedRem = Math.max(0, principal - initialPaidCount * emi);
+        totalPrincipalBlocked += calculatedRem;
+
+        return {
+          id: `loan-${nowBase + idx}`,
+          name: (a.loanName || item.file.name.replace(/\.pdf$/i, '')).trim(),
+          loanNumber: a.loanNumber || `LN-${Math.floor(100000 + Math.random() * 900000)}`,
+          lender: `${linkedCard.name} (EMI)`,
+          dueDay: a.dueDay || Number(loanDueDay) || 5,
+          principal,
+          emiAmount: emi,
+          remainingAmount: calculatedRem,
+          startDate: start,
+          endDate: end,
+          description: loanDescription.trim(),
+          includeInNetWorth: loanIncludeNetWorth,
+          type: 'Credit Card EMI',
+          interestRate: 0,
+          tenureMonths: tenure,
+          paidMonths: initialPaidCount,
+          paidScheduleIndices: initialPaidIndices,
+          status: (calculatedRem <= 0 || (tenure > 0 && initialPaidCount >= tenure)) ? 'closed' : 'active',
+          repaymentSource: 'credit_card',
+          linkedCardId: loanLinkedCardId,
+          linkedCardName: linkedCard.name,
+          creditCardLoanType: 'transaction_emi',
+          amortizationBreakdown: a.rows.length > 0 ? a.rows : undefined,
+          pdfScheduleFileName: item.file.name,
+          isForSomeoneElse: loanIsForSomeoneElse,
+          borrowerName: loanIsForSomeoneElse ? loanBorrowerName.trim() : undefined,
+          borrowerPhone: loanIsForSomeoneElse ? loanBorrowerPhone.trim() : undefined,
+          borrowerNotes: loanIsForSomeoneElse ? loanBorrowerNotes.trim() : undefined,
+          receivedScheduleIndices: []
+        };
+      });
+
+      saveLoans([...loans, ...newLoans]);
+      if (linkedCard.availableBalance !== undefined && linkedCard.availableBalance !== null && !isNaN(Number(linkedCard.availableBalance))) {
+        const nextAvail = Math.max(0, Number(linkedCard.availableBalance) - totalPrincipalBlocked);
+        cardService.updateCard(linkedCard.id, { availableBalance: nextAvail }, user?.email);
+      }
+
+      setIsAddLoanOpen(false);
+      setLoanPdfBatch([]);
+      setLoanPdfBreakdown(undefined);
+      setLoanPdfFileName('');
+      setLoanName('');
+      setLoanNumber('');
+      setLoanLender('');
+      setLoanAmount('');
+      setLoanEmi('');
+      setLoanRemaining('');
+      setLoanEndDate('');
+      setLoanDescription('');
+      setBannerMsg({ type: 'success', text: `Created ${newLoans.length} loan cards from uploaded PDFs!` });
+      playNotificationChime();
+      setTimeout(() => setBannerMsg(null), 4000);
+      return;
+    }
+
     const principal = parseFloat(loanAmount);
     const emi = parseFloat(loanEmi);
     const remaining = parseFloat(loanRemaining);
@@ -653,7 +743,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       ? remaining
       : Math.max(0, principal - (initialPaidCount * (!isNaN(emi) && emi >= 0 ? emi : 0)));
 
-    const linkedCard = userCards.find(c => c.id === loanLinkedCardId);
     const newLoan: LoanModel = {
       id: `loan-${Date.now()}`,
       name: loanName.trim(),
@@ -705,10 +794,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     setLoanCreditCardType('transaction_emi');
     setLoanPdfBreakdown(undefined);
     setLoanPdfFileName('');
-    setLoanPdfFile(null);
-    setLoanPdfPassword('');
-    setLoanPdfNeedsPassword(false);
-    setLoanPdfError('');
+    setLoanPdfBatch([]);
     setLoanAmount('');
     setLoanEmi('');
     setLoanRemaining('');
@@ -754,68 +840,69 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     setIsEditLoanOpen(true);
   };
 
-  // Analyze uploaded PDF for Add New Loan (supports password-protected PDFs & full auto-fill)
-  const runAddLoanPdfAnalysis = async (file: File, password?: string) => {
-    setLoanPdfFile(file);
-    setLoanPdfFileName(file.name);
-    setLoanPdfParsing(true);
-    setLoanPdfError('');
+  // Analyze a single item inside the multi-PDF batch list
+  const analyzeBatchPdfItem = async (itemId: string, file: File, password?: string) => {
+    setLoanPdfBatch(prev => prev.map(p => (p.id === itemId ? { ...p, parsing: true, error: '' } : p)));
     try {
       const analysis = await loanService.analyzeLoanPdf(file, password);
-      if (analysis.needsPassword) {
-        setLoanPdfNeedsPassword(true);
-        setLoanPdfError(analysis.error || 'This PDF is password-protected. Enter the password to unlock it.');
-        setLoanPdfBreakdown(undefined);
-        return;
-      }
-      if (analysis.error && analysis.rows.length === 0 && !analysis.principal) {
-        setLoanPdfNeedsPassword(false);
-        setLoanPdfError(analysis.error);
-        setLoanPdfBreakdown(undefined);
-        return;
-      }
+      const needsPwd = Boolean(analysis.needsPassword);
+      const errMsg = analysis.needsPassword
+        ? (analysis.error || 'Password required to unlock this PDF.')
+        : (analysis.error && analysis.rows.length === 0 && !analysis.principal ? analysis.error : '');
 
-      setLoanPdfNeedsPassword(false);
-      setLoanPdfError('');
-      setLoanPdfBreakdown(analysis.rows.length > 0 ? analysis.rows : undefined);
-
-      // Auto-populate all loan card fields from the PDF
-      if (analysis.loanName) setLoanName(analysis.loanName);
-      if (analysis.loanNumber) setLoanNumber(analysis.loanNumber);
-      const selectedCard = userCards.find(c => c.id === loanLinkedCardId);
-      if (selectedCard) {
-        setLoanLender(`${selectedCard.name} (EMI)`);
-      } else if (!loanLender.trim()) {
-        setLoanLender('Credit Card EMI');
-      }
-      if (analysis.principal && analysis.principal > 0) {
-        setLoanAmount(String(Math.round(analysis.principal)));
-        setLoanRemaining(String(Math.round(analysis.principal)));
-      }
-      if (analysis.emiAmount && analysis.emiAmount > 0) {
-        setLoanEmi(String(Math.round(analysis.emiAmount)));
-      }
-      if (analysis.dueDay) {
-        setLoanDueDay(analysis.dueDay);
-      }
-      const resolvedStart = analysis.startDate || loanStartDate || getTodayLocalDate();
-      setLoanStartDate(resolvedStart);
-      if (analysis.endDate) {
-        setLoanEndDate(analysis.endDate);
-      } else if (analysis.tenureMonths && analysis.tenureMonths > 0) {
-        const sd = new Date(resolvedStart);
-        if (!isNaN(sd.getTime())) {
-          sd.setMonth(sd.getMonth() + Math.max(0, analysis.tenureMonths - 1));
-          const y = sd.getFullYear();
-          const m = String(sd.getMonth() + 1).padStart(2, '0');
-          const d = String(sd.getDate()).padStart(2, '0');
-          setLoanEndDate(`${y}-${m}-${d}`);
+      setLoanPdfBatch(prev => {
+        const next = prev.map(p =>
+          p.id === itemId
+            ? { ...p, parsing: false, needsPassword: needsPwd, error: errMsg, analysis }
+            : p
+        );
+        // If only 1 file is in the batch and it succeeded, auto-fill the single-loan form below too
+        if (next.length === 1 && !needsPwd && !errMsg) {
+          applyPdfAnalysisToSingleForm(file, analysis);
         }
-      }
+        return next;
+      });
     } catch {
-      setLoanPdfError('Failed to analyze PDF file.');
-    } finally {
-      setLoanPdfParsing(false);
+      setLoanPdfBatch(prev =>
+        prev.map(p => (p.id === itemId ? { ...p, parsing: false, error: 'Failed to analyze PDF file.' } : p))
+      );
+    }
+  };
+
+  const applyPdfAnalysisToSingleForm = (file: File, analysis: PdfLoanAnalysis) => {
+    setLoanPdfFileName(file.name);
+    setLoanPdfBreakdown(analysis.rows.length > 0 ? analysis.rows : undefined);
+    if (analysis.loanName) setLoanName(analysis.loanName);
+    if (analysis.loanNumber) setLoanNumber(analysis.loanNumber);
+    const selectedCard = userCards.find(c => c.id === loanLinkedCardId);
+    if (selectedCard) {
+      setLoanLender(`${selectedCard.name} (EMI)`);
+    } else if (!loanLender.trim()) {
+      setLoanLender('Credit Card EMI');
+    }
+    if (analysis.principal && analysis.principal > 0) {
+      setLoanAmount(String(Math.round(analysis.principal)));
+      setLoanRemaining(String(Math.round(analysis.principal)));
+    }
+    if (analysis.emiAmount && analysis.emiAmount > 0) {
+      setLoanEmi(String(Math.round(analysis.emiAmount)));
+    }
+    if (analysis.dueDay) {
+      setLoanDueDay(analysis.dueDay);
+    }
+    const resolvedStart = analysis.startDate || loanStartDate || getTodayLocalDate();
+    setLoanStartDate(resolvedStart);
+    if (analysis.endDate) {
+      setLoanEndDate(analysis.endDate);
+    } else if (analysis.tenureMonths && analysis.tenureMonths > 0) {
+      const sd = new Date(resolvedStart);
+      if (!isNaN(sd.getTime())) {
+        sd.setMonth(sd.getMonth() + Math.max(0, analysis.tenureMonths - 1));
+        const y = sd.getFullYear();
+        const m = String(sd.getMonth() + 1).padStart(2, '0');
+        const d = String(sd.getDate()).padStart(2, '0');
+        setLoanEndDate(`${y}-${m}-${d}`);
+      }
     }
   };
 
@@ -3785,7 +3872,15 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               </button>
             </div>
 
-            <form onSubmit={handleAddLoanSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <form
+              onSubmit={handleAddLoanSubmit}
+              noValidate={
+                loanRepaymentSource === 'credit_card' &&
+                loanCreditCardType === 'transaction_emi' &&
+                loanPdfBatch.filter(p => p.analysis && !p.needsPassword && (!p.error || p.analysis.rows.length > 0 || (p.analysis.principal ?? 0) > 0)).length >= 2
+              }
+              style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+            >
               {/* Repayment Method at Top for Straight Credit Card / PDF Flow */}
               <div style={{ padding: '12px 14px', background: 'rgba(99, 102, 241, 0.06)', borderRadius: 10, border: '1px solid var(--border-color)' }}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 8 }}>
@@ -3903,76 +3998,144 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     {loanCreditCardType === 'transaction_emi' && (
                       <div style={{ padding: '12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed rgba(99, 102, 241, 0.5)' }}>
                         <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>
-                          UPLOAD EMI PDF (AUTO-FILLS NAME, PRINCIPAL, EMI, DATES &amp; SCHEDULE)
+                          UPLOAD EMI PDF(s) — MULTIPLE FILES SUPPORTED (1 FILE = 1 LOAN CARD)
                         </label>
                         <input
                           type="file"
                           accept=".pdf,application/pdf"
+                          multiple
                           onChange={async e => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            setLoanPdfPassword('');
-                            await runAddLoanPdfAnalysis(file, '');
+                            const files = Array.from(e.target.files || []);
+                            if (files.length === 0) return;
+                            const newItems = files.map((file, idx) => ({
+                              id: `pdf-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+                              file,
+                              password: '',
+                              parsing: true,
+                              needsPassword: false,
+                              error: ''
+                            }));
+                            setLoanPdfBatch(prev => [...prev, ...newItems]);
+                            e.target.value = '';
+                            for (const item of newItems) {
+                              await analyzeBatchPdfItem(item.id, item.file, '');
+                            }
                           }}
                           style={{ fontSize: 12, color: 'var(--text-primary)', width: '100%' }}
                         />
 
-                        {loanPdfNeedsPassword && loanPdfFile && (
-                          <div style={{ marginTop: 10, padding: '10px', borderRadius: 8, background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.35)' }}>
-                            <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#F59E0B', marginBottom: 6 }}>
-                              🔒 PDF PASSWORD REQUIRED
-                            </label>
-                            <div style={{ display: 'flex', gap: 8 }}>
-                              <input
-                                type="password"
-                                placeholder="Enter PDF password..."
-                                value={loanPdfPassword}
-                                onChange={e => setLoanPdfPassword(e.target.value)}
-                                className="modal-input"
-                                style={{ flex: 1, fontSize: 12 }}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => runAddLoanPdfAnalysis(loanPdfFile, loanPdfPassword)}
-                                disabled={loanPdfParsing || !loanPdfPassword}
-                                style={{
-                                  padding: '6px 12px',
-                                  borderRadius: 8,
-                                  border: 'none',
-                                  background: '#6366F1',
-                                  color: '#FFF',
-                                  fontWeight: 700,
-                                  fontSize: 12,
-                                  cursor: loanPdfParsing || !loanPdfPassword ? 'not-allowed' : 'pointer',
-                                  opacity: loanPdfParsing || !loanPdfPassword ? 0.6 : 1
-                                }}
-                              >
-                                {loanPdfParsing ? 'Unlocking...' : 'Unlock & Read'}
-                              </button>
-                            </div>
-                          </div>
-                        )}
+                        {loanPdfBatch.length > 0 && (
+                          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            {loanPdfBatch.map((item, idx) => {
+                              const isReady = Boolean(item.analysis && !item.needsPassword && (!item.error || item.analysis.rows.length > 0 || (item.analysis.principal ?? 0) > 0));
+                              return (
+                                <div
+                                  key={item.id}
+                                  style={{
+                                    padding: '10px',
+                                    borderRadius: 8,
+                                    background: 'rgba(255, 255, 255, 0.03)',
+                                    border: item.needsPassword
+                                      ? '1px solid rgba(245, 158, 11, 0.5)'
+                                      : isReady
+                                      ? '1px solid rgba(16, 185, 129, 0.45)'
+                                      : '1px solid var(--border-color)'
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                      #{idx + 1} 📄 {item.file.name}
+                                    </span>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                      <span
+                                        style={{
+                                          fontSize: 10.5,
+                                          fontWeight: 700,
+                                          padding: '2px 7px',
+                                          borderRadius: 999,
+                                          background: item.parsing
+                                            ? 'rgba(99, 102, 241, 0.16)'
+                                            : item.needsPassword
+                                            ? 'rgba(245, 158, 11, 0.18)'
+                                            : isReady
+                                            ? 'rgba(16, 185, 129, 0.16)'
+                                            : 'rgba(239, 68, 68, 0.16)',
+                                          color: item.parsing
+                                            ? '#818CF8'
+                                            : item.needsPassword
+                                            ? '#F59E0B'
+                                            : isReady
+                                            ? '#10B981'
+                                            : '#EF4444'
+                                        }}
+                                      >
+                                        {item.parsing
+                                          ? 'Reading...'
+                                          : item.needsPassword
+                                          ? '🔒 Password Needed'
+                                          : isReady
+                                          ? '✓ Ready'
+                                          : 'Error'}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setLoanPdfBatch(prev => prev.filter(p => p.id !== item.id))}
+                                        title="Remove file"
+                                        style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 13, padding: '0 4px' }}
+                                      >
+                                        ✕
+                                      </button>
+                                    </div>
+                                  </div>
 
-                        {loanPdfError && (
-                          <span style={{ fontSize: 11, color: '#EF4444', marginTop: 6, display: 'block', fontWeight: 600 }}>
-                            {loanPdfError}
-                          </span>
-                        )}
+                                  {/* Always-visible per-file password field + Unlock/Read button */}
+                                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                    <input
+                                      type="password"
+                                      placeholder="PDF password (if protected)..."
+                                      value={item.password}
+                                      onChange={e => {
+                                        const val = e.target.value;
+                                        setLoanPdfBatch(prev => prev.map(p => (p.id === item.id ? { ...p, password: val } : p)));
+                                      }}
+                                      className="modal-input"
+                                      style={{ flex: 1, fontSize: 11.5, padding: '6px 10px' }}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => analyzeBatchPdfItem(item.id, item.file, item.password)}
+                                      disabled={item.parsing}
+                                      style={{
+                                        padding: '6px 10px',
+                                        borderRadius: 8,
+                                        border: 'none',
+                                        background: '#6366F1',
+                                        color: '#FFF',
+                                        fontWeight: 700,
+                                        fontSize: 11.5,
+                                        cursor: item.parsing ? 'not-allowed' : 'pointer',
+                                        whiteSpace: 'nowrap',
+                                        opacity: item.parsing ? 0.65 : 1
+                                      }}
+                                    >
+                                      {item.parsing ? 'Reading...' : item.needsPassword ? 'Unlock & Read' : 'Read PDF'}
+                                    </button>
+                                  </div>
 
-                        {loanPdfParsing && !loanPdfNeedsPassword && (
-                          <span style={{ fontSize: 11, color: '#6366F1', marginTop: 6, display: 'block', fontWeight: 600 }}>
-                            Analyzing PDF &amp; preparing loan card details...
-                          </span>
-                        )}
+                                  {item.error && (
+                                    <div style={{ fontSize: 11, color: item.needsPassword ? '#F59E0B' : '#EF4444', marginTop: 5, fontWeight: 600 }}>
+                                      {item.error}
+                                    </div>
+                                  )}
 
-                        {!loanPdfParsing && !loanPdfNeedsPassword && loanPdfFileName && !loanPdfError && (
-                          <div style={{ marginTop: 8, padding: '8px 10px', borderRadius: 6, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', fontSize: 11, color: '#10B981', fontWeight: 600 }}>
-                            ✓ PDF Analyzed ({loanPdfFileName}) — Loan card fields auto-filled!
-                            {loanPdfBreakdown && loanPdfBreakdown.length > 0 && (
-                              <span style={{ display: 'block', marginTop: 2 }}>
-                                Extracted {loanPdfBreakdown.length} EMI rows (Month 1 Principal: {currencyService.format(loanPdfBreakdown[0].principal)}, Interest: {currencyService.format(loanPdfBreakdown[0].interest)})
-                              </span>
-                            )}
+                                  {isReady && item.analysis && (
+                                    <div style={{ fontSize: 11, color: '#10B981', marginTop: 6, fontWeight: 600 }}>
+                                      ✓ {item.analysis.loanName || 'Loan'} • Principal: {currencyService.format(item.analysis.principal || 0)} • EMI: {currencyService.format(item.analysis.emiAmount || 0)} • {item.analysis.rows.length || item.analysis.tenureMonths || 0} months
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
                       </div>
@@ -4311,7 +4474,14 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   Cancel
                 </button>
                 <button type="submit" className="btn-primary">
-                  Save Loan
+                  {(() => {
+                    const readyCount = loanPdfBatch.filter(
+                      p => p.analysis && !p.needsPassword && (!p.error || p.analysis.rows.length > 0 || (p.analysis.principal ?? 0) > 0)
+                    ).length;
+                    return loanRepaymentSource === 'credit_card' && loanCreditCardType === 'transaction_emi' && readyCount >= 2
+                      ? `Create ${readyCount} Loan Cards`
+                      : 'Save Loan';
+                  })()}
                 </button>
               </div>
             </form>

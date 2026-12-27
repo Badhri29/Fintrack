@@ -1,9 +1,19 @@
+/// <reference types="vite/client" />
 import api from './api';
 import { getUserStorageKey } from './storageHelper';
 import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&inline';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+let workerInitialized = false;
+function ensurePdfWorker() {
+  if (workerInitialized) return;
+  workerInitialized = true;
+  try {
+    pdfjsLib.GlobalWorkerOptions.workerPort = new PdfWorker();
+  } catch {
+    // Fallback: let pdfjs-dist handle main-thread if Worker construction is restricted
+  }
+}
 
 export interface PdfLoanAnalysis {
   needsPassword?: boolean;
@@ -560,6 +570,7 @@ export const loanService = {
    * and extract loan name, loan number, principal, EMI, dates, due day, and month-by-month rows.
    */
   async analyzeLoanPdf(file: File, password?: string): Promise<PdfLoanAnalysis> {
+    ensurePdfWorker();
     const buffer = await file.arrayBuffer();
     try {
       const loadingTask = pdfjsLib.getDocument({
