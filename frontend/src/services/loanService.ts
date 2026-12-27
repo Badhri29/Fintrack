@@ -532,6 +532,25 @@ const buildOneCardDeepaExactBreakdown = (): { index: number; emi: number; princi
   });
 };
 
+const isKirubaFirstSwypLoan = (l: LoanModel): boolean => {
+  const num = (l.loanNumber || '').trim().toUpperCase();
+  const n = (l.name || '').trim().toLowerCase();
+  const lender = (l.lender || '').trim().toLowerCase();
+  const card = (l.linkedCardName || '').trim().toLowerCase();
+  return num === 'LN-292816' || (n.includes('kiruba') && (lender.includes('swyp') || card.includes('swyp')));
+};
+
+const buildKirubaFirstSwypExactBreakdown = (): { index: number; emi: number; principal: number; interest: number }[] => {
+  const rows: { index: number; emi: number; principal: number; interest: number }[] = [];
+  for (let i = 1; i <= 36; i++) {
+    const principal = i === 36 ? 1659.60 : 1659.44;
+    const interest = 699.00;
+    const emi = i === 36 ? 2358.60 : 2358.44;
+    rows.push({ index: i, emi, principal, interest });
+  }
+  return rows;
+};
+
 const isIdfcLoan183478814 = (l: LoanModel): boolean => {
   const num = (l.loanNumber || '').replace(/\s+/g, '');
   return num === '183478814';
@@ -574,6 +593,50 @@ const normalizeLoanRecord = (l: LoanModel): { loan: LoanModel; changed: boolean 
   if (fixedName !== l.name) {
     next = { ...next, name: fixedName };
     changed = true;
+  }
+
+  if (isKirubaFirstSwypLoan(next)) {
+    const bd = Array.isArray(next.amortizationBreakdown) ? next.amortizationBreakdown : [];
+    const bdPrinSum = Math.round(bd.reduce((s, r) => s + (Number(r.principal) || 0), 0) * 100) / 100;
+    const bdIntSum = Math.round(bd.reduce((s, r) => s + (Number(r.interest) || 0), 0) * 100) / 100;
+    const needsFix =
+      bd.length !== 36 ||
+      Math.abs(bdPrinSum - 59740) > 0.05 ||
+      Math.abs(bdIntSum - 25164) > 0.05 ||
+      next.tenureMonths !== 36 ||
+      next.startDate !== '2026-05-23' ||
+      next.endDate !== '2029-04-23' ||
+      next.dueDay !== 23 ||
+      next.interestRate !== 23.94 ||
+      next.gstPercent !== 18 ||
+      next.repaymentSource !== 'credit_card' ||
+      next.creditCardLoanType !== 'transaction_emi' ||
+      Math.abs((Number(next.principal) || 0) - 59740) > 0.01 ||
+      Math.abs((Number(next.emiAmount) || 0) - 2358.44) > 0.01;
+
+    if (needsFix) {
+      const exactBd = buildKirubaFirstSwypExactBreakdown();
+      const paidIndices = Array.isArray(next.paidScheduleIndices) && next.paidScheduleIndices.length > 0
+        ? next.paidScheduleIndices
+        : [1, 2, 3, 4, 5, 6, 7, 8];
+      next = {
+        ...next,
+        principal: 59740,
+        emiAmount: 2358.44,
+        tenureMonths: 36,
+        startDate: '2026-05-23',
+        endDate: '2029-04-23',
+        dueDay: 23,
+        interestRate: 23.94,
+        gstPercent: 18,
+        repaymentSource: 'credit_card',
+        creditCardLoanType: 'transaction_emi',
+        paidMonths: paidIndices.length,
+        paidScheduleIndices: paidIndices,
+        amortizationBreakdown: exactBd
+      };
+      changed = true;
+    }
   }
 
   if (isIdfcLoan183478814(next)) {
