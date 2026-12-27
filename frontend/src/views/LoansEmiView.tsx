@@ -649,7 +649,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       item => item.analysis && !item.needsPassword && (!item.error || item.analysis.rows.length > 0 || (item.analysis.principal ?? 0) > 0)
     );
 
-    if (loanRepaymentSource === 'credit_card' && loanCreditCardType === 'transaction_emi' && readyBatch.length >= 2) {
+    if (loanRepaymentSource === 'credit_card' && readyBatch.length >= 2) {
       if (!linkedCard) return;
       const nowBase = Date.now();
       let totalPrincipalBlocked = 0;
@@ -709,7 +709,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           repaymentSource: 'credit_card',
           linkedCardId: loanLinkedCardId,
           linkedCardName: linkedCard.name,
-          creditCardLoanType: 'transaction_emi',
+          creditCardLoanType: loanCreditCardType,
           amortizationBreakdown: a.rows.length > 0 ? a.rows : undefined,
           pdfScheduleFileName: item.file.name,
           isForSomeoneElse: loanIsForSomeoneElse,
@@ -721,7 +721,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       });
 
       saveLoans([...loans, ...newLoans]);
-      if (linkedCard.availableBalance !== undefined && linkedCard.availableBalance !== null && !isNaN(Number(linkedCard.availableBalance))) {
+      if (loanCreditCardType === 'transaction_emi' && linkedCard.availableBalance !== undefined && linkedCard.availableBalance !== null && !isNaN(Number(linkedCard.availableBalance))) {
         const nextAvail = Math.max(0, Number(linkedCard.availableBalance) - totalPrincipalBlocked);
         cardService.updateCard(linkedCard.id, { availableBalance: nextAvail }, user?.email);
       }
@@ -785,8 +785,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       linkedCardId: loanRepaymentSource === 'credit_card' ? loanLinkedCardId : undefined,
       linkedCardName: loanRepaymentSource === 'credit_card' && linkedCard ? linkedCard.name : undefined,
       creditCardLoanType: loanRepaymentSource === 'credit_card' ? loanCreditCardType : undefined,
-      amortizationBreakdown: loanRepaymentSource === 'credit_card' && loanCreditCardType === 'transaction_emi' ? loanPdfBreakdown : undefined,
-      pdfScheduleFileName: loanRepaymentSource === 'credit_card' && loanCreditCardType === 'transaction_emi' && loanPdfFileName ? loanPdfFileName : undefined,
+      amortizationBreakdown: loanRepaymentSource === 'credit_card' ? loanPdfBreakdown : undefined,
+      pdfScheduleFileName: loanRepaymentSource === 'credit_card' && loanPdfFileName ? loanPdfFileName : undefined,
       isForSomeoneElse: loanIsForSomeoneElse,
       borrowerName: loanIsForSomeoneElse ? loanBorrowerName.trim() : undefined,
       borrowerPhone: loanIsForSomeoneElse ? loanBorrowerPhone.trim() : undefined,
@@ -1025,8 +1025,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           linkedCardId: editRepaymentSource === 'credit_card' ? editLinkedCardId : undefined,
           linkedCardName: editRepaymentSource === 'credit_card' ? (userCards.find(c => c.id === editLinkedCardId)?.name || l.linkedCardName) : undefined,
           creditCardLoanType: editRepaymentSource === 'credit_card' ? editCreditCardLoanType : undefined,
-          amortizationBreakdown: editRepaymentSource === 'credit_card' && editCreditCardLoanType === 'transaction_emi' ? editPdfBreakdown : undefined,
-          pdfScheduleFileName: editRepaymentSource === 'credit_card' && editCreditCardLoanType === 'transaction_emi' && editPdfFileName ? editPdfFileName : undefined,
+          amortizationBreakdown: editRepaymentSource === 'credit_card' ? editPdfBreakdown : undefined,
+          pdfScheduleFileName: editRepaymentSource === 'credit_card' && editPdfFileName ? editPdfFileName : undefined,
           isForSomeoneElse: editIsForSomeoneElse,
           borrowerName: editIsForSomeoneElse ? editBorrowerName.trim() : undefined,
           borrowerPhone: editIsForSomeoneElse ? editBorrowerPhone.trim() : undefined,
@@ -3956,7 +3956,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               onSubmit={handleAddLoanSubmit}
               noValidate={
                 loanRepaymentSource === 'credit_card' &&
-                loanCreditCardType === 'transaction_emi' &&
                 loanPdfBatch.filter(p => p.analysis && !p.needsPassword && (!p.error || p.analysis.rows.length > 0 || (p.analysis.principal ?? 0) > 0)).length >= 2
               }
               style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
@@ -4075,8 +4074,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       </div>
                     </div>
 
-                    {loanCreditCardType === 'transaction_emi' && (
-                      <div style={{ padding: '12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed rgba(99, 102, 241, 0.5)' }}>
+                    <div style={{ padding: '12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed rgba(99, 102, 241, 0.5)' }}>
                         <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 6 }}>
                           UPLOAD EMI PDF(s) — MULTIPLE FILES SUPPORTED (1 FILE = 1 LOAN CARD)
                         </label>
@@ -4256,7 +4254,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                           </div>
                         )}
                       </div>
-                    )}
 
                     <span style={{ fontSize: 11, color: '#10B981', display: 'block' }}>
                       {loanCreditCardType === 'instant'
@@ -4595,7 +4592,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     const readyCount = loanPdfBatch.filter(
                       p => p.analysis && !p.needsPassword && (!p.error || p.analysis.rows.length > 0 || (p.analysis.principal ?? 0) > 0)
                     ).length;
-                    return loanRepaymentSource === 'credit_card' && loanCreditCardType === 'transaction_emi' && readyCount >= 2
+                    return loanRepaymentSource === 'credit_card' && readyCount >= 2
                       ? `Create ${readyCount} Loan Cards`
                       : 'Save Loan';
                   })()}
@@ -4955,8 +4952,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       </div>
                     </div>
 
-                    {editCreditCardLoanType === 'transaction_emi' && (
-                      <div style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed rgba(99, 102, 241, 0.5)' }}>
+                    <div style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg-surface)', border: '1px dashed rgba(99, 102, 241, 0.5)' }}>
                         <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
                           UPLOAD / RE-ANALYZE EMI PDF (UPDATES LOAN FIELDS &amp; SCHEDULE)
                         </label>
@@ -5014,7 +5010,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                           </span>
                         )}
                       </div>
-                    )}
                   </div>
                 )}
               </div>
