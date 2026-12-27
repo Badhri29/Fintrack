@@ -1771,18 +1771,26 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       >
         {/* LEFT COLUMN: 4 Compact KPI Cards + Active Loans & Schedules */}
         <div className="loans-left-main-column" style={{ flex: '1 1 0%', minWidth: 0 }}>
-          {/* Compact 4 KPI Stats Row */}
+          {/* Compact 4 KPI Stats Row (Sticky until Loan Details table arrives) */}
           <div
             className="loans-kpi-compact-grid"
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
               gap: 12,
-              marginBottom: 18
+              position: 'sticky',
+              top: 12,
+              zIndex: 25,
+              background: 'var(--bg-primary)',
+              paddingTop: 10,
+              paddingBottom: 10,
+              marginTop: -10,
+              marginBottom: 14,
+              borderRadius: '0 0 14px 14px'
             }}
           >
             {/* 1. Total Borrowed Principal */}
-            <div className="kpi-card" style={{ minWidth: 0, overflow: 'hidden', padding: '10px 14px' }}>
+            <div className="kpi-card" style={{ minWidth: 0, overflow: 'hidden', padding: '10px 14px', borderRadius: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                 <span className="kpi-title" style={{ fontSize: 10.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>TOTAL BORROWED</span>
                 <div style={{ width: 26, height: 26, borderRadius: 7, background: 'rgba(99, 102, 241, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1', flexShrink: 0 }}>

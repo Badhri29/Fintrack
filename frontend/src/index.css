@@ -308,48 +308,61 @@
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22), 0 8px 24px rgba(99, 102, 241, 0.14) !important;
 }
 
-/* Loan Duration Timeline (Gantt-style Smooth Left-to-Right Drawing Animation) */
+/* Loan Duration Timeline (Gantt-style Smooth 0% -> 100% Drawing Animation) */
+@keyframes ldtDrawLine {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ldtFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes ldtDotPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .ldt-bar-line,
 .ldt-bar-glow {
   transform-origin: left center;
   transform: scaleX(0);
-  transition: transform 1.8s cubic-bezier(0.22, 1, 0.36, 1) var(--ldt-delay, 0s);
-}
-
-.ldt-bar-wrap.is-drawn .ldt-bar-line,
-.ldt-bar-wrap.is-drawn .ldt-bar-glow {
-  transform: scaleX(1);
+  animation: ldtDrawLine 1.9s cubic-bezier(0.22, 1, 0.36, 1) var(--ldt-delay, 0s) both;
 }
 
 .ldt-dot-start {
   opacity: 0;
-  transform: scale(0.4);
-  transition: opacity 0.35s ease var(--ldt-delay, 0s), transform 0.35s ease var(--ldt-delay, 0s);
+  animation: ldtDotPop 0.35s ease var(--ldt-delay, 0s) both;
 }
 
-.ldt-bar-wrap.is-drawn .ldt-dot-start {
-  opacity: 1;
-  transform: scale(1);
+.ldt-pill-start {
+  opacity: 0;
+  animation: ldtFadeIn 0.45s ease calc(var(--ldt-delay, 0s) + 0.15s) both;
 }
 
 .ldt-dot-end,
 .ldt-pill-end {
   opacity: 0;
-  transition: opacity 0.5s ease calc(var(--ldt-delay, 0s) + 1.35s);
+  animation: ldtFadeIn 0.5s ease calc(var(--ldt-delay, 0s) + 1.45s) both;
 }
 
-.ldt-bar-wrap.is-drawn .ldt-dot-end,
-.ldt-bar-wrap.is-drawn .ldt-pill-end {
-  opacity: 1;
-}
-
-.ldt-pill-start {
-  opacity: 0;
-  transition: opacity 0.45s ease calc(var(--ldt-delay, 0s) + 0.15s);
-}
-
-.ldt-bar-wrap.is-drawn .ldt-pill-start {
-  opacity: 1;
+.loans-kpi-compact-grid > .kpi-card {
+  border-radius: 14px !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -359,7 +372,7 @@
   .ldt-dot-end,
   .ldt-pill-start,
   .ldt-pill-end {
-    transition: none !important;
+    animation: none !important;
     transform: none !important;
     opacity: 1 !important;
   }
