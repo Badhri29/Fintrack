@@ -119,7 +119,7 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
   const rawTenure = calculateLoanTenureMonths(loan.startDate, loan.endDate, loan.tenureMonths);
   const breakdownLen = Array.isArray(loan.amortizationBreakdown) ? loan.amortizationBreakdown.length : 0;
   const tenureMonths = breakdownLen > 1 ? Math.max(rawTenure, breakdownLen) : rawTenure;
-  const emi = typeof loan.emiAmount === 'number' && !isNaN(loan.emiAmount) && loan.emiAmount > 0
+  const baseEmi = typeof loan.emiAmount === 'number' && !isNaN(loan.emiAmount) && loan.emiAmount > 0
     ? loan.emiAmount
     : calculateEMI(loan.principal, loan.interestRate || 0, tenureMonths);
 
@@ -129,8 +129,8 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
     completedEmis = loan.paidScheduleIndices.length;
   } else if (loan.paidMonths !== undefined && loan.paidMonths !== null) {
     completedEmis = loan.paidMonths;
-  } else if (emi > 0 && typeof loan.remainingAmount === 'number') {
-    completedEmis = Math.min(totalEmis, Math.max(0, Math.round((loan.principal - loan.remainingAmount) / emi)));
+  } else if (baseEmi > 0 && typeof loan.remainingAmount === 'number') {
+    completedEmis = Math.min(totalEmis, Math.max(0, Math.round((loan.principal - loan.remainingAmount) / baseEmi)));
   }
 
   const isClosed = loan.status === 'closed' || (typeof loan.remainingAmount === 'number' && loan.remainingAmount <= 0) || (totalEmis > 0 && completedEmis >= totalEmis);
@@ -139,21 +139,19 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
     completedEmis = totalEmis;
   }
 
-  const remaining = typeof loan.remainingAmount === 'number' && !isNaN(loan.remainingAmount)
-    ? loan.remainingAmount
-    : Math.max(0, loan.principal - (completedEmis * emi));
-
   const remainingEmis = Math.max(0, totalEmis - completedEmis);
   const breakdownInterestSum = Array.isArray(loan.amortizationBreakdown) && loan.amortizationBreakdown.length > 0
     ? Math.round(loan.amortizationBreakdown.reduce((s, r) => s + (Number(r.interest) || 0), 0))
     : 0;
   const totalInterest = breakdownInterestSum > 0
     ? breakdownInterestSum
-    : calculateLoanInterestAmount(loan.principal, emi, totalEmis);
+    : calculateLoanInterestAmount(loan.principal, baseEmi, totalEmis);
   const gstPercent = loan.repaymentSource === 'credit_card' && typeof loan.gstPercent === 'number' && !isNaN(loan.gstPercent)
     ? Math.max(0, loan.gstPercent)
     : 0;
   const totalGst = Math.round(totalInterest * (gstPercent / 100));
+  const avgMonthlyGst = totalEmis > 0 ? Math.round(totalGst / totalEmis) : 0;
+  const emi = baseEmi + avgMonthlyGst;
   const totalPayable = loan.principal + totalInterest + totalGst;
 
   let completedPrincipal = 0;
@@ -185,6 +183,9 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
   const outstandingPrincipal = Math.max(0, Math.round(loan.principal - completedPrincipal));
   const outstandingInterest = Math.max(0, Math.round(totalInterest - completedInterest));
   const outstandingGst = Math.max(0, Math.round(totalGst - completedGst));
+  const remaining = isClosed
+    ? 0
+    : Math.max(0, outstandingPrincipal + outstandingInterest + outstandingGst);
   const paidPrincipal = completedPrincipal > 0 ? completedPrincipal : Math.max(0, loan.principal - remaining);
   const paidPct = totalEmis > 0 && completedEmis > 0
     ? Math.min(100, Math.max(0, Math.round((completedEmis / totalEmis) * 100)))
@@ -200,6 +201,7 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
 
   return {
     tenureMonths,
+    baseEmi,
     emi,
     remaining,
     totalEmis,
@@ -327,9 +329,10 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
     }
 
     const split = breakdownMap.get(index);
-    const rowEmi = split ? split.emi : emiMetrics.emi;
+    const rowBaseEmi = split ? split.emi : (emiMetrics.baseEmi ?? emiMetrics.emi);
     const rowInterest = split?.interest ?? 0;
     const rowGst = Math.round(rowInterest * ((emiMetrics.gstPercent || 0) / 100));
+    const rowTotalEmi = rowBaseEmi + rowGst;
 
     schedule.push({
       index,
@@ -338,17 +341,17 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
       year: itemYear,
       month: itemMonth,
       dateStr,
-      emiAmount: rowEmi,
-      principalAmount: split?.principal ?? rowEmi,
+      emiAmount: rowTotalEmi,
+      principalAmount: split?.principal ?? rowBaseEmi,
       interestAmount: rowInterest,
       gstAmount: rowGst,
-      totalInstallment: rowEmi + rowGst,
+      totalInstallment: rowTotalEmi,
       status,
       isCurrentMonth: isCurrent,
       isNextMonth: isNext,
       isReceived: isMonthReceived,
       isPartialReceived,
-      receivedAmount: isMonthReceived ? rowEmi : partialAmt,
+      receivedAmount: isMonthReceived ? rowTotalEmi : partialAmt,
       receivedStatus
     });
   }

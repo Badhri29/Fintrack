@@ -2773,7 +2773,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                   {(s.gstAmount ?? 0) > 0 && (
                                     <>
                                       {' • '}GST: <strong>{currencyService.format(s.gstAmount ?? 0)}</strong>
-                                      {' • '}TOT: <strong>{currencyService.format(s.totalInstallment ?? s.emiAmount)}</strong>
                                     </>
                                   )}
                                 </span>
@@ -2973,7 +2972,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               {(s.gstAmount ?? 0) > 0 && (
                                 <>
                                   {' • '}GST: {currencyService.format(s.gstAmount ?? 0)}
-                                  {' • '}TOT: {currencyService.format(s.totalInstallment ?? s.emiAmount)}
                                 </>
                               )}
                             </div>

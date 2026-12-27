@@ -685,7 +685,7 @@ export const CreditCardsView: React.FC = () => {
           category: 'Debt Repayment',
           subcategory: 'Credit Card EMI',
           description: `${l.name} (EMI ${s.index}/${metrics.totalEmis})`,
-          amount: s.totalInstallment || ((s.emiAmount || metrics.emi) + (s.gstAmount || 0)),
+          amount: s.emiAmount || metrics.emi,
           paymentMode: 'CREDIT',
           card: linkedCard.name,
           isEmiTx: true,
@@ -828,7 +828,7 @@ export const CreditCardsView: React.FC = () => {
           const targetMonths = selectedMonths && selectedMonths.length > 0 ? selectedMonths : [nowMonth];
           const unpaidTargetItems = sch.filter(s => s.month !== undefined && targetMonths.includes(s.month) && s.status !== 'paid');
           if (unpaidTargetItems.length > 0) {
-            emiSum += unpaidTargetItems.reduce((sum, s) => sum + (s.totalInstallment || ((s.emiAmount || m.emi) + (s.gstAmount || 0))), 0);
+            emiSum += unpaidTargetItems.reduce((sum, s) => sum + (s.emiAmount || m.emi), 0);
           }
 
           // Instant Loan does NOT block card credit limit (only its monthly EMI bills to the card).
