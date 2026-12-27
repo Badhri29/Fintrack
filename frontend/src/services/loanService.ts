@@ -151,7 +151,23 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
     : 0;
   const totalGst = Math.round(totalInterest * (gstPercent / 100));
   const avgMonthlyGst = totalEmis > 0 ? Math.round(totalGst / totalEmis) : 0;
-  const emi = baseEmi + avgMonthlyGst;
+
+  // Match top EMI display to the current month's actual EMI (including that month's GST)
+  let emi = baseEmi + avgMonthlyGst;
+  if (Array.isArray(loan.amortizationBreakdown) && loan.amortizationBreakdown.length > 0 && loan.startDate) {
+    const sd = new Date(loan.startDate);
+    if (!isNaN(sd.getTime())) {
+      const now = new Date();
+      const curIdx = (now.getFullYear() - sd.getFullYear()) * 12 + (now.getMonth() - sd.getMonth()) + 1;
+      const targetRow = loan.amortizationBreakdown.find(r => r.index === curIdx)
+        || loan.amortizationBreakdown.find(r => !Array.isArray(loan.paidScheduleIndices) || !loan.paidScheduleIndices.includes(r.index))
+        || loan.amortizationBreakdown[0];
+      if (targetRow) {
+        const rowGst = Math.round((Number(targetRow.interest) || 0) * (gstPercent / 100));
+        emi = (Number(targetRow.emi) || baseEmi) + rowGst;
+      }
+    }
+  }
   const totalPayable = loan.principal + totalInterest + totalGst;
 
   let completedPrincipal = 0;

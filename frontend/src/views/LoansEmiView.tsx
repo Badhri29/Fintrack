@@ -931,6 +931,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
         ? loanDueDay
         : (analysis.dueDay || (resolvedStart ? Number(resolvedStart.split('-')[2]) || 5 : 5));
 
+      const defaultCcName = loanCreditCardType === 'transaction_emi' ? 'CC Transactions Convert to EMI' : 'CC Instant Loan';
+      const fileStemName = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
+      const resolvedPdfName = analysis.loanName && analysis.loanName !== fileStemName ? analysis.loanName : defaultCcName;
+
       setLoanPdfBatch(prev => {
         const next = prev.map(p =>
           p.id === itemId
@@ -940,7 +944,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 needsPassword: needsPwd,
                 error: errMsg,
                 analysis,
-                name: loanName.trim() || analysis.loanName || file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim(),
+                name: loanName.trim() || resolvedPdfName,
                 loanNumber: analysis.loanNumber || loanNumber.trim() || '',
                 lender: loanLender.trim() || (linkedCard ? `${linkedCard.name} (EMI)` : 'Credit Card EMI'),
                 dueDay: resolvedDue,
@@ -1953,19 +1957,33 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               )}
                             </div>
 
-                            <h3 className="loan-card-title" style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-primary)', margin: '8px 0 2px' }}>
+                            <h3
+                              className="loan-card-title"
+                              title={loan.name}
+                              style={{
+                                fontSize: 14,
+                                fontWeight: 800,
+                                color: 'var(--text-primary)',
+                                margin: '8px 0 4px',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis'
+                              }}
+                            >
                               {loan.name}
                             </h3>
 
-                            <div className="loan-lender-info" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                              Lender: <strong style={{ color: 'var(--text-primary)' }}>{loan.lender}</strong>
-                              {loan.repaymentSource === 'credit_card' && (
-                                <div style={{ marginTop: 4 }}>
-                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, fontWeight: 700, color: '#38BDF8', background: 'rgba(56, 189, 248, 0.15)', padding: '2px 8px', borderRadius: 6 }}>
+                            <div className="loan-lender-info" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  Lender: <strong style={{ color: 'var(--text-primary)' }}>{loan.lender}</strong>
+                                </span>
+                                {loan.repaymentSource === 'credit_card' && (
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 700, color: '#38BDF8', background: 'rgba(56, 189, 248, 0.15)', padding: '2px 7px', borderRadius: 6, whiteSpace: 'nowrap', flexShrink: 0 }}>
                                     💳 Billed to: {loan.linkedCardName || 'Credit Card'}
                                   </span>
-                                </div>
-                              )}
+                                )}
+                              </div>
                               {loan.description && (
                                 <span className="loan-card-description" style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
                                   {renderFormattedDescription(loan.description)}
