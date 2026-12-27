@@ -361,6 +361,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   // Transactions Ledger scope sub-tabs: Overall, Credit Cards, Loans & EMI
   const [ledgerScope, setLedgerScope] = useState<'overall' | 'credit_card' | 'loans'>('overall');
   const [ledgerCardFilter, setLedgerCardFilter] = useState<string>('all');
+  const [selectedPaymentModeFilter, setSelectedPaymentModeFilter] = useState<string>('All Payment Modes');
 
   // Pagination state for transactions table
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -1378,9 +1379,12 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
 
   const availableCreditCards = useMemo(() => cardService.getCards(user?.email), [user?.email, rawTransactions]);
 
-  const filteredTransactions = useMemo(() => {
+  const getTxPaymentModeLabel = (t: any) =>
+    `${formatPaymentModeName(t.paymentMode)}${t.card ? ` (${t.card})` : ''}`.trim();
+
+  // Base rows for the currently selected sub-tab (Overall / Credit Cards / Loans & EMI)
+  const scopeTransactions = useMemo(() => {
     return rawTransactions.filter((t) => {
-      // 0. Filter by Ledger Scope Sub-Tab (Overall / Credit Card / Loan & EMI)
       if (ledgerScope === 'credit_card') {
         if (!isCreditCardTransaction(t)) return false;
         if (ledgerCardFilter !== 'all') {
@@ -1401,7 +1405,52 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
       } else if (ledgerScope === 'loans') {
         if (!isLoanEmiTransaction(t)) return false;
       }
+      return true;
+    });
+  }, [rawTransactions, ledgerScope, ledgerCardFilter]);
 
+  // Dynamic filter options derived strictly from rows present in the active tab table
+  const typeFilterOptions = useMemo(() => {
+    const present = new Set<string>();
+    scopeTransactions.forEach((t) => {
+      present.add(getSection(t));
+    });
+    return ['all', ...(['income', 'expense', 'savings'].filter((tp) => present.has(tp)))];
+  }, [scopeTransactions]);
+
+  const dynamicCategoryFilterOptions = useMemo(() => {
+    const set = new Set<string>();
+    scopeTransactions.forEach((t) => {
+      if (t?.category && String(t.category).trim()) {
+        set.add(String(t.category).trim());
+      }
+    });
+    return ['All Categories', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+  }, [scopeTransactions]);
+
+  const paymentModeFilterOptions = useMemo(() => {
+    const set = new Set<string>();
+    scopeTransactions.forEach((t) => {
+      const label = getTxPaymentModeLabel(t);
+      if (label) set.add(label);
+    });
+    return ['All Payment Modes', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+  }, [scopeTransactions]);
+
+  useEffect(() => {
+    if (!typeFilterOptions.includes(filterType)) {
+      setFilterType('all');
+    }
+    if (!dynamicCategoryFilterOptions.includes(selectedCategory)) {
+      setSelectedCategory('All Categories');
+    }
+    if (!paymentModeFilterOptions.includes(selectedPaymentModeFilter)) {
+      setSelectedPaymentModeFilter('All Payment Modes');
+    }
+  }, [typeFilterOptions, dynamicCategoryFilterOptions, paymentModeFilterOptions, filterType, selectedCategory, selectedPaymentModeFilter]);
+
+  const filteredTransactions = useMemo(() => {
+    return scopeTransactions.filter((t) => {
       // 1. Filter by Type (consistently using getSection)
       if (filterType !== 'all') {
         const itemSection = getSection(t);
@@ -1412,6 +1461,14 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
 
       // 2. Filter by Category
       if (selectedCategory !== 'All Categories' && t.category !== selectedCategory) return false;
+
+      // 2b. Filter by Payment Mode
+      if (
+        selectedPaymentModeFilter !== 'All Payment Modes' &&
+        getTxPaymentModeLabel(t) !== selectedPaymentModeFilter
+      ) {
+        return false;
+      }
 
       // 3. Filter by Search Query
       if (searchQuery.trim()) {
@@ -1450,7 +1507,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
 
       return true;
     });
-  }, [rawTransactions, ledgerScope, ledgerCardFilter, filterType, selectedCategory, searchQuery, fromDate, toDate, minAmount, maxAmount]);
+  }, [scopeTransactions, filterType, selectedCategory, selectedPaymentModeFilter, searchQuery, fromDate, toDate, minAmount, maxAmount]);
 
   // Reset to first page when filtering or searching
   useEffect(() => {
@@ -1468,6 +1525,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   const hasActiveFilters =
     filterType !== 'all' ||
     selectedCategory !== 'All Categories' ||
+    selectedPaymentModeFilter !== 'All Payment Modes' ||
     searchQuery.trim().length > 0 ||
     Boolean(fromDate) ||
     Boolean(toDate) ||
@@ -1477,6 +1535,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   const handleClearFilters = () => {
     setFilterType('all');
     setSelectedCategory('All Categories');
+    setSelectedPaymentModeFilter('All Payment Modes');
     setSearchQuery('');
     setFromDate('');
     setToDate('');
@@ -7091,8 +7150,30 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               )}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
               <Filter size={15} style={{ color: 'var(--text-secondary)' }} />
+              <select
+                value={filterType}
+                onChange={(e) => setFilterType(e.target.value as any)}
+                style={{
+                  background: 'var(--bg-input)',
+                  border: '1px solid var(--border-color)',
+                  color: 'var(--text-primary)',
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  fontSize: 13,
+                  outline: 'none',
+                  cursor: 'pointer',
+                }}
+                title="Filter by Type"
+              >
+                {typeFilterOptions.map((tp) => (
+                  <option key={tp} value={tp}>
+                    {tp === 'all' ? 'All Types' : tp.charAt(0).toUpperCase() + tp.slice(1)}
+                  </option>
+                ))}
+              </select>
+
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
@@ -7100,16 +7181,40 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   background: 'var(--bg-input)',
                   border: '1px solid var(--border-color)',
                   color: 'var(--text-primary)',
-                  padding: '10px 14px',
+                  padding: '10px 12px',
                   borderRadius: 12,
                   fontSize: 13,
                   outline: 'none',
                   cursor: 'pointer',
                 }}
+                title="Filter by Category"
               >
-                {categoryFilterOptions.map((c) => (
+                {dynamicCategoryFilterOptions.map((c) => (
                   <option key={c} value={c}>
                     {c}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={selectedPaymentModeFilter}
+                onChange={(e) => setSelectedPaymentModeFilter(e.target.value)}
+                style={{
+                  background: 'var(--bg-input)',
+                  border: '1px solid var(--border-color)',
+                  color: 'var(--text-primary)',
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  fontSize: 13,
+                  outline: 'none',
+                  cursor: 'pointer',
+                  maxWidth: 200,
+                }}
+                title="Filter by Payment Mode"
+              >
+                {paymentModeFilterOptions.map((pm) => (
+                  <option key={pm} value={pm}>
+                    {pm}
                   </option>
                 ))}
               </select>
@@ -7583,7 +7688,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   whiteSpace: 'nowrap',
                 }}
               >
-                Showing {filteredTransactions.length} of {rawTransactions.length} transactions
+                Showing {filteredTransactions.length} of {scopeTransactions.length} transactions
               </div>
             </div>
           </div>
@@ -7772,7 +7877,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                           </td>
                           <td style={{ textAlign: 'center' }}>
                             {!isViewOnly ? (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                            <div className="tx-row-actions" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                               <button
                                 type="button"
                                 disabled={isTxPending}

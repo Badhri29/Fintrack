@@ -1246,6 +1246,18 @@ input.auth-input::placeholder {
   overflow: clip;
 }
 
+.transactions-table tbody tr .tx-row-actions {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.transactions-table tbody tr:hover .tx-row-actions,
+.transactions-table tbody tr:focus-within .tx-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .section-title-clickable {
   border-radius: 8px;
   transition: background-color 0.2s ease, transform 0.15s ease;
