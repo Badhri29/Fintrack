@@ -126,7 +126,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(initialLoanId || null);
   const [multiSelectedLoanIds, setMultiSelectedLoanIds] = useState<string[]>([]);
   const [hoveredLoanCardId, setHoveredLoanCardId] = useState<string | null>(null);
-  const [isFilterRowHovered, setIsFilterRowHovered] = useState<boolean>(false);
 
   useEffect(() => {
     if (initialLoanId) {
@@ -1961,11 +1960,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   minWidth: 0
                 }}
               >
-              {/* Loan Cards Filter Bar (Search + Filters + Hover Clear Filter) */}
+              {/* Loan Cards Filter Bar (Search + Filters + Clear Filter) */}
               <div
                 className="loans-filter-toolbar"
-                onMouseEnter={() => setIsFilterRowHovered(true)}
-                onMouseLeave={() => setIsFilterRowHovered(false)}
                 style={{
                   display: 'flex',
                   flexWrap: 'wrap',
@@ -2027,31 +2024,29 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     <option value="due_day_desc">Latest Due Date</option>
                   </select>
 
-                  {(isFilterRowHovered || loanTitleLenderFilter || loanNetWorthFilter !== 'included' || loanStatusFilter !== 'all' || loanSortOption !== 'latest') && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLoanTitleLenderFilter('');
-                        setLoanNetWorthFilter('all');
-                        setLoanStatusFilter('active');
-                        setLoanSortOption('latest');
-                      }}
-                      style={{
-                        background: 'rgba(239, 68, 68, 0.12)',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
-                        color: '#F87171',
-                        borderRadius: 8,
-                        padding: '6px 10px',
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap'
-                      }}
-                      title="Clear filters and show all active loans"
-                    >
-                      Clear Filter
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoanTitleLenderFilter('');
+                      setLoanNetWorthFilter('all');
+                      setLoanStatusFilter('active');
+                      setLoanSortOption('latest');
+                    }}
+                    style={{
+                      background: 'rgba(239, 68, 68, 0.12)',
+                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                      color: '#F87171',
+                      borderRadius: 8,
+                      padding: '6px 10px',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                    title="Clear filters and show all active loans"
+                  >
+                    Clear Filter
+                  </button>
 
                   <div className="loans-count-label" style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                     Showing <strong style={{ color: 'var(--text-primary)' }}>{sortedLoans.length}</strong> loans
