@@ -541,6 +541,51 @@ const buildOneCardDeepaExactBreakdown = (): { index: number; emi: number; princi
   });
 };
 
+const KREDITBEE_KB260428RJFDB_ROWS: [number, number, number, number][] = [
+  [1, 12817, 8609, 4208],
+  [2, 11765, 8790, 2975],
+  [3, 11765, 8975, 2790],
+  [4, 11765, 9164, 2601],
+  [5, 11765, 9357, 2408],
+  [6, 11765, 9553, 2212],
+  [7, 11765, 9754, 2011],
+  [8, 11765, 9960, 1805],
+  [9, 11765, 10169, 1596],
+  [10, 11765, 10383, 1382],
+  [11, 11765, 10602, 1163],
+  [12, 11765, 10825, 940],
+  [13, 11765, 11053, 712],
+  [14, 11765, 11285, 480],
+  [15, 11763, 11521, 242]
+];
+
+const getKreditBeeSplitShare = (l: LoanModel): 'twoThirds' | 'oneThird' | null => {
+  const num = (l.loanNumber || '').replace(/\s+/g, '').toUpperCase();
+  const lender = (l.lender || '').trim().toLowerCase();
+  const desc = (l.description || '').trim().toLowerCase();
+  const matchesLoan = num === 'KB260428RJFDB' || lender.includes('kreditbee') || desc.includes('1.5lakh');
+  if (!matchesLoan) return null;
+  const p = Number(l.principal) || 0;
+  if (Math.abs(p - 100000) < 5) return 'twoThirds';
+  if (Math.abs(p - 50000) < 5) return 'oneThird';
+  return null;
+};
+
+const buildKreditBeeSplitBreakdown = (
+  share: 'twoThirds' | 'oneThird'
+): { index: number; emi: number; principal: number; interest: number }[] => {
+  return KREDITBEE_KB260428RJFDB_ROWS.map(([index, _e, p, intr]) => {
+    const pTwo = Math.round((p * 2) / 3);
+    const iTwo = Math.round((intr * 2) / 3);
+    if (share === 'twoThirds') {
+      return { index, emi: pTwo + iTwo, principal: pTwo, interest: iTwo };
+    }
+    const pOne = p - pTwo;
+    const iOne = intr - iTwo;
+    return { index, emi: pOne + iOne, principal: pOne, interest: iOne };
+  });
+};
+
 const isKirubaFirstSwypLoan = (l: LoanModel): boolean => {
   const num = (l.loanNumber || '').trim().toUpperCase();
   const n = (l.name || '').trim().toLowerCase();
@@ -602,6 +647,46 @@ const normalizeLoanRecord = (l: LoanModel): { loan: LoanModel; changed: boolean 
   if (fixedName !== l.name) {
     next = { ...next, name: fixedName };
     changed = true;
+  }
+
+  const kbShare = getKreditBeeSplitShare(next);
+  if (kbShare) {
+    const expectedPrin = kbShare === 'twoThirds' ? 100000 : 50000;
+    const expectedInt = kbShare === 'twoThirds' ? 18349 : 9176;
+    const expectedEmi = kbShare === 'twoThirds' ? 7843 : 3922;
+    const bd = Array.isArray(next.amortizationBreakdown) ? next.amortizationBreakdown : [];
+    const bdPrinSum = Math.round(bd.reduce((s, r) => s + (Number(r.principal) || 0), 0));
+    const bdIntSum = Math.round(bd.reduce((s, r) => s + (Number(r.interest) || 0), 0));
+    const needsFix =
+      bd.length !== 15 ||
+      bdPrinSum !== expectedPrin ||
+      bdIntSum !== expectedInt ||
+      next.tenureMonths !== 15 ||
+      next.startDate !== '2026-06-08' ||
+      next.endDate !== '2027-08-08' ||
+      next.dueDay !== 8 ||
+      next.interestRate !== 25.25;
+
+    if (needsFix) {
+      const exactBd = buildKreditBeeSplitBreakdown(kbShare);
+      const paidIndices = Array.isArray(next.paidScheduleIndices) && next.paidScheduleIndices.length > 0
+        ? next.paidScheduleIndices
+        : [1, 2, 3, 4, 5, 6, 7];
+      next = {
+        ...next,
+        principal: expectedPrin,
+        emiAmount: expectedEmi,
+        tenureMonths: 15,
+        startDate: '2026-06-08',
+        endDate: '2027-08-08',
+        dueDay: 8,
+        interestRate: 25.25,
+        paidMonths: paidIndices.length,
+        paidScheduleIndices: paidIndices,
+        amortizationBreakdown: exactBd
+      };
+      changed = true;
+    }
   }
 
   if (isKirubaFirstSwypLoan(next)) {
