@@ -2077,8 +2077,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   padding: 22,
                   display: 'flex',
                   flexDirection: 'column',
-                  maxHeight: cardsContainerHeight ? `${Math.max(cardsContainerHeight, 520)}px` : 'calc(100vh - 120px)',
+                  maxHeight: cardsContainerHeight ? `${Math.max(cardsContainerHeight, 760)}px` : 'calc(100vh - 100px)',
                   height: 'auto',
+                  overflow: 'hidden',
                   alignSelf: 'flex-start',
                   boxShadow: isLight ? '0 8px 24px rgba(0,0,0,0.06)' : '0 16px 40px rgba(0,0,0,0.5)',
                   position: 'sticky',
@@ -2406,7 +2407,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     return null;
                   })()}
 
-                  <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 4 }}>
+                  <div style={{ flex: '1 1 200px', minHeight: 180, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 4 }}>
                     {selectedLoanSchedule.map(s => {
                       if (selectedLoan.isForSomeoneElse) {
                         return (
