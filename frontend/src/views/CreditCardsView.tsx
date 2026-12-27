@@ -177,9 +177,11 @@ export const CreditCardsView: React.FC = () => {
   // Utilization calculation toggle: Card Only vs Card + Linked Loans & EMI
   const [includeLoansInUtilization, setIncludeLoansInUtilization] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('fintrack_util_with_loans_' + (user?.email || '')) === 'true';
+      const saved = localStorage.getItem('fintrack_util_with_loans_' + (user?.email || ''));
+      if (saved === null) return true;
+      return saved === 'true';
     } catch {
-      return false;
+      return true;
     }
   });
 
@@ -880,9 +882,12 @@ export const CreditCardsView: React.FC = () => {
       const netPurchases = Math.max(0, p + emi - pay);
       const billedPrin = map[c.name].billedLoanPrincipal || 0;
       const unbilledPrincipal = Math.max(0, (map[c.name].blockedLoanPrincipal || 0) - billedPrin);
+      // Transaction EMI unpaid principal physically blocks the card's real available limit
+      // regardless of the utilization toggle; personal spends also deduct from it automatically.
+      const netWithBlockedLoans = Math.max(0, netPurchases + unbilledPrincipal);
       const loanBlocked = includeLoansInUtilization ? unbilledPrincipal : 0;
       let net = Math.max(0, netPurchases + loanBlocked);
-      let avail = Math.max(0, c.limit - net);
+      let avail = Math.max(0, c.limit - netWithBlockedLoans);
 
       if (c.availableBalance !== undefined && c.availableBalance !== null && !isNaN(Number(c.availableBalance))) {
         avail = Math.max(0, Math.min(c.limit || Infinity, Number(c.availableBalance)));

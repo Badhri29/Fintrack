@@ -115,6 +115,44 @@ export const calculateLoanInterestAmount = (principal: number, emi: number, tenu
   return Math.max(0, Math.round(totalPayable - principal));
 };
 
+export const buildReducingBalanceBreakdown = (
+  principal: number,
+  annualRate: number,
+  tenureMonths: number,
+  baseEmi?: number
+): { index: number; emi: number; principal: number; interest: number }[] => {
+  const P = Math.max(0, Number(principal) || 0);
+  const n = Math.max(0, Math.round(Number(tenureMonths) || 0));
+  if (P <= 0 || n <= 0) return [];
+
+  const monthlyRate = Math.max(0, Number(annualRate) || 0) / 12 / 100;
+  let exactEmi = 0;
+  if (monthlyRate > 0) {
+    exactEmi = (P * monthlyRate * Math.pow(1 + monthlyRate, n)) / (Math.pow(1 + monthlyRate, n) - 1);
+  } else {
+    exactEmi = P / n;
+  }
+  const emiVal = (typeof baseEmi === 'number' && !isNaN(baseEmi) && baseEmi > 0) ? baseEmi : exactEmi;
+
+  const rows: { index: number; emi: number; principal: number; interest: number }[] = [];
+  let remBalance = P;
+  for (let i = 1; i <= n; i++) {
+    const intr = monthlyRate > 0 ? remBalance * monthlyRate : 0;
+    const isLast = i === n;
+    const prin = isLast ? remBalance : Math.max(0, Math.min(remBalance, emiVal - intr));
+    remBalance = Math.max(0, remBalance - prin);
+    const rPrin = Math.round(prin);
+    const rIntr = Math.round(intr);
+    rows.push({
+      index: i,
+      emi: Math.round(prin + intr),
+      principal: rPrin,
+      interest: rIntr
+    });
+  }
+  return rows;
+};
+
 export const calculateLoanEMIs = (loan: LoanModel) => {
   const rawTenure = calculateLoanTenureMonths(loan.startDate, loan.endDate, loan.tenureMonths);
   const breakdownLen = Array.isArray(loan.amortizationBreakdown) ? loan.amortizationBreakdown.length : 0;
@@ -140,8 +178,13 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
   }
 
   const remainingEmis = Math.max(0, totalEmis - completedEmis);
-  const breakdownInterestSum = Array.isArray(loan.amortizationBreakdown) && loan.amortizationBreakdown.length > 0
-    ? Math.round(loan.amortizationBreakdown.reduce((s, r) => s + (Number(r.interest) || 0), 0))
+  const effectiveBreakdown = Array.isArray(loan.amortizationBreakdown) && loan.amortizationBreakdown.length > 0
+    ? loan.amortizationBreakdown
+    : ((Number(loan.interestRate) || 0) > 0 && totalEmis > 0 && (Number(loan.principal) || 0) > 0
+      ? buildReducingBalanceBreakdown(loan.principal, Number(loan.interestRate) || 0, totalEmis, baseEmi)
+      : []);
+  const breakdownInterestSum = effectiveBreakdown.length > 0
+    ? Math.round(effectiveBreakdown.reduce((s, r) => s + (Number(r.interest) || 0), 0))
     : 0;
   const totalInterest = breakdownInterestSum > 0
     ? breakdownInterestSum
@@ -154,14 +197,14 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
 
   // Match top EMI display to the current month's actual EMI (including that month's GST)
   let emi = baseEmi + avgMonthlyGst;
-  if (Array.isArray(loan.amortizationBreakdown) && loan.amortizationBreakdown.length > 0 && loan.startDate) {
+  if (effectiveBreakdown.length > 0 && loan.startDate) {
     const sd = new Date(loan.startDate);
     if (!isNaN(sd.getTime())) {
       const now = new Date();
       const curIdx = (now.getFullYear() - sd.getFullYear()) * 12 + (now.getMonth() - sd.getMonth()) + 1;
-      const targetRow = loan.amortizationBreakdown.find(r => r.index === curIdx)
-        || loan.amortizationBreakdown.find(r => !Array.isArray(loan.paidScheduleIndices) || !loan.paidScheduleIndices.includes(r.index))
-        || loan.amortizationBreakdown[0];
+      const targetRow = effectiveBreakdown.find(r => r.index === curIdx)
+        || effectiveBreakdown.find(r => !Array.isArray(loan.paidScheduleIndices) || !loan.paidScheduleIndices.includes(r.index))
+        || effectiveBreakdown[0];
       if (targetRow) {
         const rowGst = Math.round((Number(targetRow.interest) || 0) * (gstPercent / 100));
         emi = (Number(targetRow.emi) || baseEmi) + rowGst;
@@ -177,8 +220,8 @@ export const calculateLoanEMIs = (loan: LoanModel) => {
     ? new Set(loan.paidScheduleIndices)
     : new Set(Array.from({ length: completedEmis }, (_, idx) => idx + 1));
 
-  if (Array.isArray(loan.amortizationBreakdown) && loan.amortizationBreakdown.length > 0) {
-    loan.amortizationBreakdown.forEach(r => {
+  if (effectiveBreakdown.length > 0) {
+    effectiveBreakdown.forEach(r => {
       if (paidIndicesSet.has(r.index)) {
         const pVal = Number(r.principal) || 0;
         const iVal = Number(r.interest) || 0;
@@ -264,7 +307,7 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
   } else {
     let remPrincipal = Math.max(0, Number(loan.principal) || 0);
     const monthlyRate = (Number(loan.interestRate) || 0) / 12 / 100;
-    const emiVal = emiMetrics.emi || 0;
+    const emiVal = emiMetrics.baseEmi || emiMetrics.emi || 0;
     for (let j = 1; j <= totalMonths; j++) {
       let prin = 0;
       let intr = 0;
