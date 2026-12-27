@@ -1779,7 +1779,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
               gap: 12,
               position: 'sticky',
-              top: 12,
+              top: 112,
               zIndex: 25,
               background: 'var(--bg-primary)',
               paddingTop: 10,
@@ -2507,7 +2507,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
             flexDirection: 'column',
             gap: 12,
             position: 'sticky',
-            top: 14,
+            top: 112,
             alignSelf: 'flex-start'
           }}
         >
