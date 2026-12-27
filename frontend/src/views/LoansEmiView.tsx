@@ -325,28 +325,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     }
   }, [payingLoan]);
 
-  // Dynamic height tracking for Loan Cards Section
+  // Loan Cards Section ref
   const loanCardsContainerRef = useRef<HTMLDivElement>(null);
-  const [cardsContainerHeight, setCardsContainerHeight] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!loanCardsContainerRef.current) return;
-    const updateHeight = () => {
-      if (loanCardsContainerRef.current) {
-        setCardsContainerHeight(loanCardsContainerRef.current.offsetHeight);
-      }
-    };
-    updateHeight();
-    const ro = new ResizeObserver(() => {
-      updateHeight();
-    });
-    ro.observe(loanCardsContainerRef.current);
-    window.addEventListener('resize', updateHeight);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', updateHeight);
-    };
-  }, [loans, selectedLoanId]);
 
 
 
@@ -1202,38 +1182,23 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   // Ref for loan details inspector panel to smoothly scroll into view on mobile
   const loanDetailsInspectorRef = useRef<HTMLDivElement>(null);
 
-  const handleCloseLoanDetails = () => {
-    const currentId = selectedLoanId;
-    setSelectedLoanId(null);
-    if (currentId) {
-      setTimeout(() => {
-        const el = document.getElementById(`loan-card-${currentId}`);
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } else if (loanCardsContainerRef.current) {
-          loanCardsContainerRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      }, 50);
-    }
-  };
-
   const handleSelectLoan = (loanId: string) => {
-    if (selectedLoanId === loanId) {
-      handleCloseLoanDetails();
-    } else {
-      setSelectedLoanId(loanId);
-      if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-        setTimeout(() => {
-          loanDetailsInspectorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 120);
-      }
+    setSelectedLoanId(loanId);
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      setTimeout(() => {
+        loanDetailsInspectorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
     }
   };
 
-  // Get currently selected loan for split view
+  // Get currently selected loan for split view (always defaults to first loan so inspector stays open)
   const selectedLoan = useMemo(() => {
-    if (!selectedLoanId) return null;
-    return loans.find(l => l.id === selectedLoanId) || null;
+    if (loans.length === 0) return null;
+    if (selectedLoanId) {
+      const found = loans.find(l => l.id === selectedLoanId);
+      if (found) return found;
+    }
+    return loans[0] || null;
   }, [loans, selectedLoanId]);
 
   const selectedLoanMetrics = useMemo(() => {
@@ -1248,40 +1213,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
 
   return (
     <main className="fintrack-page-container">
-      {/* Page Header */}
-      <div className="page-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(139, 92, 246, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8B5CF6' }}>
-              <Landmark size={22} />
-            </div>
-            <div>
-              <h1 className="page-title" style={{ margin: 0 }}>Loans & EMI Tracker</h1>
-              <p className="page-subtitle hide-on-mobile" style={{ margin: '2px 0 0' }}>
-                Track active loans, calculate interest, manage monthly due dates & inspect amortization schedules
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: 10 }}>
-          {!isViewOnly ? (
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => setIsAddLoanOpen(true)}
-            >
-              <Plus size={16} />
-              <span>Add New Loan</span>
-            </button>
-          ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: 13, fontWeight: 600 }}>
-              View-only Access
-            </div>
-          )}
-        </div>
-      </div>
-
       {bannerMsg && (
         <div
           style={{
@@ -1295,7 +1226,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
             gap: 10,
             fontSize: 13,
             fontWeight: 600,
-            marginBottom: 20
+            marginBottom: 16
           }}
         >
           {bannerMsg.type === 'success' ? <CheckCircle size={18} /> : <AlertCircle size={18} />}
@@ -1303,206 +1234,203 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
         </div>
       )}
 
-      {/* KPI Stats Grid (Total Borrowed, Total Repaid, Outstanding, Monthly EMI - 4 Balanced Equal Cards) */}
-      <div className="kpi-grid" style={{ marginBottom: 24 }}>
-        {/* 1. Total Borrowed Principal */}
-        <div className="kpi-card" style={{ minWidth: 0, overflow: 'hidden' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <span className="kpi-title" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>TOTAL BORROWED</span>
-            <div style={{ width: 34, height: 34, borderRadius: 8, background: 'rgba(99, 102, 241, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1', flexShrink: 0 }}>
-              <Landmark size={18} />
-            </div>
-          </div>
-          <div className="kpi-value" style={{ marginTop: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {currencyService.format(metrics.totalPrincipal)}
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            Across {loans.length} accounts
-          </div>
-        </div>
-
-        {/* 2. Paid / Repaid Amount + Progress Bar */}
-        <div className="kpi-card" style={{ minWidth: 0, overflow: 'hidden' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <span className="kpi-title" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>TOTAL REPAID</span>
-            <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999, background: 'rgba(16, 185, 129, 0.15)', color: '#10B981', flexShrink: 0 }}>
-              {metrics.payoffProgress}%
-            </span>
-          </div>
-          <div className="kpi-value" style={{ marginTop: 8, color: '#10B981', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {currencyService.format(metrics.totalPaid)}
-          </div>
-          <div style={{ width: '100%', height: 4, background: 'var(--border-color)', borderRadius: 999, marginTop: 5, overflow: 'hidden' }}>
-            <div style={{ width: `${metrics.payoffProgress}%`, height: '100%', background: '#10B981', borderRadius: 999 }} />
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {metrics.payoffProgress}% of debt cleared
-          </div>
-        </div>
-
-        {/* 3. Total Outstanding Balance */}
-        <div className="kpi-card" style={{ minWidth: 0, overflow: 'hidden' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <span className="kpi-title" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>OUTSTANDING</span>
-            <div style={{ width: 34, height: 34, borderRadius: 8, background: 'rgba(239, 68, 68, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#EF4444', flexShrink: 0 }}>
-              <TrendingDown size={18} />
-            </div>
-          </div>
-          <div className="kpi-value" style={{ marginTop: 8, color: '#EF4444', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {currencyService.format(metrics.totalOutstanding)}
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {metrics.netWorthLiabilities !== metrics.totalOutstanding
-              ? `${currencyService.format(metrics.netWorthLiabilities)} in Net Worth`
-              : 'Remaining debt balance'}
-          </div>
-        </div>
-
-        {/* 4. Monthly EMI Outflow */}
-        <div className="kpi-card" style={{ minWidth: 0, overflow: 'hidden' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <span className="kpi-title" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>MONTHLY EMI</span>
-            <div style={{ width: 34, height: 34, borderRadius: 8, background: 'rgba(245, 158, 11, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#F59E0B', flexShrink: 0 }}>
-              <Clock size={18} />
-            </div>
-          </div>
-          <div className="kpi-value" style={{ marginTop: 8, color: '#F59E0B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {currencyService.format(metrics.totalMonthlyEmi)}
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            Total monthly debit
-          </div>
-        </div>
-      </div>
-
-      {/* Main Loan Content Area: Split 2-Box Screen like Admin Tool when card is clicked */}
-      <div style={{ marginBottom: 30 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-          <div>
-            <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
-              Active Loans & Schedules ({loans.length})
-            </h2>
-            <span className="hide-on-mobile" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Click any loan card to open the interactive EMI schedule split inspector
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {/* Mobile Sort Icon Button (Right side of title row) */}
-            <div className="hide-on-desktop" style={{ position: 'relative' }}>
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{
-                  width: 32,
-                  height: 32,
-                  padding: 0,
-                  borderRadius: 8,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'var(--text-primary)',
-                  cursor: 'pointer'
-                }}
-                title="Sort Loans"
-              >
-                <SlidersHorizontal size={14} />
-              </button>
-              <select
-                value={loanSortOption}
-                onChange={e => setLoanSortOption(e.target.value)}
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  opacity: 0,
-                  cursor: 'pointer',
-                  width: '100%',
-                  height: '100%'
-                }}
-              >
-                <option value="latest">⏱️ Latest Added</option>
-                <option value="oldest">🕰️ Oldest Added</option>
-                <option value="outstanding_high">🔴 Outstanding: High to Low</option>
-                <option value="outstanding_low">🟢 Outstanding: Low to High</option>
-                <option value="repaid_high">🏆 Most Repaid %</option>
-                <option value="repaid_low">⏳ Least Repaid %</option>
-                <option value="amount_high">💰 Principal: High to Low</option>
-                <option value="amount_low">🪙 Principal: Low to High</option>
-                <option value="monthly_high">📈 Monthly EMI: High to Low</option>
-                <option value="monthly_low">📉 Monthly EMI: Low to High</option>
-                <option value="due_day">🗓️ Due Date</option>
-                <option value="name_asc">🔤 Loan Name: A-Z</option>
-              </select>
-            </div>
-
-            {selectedLoanId && (
-              <button
-                type="button"
-                onClick={handleCloseLoanDetails}
-                style={{
-                  background: 'rgba(255, 255, 255, 0.06)',
-                  border: '1px solid var(--border-color)',
-                  color: 'var(--text-secondary)',
-                  padding: '6px 12px',
-                  borderRadius: 8,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                <X size={14} />
-                <span className="hide-on-mobile">Close Split Screen</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {loans.length === 0 ? (
+      {/* Top-to-Bottom 2-Column Layout: Left (4 Compact KPIs + Active Loans), Right (Add New Loan + Always-Open Inspector) */}
+      <div
+        className="loans-top-split-layout"
+        style={{ display: 'flex', gap: 20, alignItems: 'flex-start', marginBottom: 30 }}
+      >
+        {/* LEFT COLUMN: 4 Compact KPI Cards + Active Loans & Schedules */}
+        <div className="loans-left-main-column" style={{ flex: '1 1 0%', minWidth: 0 }}>
+          {/* Compact 4 KPI Stats Row */}
           <div
-            className="summary-card"
+            className="loans-kpi-compact-grid"
             style={{
-              padding: '48px 24px',
-              textAlign: 'center',
-              borderRadius: 16,
-              border: '1px dashed var(--border-color)',
-              background: 'var(--card-bg)'
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+              gap: 12,
+              marginBottom: 18
             }}
           >
-            <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(99, 102, 241, 0.12)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
-              <Landmark size={28} style={{ color: 'var(--accent-indigo)' }} />
+            {/* 1. Total Borrowed Principal */}
+            <div className="kpi-card" style={{ minWidth: 0, overflow: 'hidden', padding: '10px 14px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                <span className="kpi-title" style={{ fontSize: 10.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>TOTAL BORROWED</span>
+                <div style={{ width: 26, height: 26, borderRadius: 7, background: 'rgba(99, 102, 241, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1', flexShrink: 0 }}>
+                  <Landmark size={14} />
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
+                <div className="kpi-value" style={{ fontSize: 17, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {currencyService.format(metrics.totalPrincipal)}
+                </div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
+                  Across {loans.length} accounts
+                </div>
+              </div>
             </div>
-            <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>
-              No Active Loans or EMIs
-            </h3>
-            <p style={{ fontSize: 14, color: 'var(--text-secondary)', maxWidth: 460, margin: '0 auto 20px', lineHeight: 1.5 }}>
-              Track home loans, car loans, personal loans, and consumer EMIs with live amortization schedules, outstanding balances, and monthly dues.
-            </p>
-            {!isViewOnly && (
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => setIsAddLoanOpen(true)}
-              >
-                <Plus size={16} />
-                <span>Add Your First Loan</span>
-              </button>
-            )}
+
+            {/* 2. Paid / Repaid Amount + Progress Bar */}
+            <div className="kpi-card" style={{ minWidth: 0, overflow: 'hidden', padding: '10px 14px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                <span className="kpi-title" style={{ fontSize: 10.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>TOTAL REPAID</span>
+                <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999, background: 'rgba(16, 185, 129, 0.15)', color: '#10B981', flexShrink: 0 }}>
+                  {metrics.payoffProgress}%
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
+                <div className="kpi-value" style={{ fontSize: 17, margin: 0, color: '#10B981', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {currencyService.format(metrics.totalPaid)}
+                </div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
+                  {metrics.payoffProgress}% cleared
+                </div>
+              </div>
+              <div style={{ width: '100%', height: 4, background: 'var(--border-color)', borderRadius: 999, marginTop: 6, overflow: 'hidden' }}>
+                <div style={{ width: `${metrics.payoffProgress}%`, height: '100%', background: '#10B981', borderRadius: 999 }} />
+              </div>
+            </div>
+
+            {/* 3. Total Outstanding Balance */}
+            <div className="kpi-card" style={{ minWidth: 0, overflow: 'hidden', padding: '10px 14px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                <span className="kpi-title" style={{ fontSize: 10.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>OUTSTANDING</span>
+                <div style={{ width: 26, height: 26, borderRadius: 7, background: 'rgba(239, 68, 68, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#EF4444', flexShrink: 0 }}>
+                  <TrendingDown size={14} />
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
+                <div className="kpi-value" style={{ fontSize: 17, margin: 0, color: '#EF4444', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {currencyService.format(metrics.totalOutstanding)}
+                </div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
+                  {metrics.netWorthLiabilities !== metrics.totalOutstanding
+                    ? `${currencyService.format(metrics.netWorthLiabilities)} Net Worth`
+                    : 'Remaining'}
+                </div>
+              </div>
+            </div>
+
+            {/* 4. Monthly EMI Outflow */}
+            <div className="kpi-card" style={{ minWidth: 0, overflow: 'hidden', padding: '10px 14px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                <span className="kpi-title" style={{ fontSize: 10.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>MONTHLY EMI</span>
+                <div style={{ width: 26, height: 26, borderRadius: 7, background: 'rgba(245, 158, 11, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#F59E0B', flexShrink: 0 }}>
+                  <Clock size={14} />
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
+                <div className="kpi-value" style={{ fontSize: 17, margin: 0, color: '#F59E0B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {currencyService.format(metrics.totalMonthlyEmi)}
+                </div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
+                  Monthly debit
+                </div>
+              </div>
+            </div>
           </div>
-        ) : (
-          <div className={`loans-content-split-container ${selectedLoanId ? 'has-selected-loan' : ''}`} style={{ display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            {/* Left Box: Loans Cards Grid */}
-            <div
-              ref={loanCardsContainerRef}
-              className="loans-cards-column"
-              style={{
-                flex: selectedLoanId ? '1 1 56%' : '1 1 100%',
-                minWidth: 0,
-                transition: 'all 0.3s ease'
-              }}
-            >
+
+          {/* Active Loans & Schedules */}
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+                  Active Loans & Schedules ({loans.length})
+                </h2>
+                <span className="hide-on-mobile" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  Click any loan card to inspect its EMI schedule on the right
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {/* Mobile Sort Icon Button (Right side of title row) */}
+                <div className="hide-on-desktop" style={{ position: 'relative' }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{
+                      width: 32,
+                      height: 32,
+                      padding: 0,
+                      borderRadius: 8,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'var(--text-primary)',
+                      cursor: 'pointer'
+                    }}
+                    title="Sort Loans"
+                  >
+                    <SlidersHorizontal size={14} />
+                  </button>
+                  <select
+                    value={loanSortOption}
+                    onChange={e => setLoanSortOption(e.target.value)}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      opacity: 0,
+                      cursor: 'pointer',
+                      width: '100%',
+                      height: '100%'
+                    }}
+                  >
+                    <option value="latest">⏱️ Latest Added</option>
+                    <option value="oldest">🕰️ Oldest Added</option>
+                    <option value="outstanding_high">🔴 Outstanding: High to Low</option>
+                    <option value="outstanding_low">🟢 Outstanding: Low to High</option>
+                    <option value="repaid_high">🏆 Most Repaid %</option>
+                    <option value="repaid_low">⏳ Least Repaid %</option>
+                    <option value="amount_high">💰 Principal: High to Low</option>
+                    <option value="amount_low">🪙 Principal: Low to High</option>
+                    <option value="monthly_high">📈 Monthly EMI: High to Low</option>
+                    <option value="monthly_low">📉 Monthly EMI: Low to High</option>
+                    <option value="due_day">🗓️ Due Date</option>
+                    <option value="name_asc">🔤 Loan Name: A-Z</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {loans.length === 0 ? (
+              <div
+                className="summary-card"
+                style={{
+                  padding: '48px 24px',
+                  textAlign: 'center',
+                  borderRadius: 16,
+                  border: '1px dashed var(--border-color)',
+                  background: 'var(--card-bg)'
+                }}
+              >
+                <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(99, 102, 241, 0.12)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+                  <Landmark size={28} style={{ color: 'var(--accent-indigo)' }} />
+                </div>
+                <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 }}>
+                  No Active Loans or EMIs
+                </h3>
+                <p style={{ fontSize: 14, color: 'var(--text-secondary)', maxWidth: 460, margin: '0 auto 20px', lineHeight: 1.5 }}>
+                  Track home loans, car loans, personal loans, and consumer EMIs with live amortization schedules, outstanding balances, and monthly dues.
+                </p>
+                {!isViewOnly && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => setIsAddLoanOpen(true)}
+                  >
+                    <Plus size={16} />
+                    <span>Add Your First Loan</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div
+                ref={loanCardsContainerRef}
+                className="loans-cards-column"
+                style={{
+                  width: '100%',
+                  minWidth: 0
+                }}
+              >
               {/* Loan Cards Filter Bar (Lender, Title, Due Date, Net Worth Checked/Unchecked) */}
               <div
                 className="loans-filter-toolbar"
@@ -1695,7 +1623,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               >
                 {sortedLoans.map(loan => {
                   const emiInfo = calculateLoanEMIs(loan);
-                  const isSelected = selectedLoanId === loan.id;
+                  const isSelected = selectedLoan?.id === loan.id;
                   const isIncludedInNetWorth = loan.includeInNetWorth !== false;
                   const todayDay = new Date().getDate();
                   const dueDay = loan.dueDay || 5;
@@ -2060,32 +1988,63 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 })}
               </div>
               )}
-            </div>
+              </div>
+            )}
+          </div>
+        </div>
 
-            {/* Right Box: Split Screen EMI Details Panel (Stacked at bottom on mobile with smooth scroll) */}
-            {selectedLoan && selectedLoanMetrics && (
-              <div
-                ref={loanDetailsInspectorRef}
-                className="loan-details-inspector-panel"
-                style={{
-                  flex: '0 0 380px',
-                  minWidth: 0,
-                  maxWidth: '100%',
-                  background: 'var(--card-bg)',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: 20,
-                  padding: 22,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  maxHeight: cardsContainerHeight ? `${Math.max(cardsContainerHeight, 860)}px` : 'calc(100vh - 80px)',
-                  height: cardsContainerHeight ? `${Math.max(cardsContainerHeight, 860)}px` : 'calc(100vh - 80px)',
-                  overflow: 'hidden',
-                  alignSelf: 'flex-start',
-                  boxShadow: isLight ? '0 8px 24px rgba(0,0,0,0.06)' : '0 16px 40px rgba(0,0,0,0.5)',
-                  position: 'sticky',
-                  top: 20
-                }}
-              >
+        {/* RIGHT COLUMN: Add New Loan + Always-Open EMI Details Inspector (Top to Bottom) */}
+        <div
+          className="loans-right-inspector-column"
+          style={{
+            flex: '0 0 380px',
+            maxWidth: '100%',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+            position: 'sticky',
+            top: 14,
+            alignSelf: 'flex-start'
+          }}
+        >
+          {!isViewOnly ? (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => setIsAddLoanOpen(true)}
+              style={{ width: '100%', justifyContent: 'center', padding: '11px 16px', fontSize: 13.5, fontWeight: 700 }}
+            >
+              <Plus size={16} />
+              <span>Add New Loan</span>
+            </button>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: 13, fontWeight: 600 }}>
+              View-only Access
+            </div>
+          )}
+
+          {selectedLoan && selectedLoanMetrics && (
+            <div
+              ref={loanDetailsInspectorRef}
+              className="loan-details-inspector-panel"
+              style={{
+                width: '100%',
+                minWidth: 0,
+                maxWidth: '100%',
+                boxSizing: 'border-box',
+                background: 'var(--card-bg)',
+                border: '1px solid var(--border-color)',
+                borderRadius: 20,
+                padding: 20,
+                display: 'flex',
+                flexDirection: 'column',
+                maxHeight: 'calc(100vh - 140px)',
+                height: 'calc(100vh - 140px)',
+                minHeight: 720,
+                overflow: 'hidden',
+                boxShadow: isLight ? '0 8px 24px rgba(0,0,0,0.06)' : '0 16px 40px rgba(0,0,0,0.5)'
+              }}
+            >
                 {/* Split Screen Header */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: 14, borderBottom: '1px solid var(--border-color)', marginBottom: 16, flexShrink: 0 }}>
                   <div>
@@ -2128,27 +2087,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     >
                       <Printer size={13} />
                       <span>Print PDF</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleCloseLoanDetails}
-                      style={{
-                        background: 'rgba(255, 255, 255, 0.08)',
-                        border: '1px solid var(--border-color)',
-                        color: 'var(--text-secondary)',
-                        cursor: 'pointer',
-                        borderRadius: 8,
-                        width: 28,
-                        height: 28,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: 14
-                      }}
-                      title="Close EMI Details Panel"
-                    >
-                      ✕
                     </button>
                   </div>
                 </div>
@@ -2880,9 +2818,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   </button>
                 </div>
               </div>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Actual EMI Payment History Ledger with Full Filtering, Limits & Pagination (Budget & Transactions style) */}

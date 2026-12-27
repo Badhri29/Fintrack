@@ -987,6 +987,24 @@ input.auth-input::placeholder {
     flex-direction: column !important;
   }
 
+  .loans-top-split-layout {
+    flex-direction: column !important;
+    gap: 14px !important;
+  }
+
+  .loans-left-main-column,
+  .loans-right-inspector-column {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    position: static !important;
+  }
+
+  .loans-kpi-compact-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
   .loans-cards-column {
     flex: 1 1 100% !important;
     width: 100% !important;
