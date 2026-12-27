@@ -6439,30 +6439,47 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
           {/* Sticky Header for Transactions controls */}
           <div className="sticky-section-header transactions-section-sticky-bar">
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              {viewMode === 'combined' && (
-                <div className="segmented-control section-nav-pills" style={{ padding: 2 }}>
-                  <button
-                    type="button"
-                    className={`segmented-btn ${activeSection === 'transactions' ? 'active' : ''}`}
-                    onClick={() => scrollToSection('transactions')}
-                    style={{ padding: '4px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
-                    title="Transactions Ledger"
-                  >
-                    <ReceiptText size={13} />
-                    <span>Transactions</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`segmented-btn ${activeSection === 'budget' ? 'active' : ''}`}
-                    onClick={() => scrollToSection('budget')}
-                    style={{ padding: '4px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
-                    title="Move to Budget Planner"
-                  >
-                    <TableIcon size={13} />
-                    <span>Estimate & Budget Planner</span>
-                  </button>
-                </div>
-              )}
+              <div className="segmented-control" style={{ padding: 2, display: 'inline-flex', gap: 3 }}>
+                {[
+                  { id: 'overall', label: 'Overall Transactions', count: scopeCounts.overall },
+                  { id: 'credit_card', label: 'Credit Card Transactions', count: scopeCounts.credit_card },
+                  { id: 'loans', label: 'Loan & EMI Transactions', count: scopeCounts.loans },
+                ].map((sc) => {
+                  const isActive = ledgerScope === sc.id;
+                  return (
+                    <button
+                      key={sc.id}
+                      type="button"
+                      className={`segmented-btn ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        setLedgerScope(sc.id as any);
+                        if (sc.id !== 'credit_card') setLedgerCardFilter('all');
+                      }}
+                      style={{
+                        padding: '4px 10px',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      <span>{sc.label}</span>
+                      <span
+                        style={{
+                          fontSize: 10,
+                          padding: '1px 6px',
+                          borderRadius: 999,
+                          background: isActive ? 'rgba(255,255,255,0.2)' : 'var(--bg-secondary)',
+                          color: isActive ? '#FFFFFF' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {sc.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
               <div
                 className="section-title-clickable"
@@ -6547,79 +6564,6 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 <span>Add Transaction</span>
               </button>
             </div>
-          </div>
-
-          {/* Unified Ledger Scope Sub-Tabs: Overall Transactions | Credit Card Transactions | Loan & EMI Transactions */}
-          <div style={{ padding: '12px 28px 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-            <div className="segmented-control" style={{ padding: 3, display: 'inline-flex', gap: 4 }}>
-              {[
-                { id: 'overall', label: 'Overall Transactions', count: scopeCounts.overall },
-                { id: 'credit_card', label: 'Credit Card Transactions', count: scopeCounts.credit_card },
-                { id: 'loans', label: 'Loan & EMI Transactions', count: scopeCounts.loans },
-              ].map((sc) => {
-                const isActive = ledgerScope === sc.id;
-                return (
-                  <button
-                    key={sc.id}
-                    type="button"
-                    className={`segmented-btn ${isActive ? 'active' : ''}`}
-                    onClick={() => {
-                      setLedgerScope(sc.id as any);
-                      if (sc.id !== 'credit_card') setLedgerCardFilter('all');
-                    }}
-                    style={{
-                      padding: '6px 14px',
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    <span>{sc.label}</span>
-                    <span
-                      style={{
-                        fontSize: 10.5,
-                        padding: '1px 6px',
-                        borderRadius: 999,
-                        background: isActive ? 'rgba(255,255,255,0.2)' : 'var(--bg-secondary)',
-                        color: isActive ? '#FFFFFF' : 'var(--text-secondary)',
-                      }}
-                    >
-                      {sc.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {ledgerScope === 'credit_card' && availableCreditCards.length > 0 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <CreditCard size={14} style={{ color: 'var(--text-secondary)' }} />
-                <select
-                  value={ledgerCardFilter}
-                  onChange={(e) => setLedgerCardFilter(e.target.value)}
-                  style={{
-                    background: 'var(--bg-input)',
-                    border: '1px solid var(--border-color)',
-                    color: 'var(--text-primary)',
-                    borderRadius: 8,
-                    padding: '6px 12px',
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    outline: 'none',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="all">All Credit Cards</option>
-                  {availableCreditCards.map((c) => (
-                    <option key={c.id} value={c.name}>
-                      {c.name} (•• {c.last4})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
           </div>
 
           {/* Search & Filter Toolbar */}
@@ -6764,6 +6708,36 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 </option>
               ))}
             </select>
+
+            {ledgerScope === 'credit_card' && availableCreditCards.length > 0 && (
+              <select
+                value={ledgerCardFilter}
+                onChange={(e) => setLedgerCardFilter(e.target.value)}
+                style={{
+                  width: 'auto',
+                  height: 40,
+                  boxSizing: 'border-box',
+                  background: 'var(--bg-input)',
+                  border: '1px solid var(--border-color)',
+                  color: 'var(--text-primary)',
+                  borderRadius: 10,
+                  padding: '0 12px',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  outline: 'none',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+                title="Filter by Credit Card"
+              >
+                <option value="all">All Credit Cards</option>
+                {availableCreditCards.map((c) => (
+                  <option key={c.id} value={c.name}>
+                    {c.name} (•• {c.last4})
+                  </option>
+                ))}
+              </select>
+            )}
 
             {/* Modern Date Filter Popover */}
             <div style={{ position: 'relative', flexShrink: 0 }} ref={dateFilterRef}>
