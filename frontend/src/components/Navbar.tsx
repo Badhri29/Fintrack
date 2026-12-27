@@ -47,7 +47,7 @@ interface NotificationItem {
 
 const TABS = [
   'Dashboard',
-  'Budget & Transactions',
+  'Transactions',
   'Calendar',
   'Credit Cards',
   'Accounts',
@@ -58,7 +58,7 @@ const TABS = [
 
 const TAB_ICONS: Record<string, React.FC<any>> = {
   'Dashboard': LayoutDashboard,
-  'Budget & Transactions': PiggyBank,
+  'Transactions': PiggyBank,
   'Calendar': Calendar,
   'Credit Cards': CreditCard,
   'Accounts': Landmark,
@@ -466,8 +466,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenPr
   };
 
   const isTabActive = (tab: string) => {
-    if (tab === 'Budget & Transactions') {
-      return activeTab === 'Budget & Transactions' || activeTab === 'Budget' || activeTab === 'Transactions';
+    if (tab === 'Transactions') {
+      return activeTab === 'Transactions' || activeTab === 'Budget & Transactions' || activeTab === 'Budget';
     }
     return activeTab === tab;
   };

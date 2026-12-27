@@ -127,7 +127,7 @@ function AppContent() {
 
   useEffect(() => {
     setVisitedTabs((prev) => {
-      const canonical = (activeTab === 'Budget' || activeTab === 'Transactions') ? 'Budget & Transactions' : activeTab;
+      const canonical = (activeTab === 'Budget' || activeTab === 'Budget & Transactions') ? 'Transactions' : activeTab;
       if (prev.has(canonical)) return prev;
       const next = new Set(prev);
       next.add(canonical);
@@ -442,7 +442,7 @@ function AppContent() {
         onStartTour={() => setIsTourForceOpen(true)}
         onGlobalSearch={(query) => {
           setGlobalSearchQuery(query);
-          setActiveTab('Budget & Transactions');
+          setActiveTab('Transactions');
         }}
       />
 
@@ -548,8 +548,8 @@ function AppContent() {
         </div>
       )}
 
-      {visitedTabs.has('Budget & Transactions') && (
-        <div style={{ display: (activeTab === 'Budget & Transactions' || activeTab === 'Budget' || activeTab === 'Transactions') ? 'block' : 'none' }}>
+      {(visitedTabs.has('Transactions') || visitedTabs.has('Budget & Transactions')) && (
+        <div style={{ display: (activeTab === 'Transactions' || activeTab === 'Budget & Transactions' || activeTab === 'Budget') ? 'block' : 'none' }}>
           <BudgetTransactionsView
             globalSearchQuery={globalSearchQuery}
             onOpenNewTransaction={openTransactionModal}

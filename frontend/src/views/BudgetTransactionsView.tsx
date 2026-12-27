@@ -270,8 +270,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   const isMobileEffective = isMobile || forceMobileView;
 
   const [mobileTab, setMobileTab] = useState<'budget' | 'transactions'>(() => {
-    if (initialViewMode === 'transactions' || globalSearchQuery) return 'transactions';
-    return 'budget';
+    if (initialViewMode === 'budget') return 'budget';
+    return 'transactions';
   });
 
   useEffect(() => {
@@ -354,6 +354,13 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   const [cashWallet, setCashWallet] = useState(() => bankAccountService.getCashBalance(user?.email));
   const [showAccountSummary, setShowAccountSummary] = useState(false);
   const [showMobileAccountSummary, setShowMobileAccountSummary] = useState(false);
+
+  // Collapsible Annual Estimate & Budget Planner section (closed by default)
+  const [isBudgetPlannerExpanded, setIsBudgetPlannerExpanded] = useState<boolean>(false);
+
+  // Transactions Ledger scope sub-tabs: Overall, Credit Cards, Loans & EMI
+  const [ledgerScope, setLedgerScope] = useState<'overall' | 'credit_card' | 'loans'>('overall');
+  const [ledgerCardFilter, setLedgerCardFilter] = useState<string>('all');
 
   // Pagination state for transactions table
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -729,6 +736,9 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   // Scroll to section helper
   const scrollToSection = (sec: 'budget' | 'transactions') => {
     setActiveSection(sec);
+    if (sec === 'budget') {
+      setIsBudgetPlannerExpanded(true);
+    }
     setBudgetTransactionDrafts({});
     if (viewMode !== 'combined') {
       setViewMode('combined');
@@ -1316,8 +1326,82 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
     return Array.from(set);
   }, [apiCategories, rawTransactions, sections, user?.email]);
 
+  const isCreditCardTransaction = (t: any) => {
+    const pm = String(t.paymentMode || '').toLowerCase().trim();
+    const isCreditMode =
+      pm === 'credit' ||
+      pm === 'credit card' ||
+      pm === 'credit_card' ||
+      pm === 'card' ||
+      pm.startsWith('cc_');
+    const hasCard = Boolean(t.card && String(t.card).trim());
+    const cat = String(t.category || '').toLowerCase();
+    const sub = String(t.subcategory || '').toLowerCase();
+    const desc = String(t.description || '').toLowerCase();
+    const isBillPay =
+      cat.includes('credit card') ||
+      sub.includes('credit card') ||
+      desc.includes('credit card bill') ||
+      desc.includes('card payment');
+    return isCreditMode || hasCard || isBillPay;
+  };
+
+  const isLoanEmiTransaction = (t: any) => {
+    const cat = String(t.category || '').toLowerCase();
+    const sub = String(t.subcategory || '').toLowerCase();
+    const desc = String(t.description || '').toLowerCase();
+    return (
+      cat.includes('loan') ||
+      cat.includes('debt') ||
+      cat.includes('emi') ||
+      cat.includes('mortgage') ||
+      sub.includes('loan') ||
+      sub.includes('emi') ||
+      desc.includes('emi') ||
+      desc.includes('loan payment')
+    );
+  };
+
+  const scopeCounts = useMemo(() => {
+    let cc = 0;
+    let loans = 0;
+    rawTransactions.forEach((t) => {
+      if (isCreditCardTransaction(t)) cc += 1;
+      if (isLoanEmiTransaction(t)) loans += 1;
+    });
+    return {
+      overall: rawTransactions.length,
+      credit_card: cc,
+      loans,
+    };
+  }, [rawTransactions]);
+
+  const availableCreditCards = useMemo(() => cardService.getCards(user?.email), [user?.email, rawTransactions]);
+
   const filteredTransactions = useMemo(() => {
     return rawTransactions.filter((t) => {
+      // 0. Filter by Ledger Scope Sub-Tab (Overall / Credit Card / Loan & EMI)
+      if (ledgerScope === 'credit_card') {
+        if (!isCreditCardTransaction(t)) return false;
+        if (ledgerCardFilter !== 'all') {
+          const cardName = ledgerCardFilter.toLowerCase();
+          const txCard = String(t.card || '').toLowerCase();
+          const txPm = String(t.paymentMode || '').toLowerCase();
+          const txDesc = String(t.description || '').toLowerCase();
+          const txSub = String(t.subcategory || '').toLowerCase();
+          if (
+            txCard !== cardName &&
+            !txPm.includes(cardName) &&
+            !txDesc.includes(cardName) &&
+            !txSub.includes(cardName)
+          ) {
+            return false;
+          }
+        }
+      } else if (ledgerScope === 'loans') {
+        if (!isLoanEmiTransaction(t)) return false;
+      }
+
       // 1. Filter by Type (consistently using getSection)
       if (filterType !== 'all') {
         const itemSection = getSection(t);
@@ -1366,7 +1450,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
 
       return true;
     });
-  }, [rawTransactions, filterType, selectedCategory, searchQuery, fromDate, toDate, minAmount, maxAmount]);
+  }, [rawTransactions, ledgerScope, ledgerCardFilter, filterType, selectedCategory, searchQuery, fromDate, toDate, minAmount, maxAmount]);
 
   // Reset to first page when filtering or searching
   useEffect(() => {
@@ -4721,6 +4805,53 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
           )}
         </div>
 
+        {/* Mobile Ledger Scope Sub-Tabs: [ Overall ] [ Credit Cards ] [ Loans & EMI ] */}
+        <div
+          style={{
+            background: 'var(--bg-secondary)',
+            border: '1px solid var(--border-color)',
+            borderRadius: 10,
+            padding: 3,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, 1fr)',
+            gap: 4
+          }}
+        >
+          {[
+            { id: 'overall', label: `Overall (${scopeCounts.overall})` },
+            { id: 'credit_card', label: `Credit Cards (${scopeCounts.credit_card})` },
+            { id: 'loans', label: `Loans & EMI (${scopeCounts.loans})` },
+          ].map((sc) => {
+            const active = ledgerScope === sc.id;
+            return (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => {
+                  setLedgerScope(sc.id as any);
+                  if (sc.id !== 'credit_card') setLedgerCardFilter('all');
+                }}
+                style={{
+                  background: active ? '#6366F1' : 'transparent',
+                  color: active ? '#FFFFFF' : 'var(--text-secondary)',
+                  border: 'none',
+                  borderRadius: 7,
+                  padding: '6px 4px',
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                {sc.label}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Type Segmented Control: [ All ] [ Income ] [ Expenses ] [ Savings ] */}
         <div
           style={{
@@ -6274,8 +6405,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
 
               <div
                 className="section-title-clickable"
-                onClick={() => scrollToSection('budget')}
-                title="Click to scroll to start of Budget Planner"
+                onClick={() => setIsBudgetPlannerExpanded(prev => !prev)}
+                title={isBudgetPlannerExpanded ? 'Click to collapse Budget Planner' : 'Click to expand Budget Planner'}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -6306,10 +6437,35 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                   ({selectedYear})
                 </span>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    marginLeft: 6,
+                    padding: '3px 9px',
+                    borderRadius: 999,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    background: isBudgetPlannerExpanded ? 'rgba(99, 102, 241, 0.15)' : 'var(--bg-secondary)',
+                    color: isBudgetPlannerExpanded ? '#6366F1' : 'var(--text-secondary)',
+                    border: '1px solid var(--border-color)',
+                  }}
+                >
+                  <span>{isBudgetPlannerExpanded ? 'Collapse' : 'Expand'}</span>
+                  <ChevronDown
+                    size={13}
+                    style={{
+                      transform: isBudgetPlannerExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform 0.2s ease',
+                    }}
+                  />
+                </span>
               </div>
             </div>
 
-            <div className="budget-toolbar-actions" style={{ gap: 10 }}>
+            {isBudgetPlannerExpanded && (
+              <div className="budget-toolbar-actions" style={{ gap: 10 }}>
               {/* Year controls with physical sliding carousel motion */}
               <div className="budget-year-control">
                 <button
@@ -6455,9 +6611,12 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 </button>
               )}
             </div>
+            )}
           </div>
 
-          {/* Account Balance Summary Dropdown Toggle Bar */}
+          {isBudgetPlannerExpanded && (
+            <>
+              {/* Account Balance Summary Dropdown Toggle Bar */}
           <div style={{ margin: '0 28px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
             <button
               type="button"
@@ -6679,6 +6838,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               </tbody>
             </table>
           </div>
+            </>
+          )}
         </section>
       )}
 
@@ -6799,6 +6960,79 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 <span>Add Transaction</span>
               </button>
             </div>
+          </div>
+
+          {/* Unified Ledger Scope Sub-Tabs: Overall Transactions | Credit Card Transactions | Loan & EMI Transactions */}
+          <div style={{ padding: '12px 28px 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+            <div className="segmented-control" style={{ padding: 3, display: 'inline-flex', gap: 4 }}>
+              {[
+                { id: 'overall', label: 'Overall Transactions', count: scopeCounts.overall },
+                { id: 'credit_card', label: 'Credit Card Transactions', count: scopeCounts.credit_card },
+                { id: 'loans', label: 'Loan & EMI Transactions', count: scopeCounts.loans },
+              ].map((sc) => {
+                const isActive = ledgerScope === sc.id;
+                return (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    className={`segmented-btn ${isActive ? 'active' : ''}`}
+                    onClick={() => {
+                      setLedgerScope(sc.id as any);
+                      if (sc.id !== 'credit_card') setLedgerCardFilter('all');
+                    }}
+                    style={{
+                      padding: '6px 14px',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    <span>{sc.label}</span>
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        padding: '1px 6px',
+                        borderRadius: 999,
+                        background: isActive ? 'rgba(255,255,255,0.2)' : 'var(--bg-secondary)',
+                        color: isActive ? '#FFFFFF' : 'var(--text-secondary)',
+                      }}
+                    >
+                      {sc.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {ledgerScope === 'credit_card' && availableCreditCards.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <CreditCard size={14} style={{ color: 'var(--text-secondary)' }} />
+                <select
+                  value={ledgerCardFilter}
+                  onChange={(e) => setLedgerCardFilter(e.target.value)}
+                  style={{
+                    background: 'var(--bg-input)',
+                    border: '1px solid var(--border-color)',
+                    color: 'var(--text-primary)',
+                    borderRadius: 8,
+                    padding: '6px 12px',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    outline: 'none',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <option value="all">All Credit Cards</option>
+                  {availableCreditCards.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name} (•• {c.last4})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Search & Filter Toolbar */}

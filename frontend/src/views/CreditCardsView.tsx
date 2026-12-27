@@ -2479,8 +2479,8 @@ export const CreditCardsView: React.FC = () => {
       </div>
 
       {/* Modal: Add Credit Card Spend */}
-      {/* 7. Actual Credit Card Transactions Ledger with Min/Max Height & Pagination Limits */}
-      <div className="summary-card cc-ledger-card" style={{ padding: 24, borderRadius: 16, marginBottom: 28 }}>
+      {/* 7. Actual Credit Card Transactions Ledger (moved to Transactions tab) */}
+      <div className="summary-card cc-ledger-card" style={{ display: 'none', padding: 24, borderRadius: 16, marginBottom: 28 }}>
         {/* Table Controls & Header */}
         <div className="cc-ledger-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
           <div>

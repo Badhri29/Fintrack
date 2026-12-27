@@ -2822,8 +2822,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
         </div>
       </div>
 
-      {/* Actual EMI Payment History Ledger with Full Filtering, Limits & Pagination (Budget & Transactions style) */}
-      <div className="summary-card" style={{ padding: 24, borderRadius: 16, marginBottom: 30 }}>
+      {/* Actual EMI Payment History Ledger (moved to Transactions tab) */}
+      <div className="summary-card" style={{ display: 'none', padding: 24, borderRadius: 16, marginBottom: 30 }}>
         {/* Table Header Controls */}
         <div className="loans-ledger-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
           <div>
