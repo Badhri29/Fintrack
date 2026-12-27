@@ -336,9 +336,9 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
         </div>
 
         {/* Sticky Y-Axis + Horizontally Scrollable Gantt Plot */}
-        <div style={{ display: 'flex', width: '100%', position: 'relative' }}>
+        <div className="ldt-chart-body" style={{ display: 'flex', width: '100%', position: 'relative' }}>
           {/* Sticky Y-Axis Loan Names Column (Compact Font so full names fit clearly) */}
-          <div style={{ width: 195, minWidth: 160, flexShrink: 0, paddingTop: 14, paddingBottom: 24, paddingRight: 10, borderRight: '1px solid var(--border-color)', zIndex: 3 }}>
+          <div className="ldt-yaxis-col" style={{ width: 195, minWidth: 160, flexShrink: 0, paddingTop: 14, paddingBottom: 24, paddingRight: 10, borderRight: '1px solid var(--border-color)', zIndex: 3 }}>
             {timelineItems.map(item => {
               const isHighlighted = hoveredLoanId === item.loan.id;
               const isDimmed = hoveredLoanId !== null && !isHighlighted;

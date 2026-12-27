@@ -365,6 +365,82 @@
   border-radius: 14px !important;
 }
 
+.mobile-loan-inline-details {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* Mobile Loans & EMI: KPI cards scroll freely (not frozen) */
+  .loans-kpi-compact-grid {
+    position: static !important;
+    box-shadow: none !important;
+    margin: 0 0 12px 0 !important;
+    padding: 0 !important;
+    gap: 8px !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  /* Mobile Loans & EMI: hide side inspector, show inline accordion inside clicked card */
+  .loans-right-inspector-column {
+    display: none !important;
+  }
+
+  .mobile-loan-inline-details {
+    display: flex !important;
+  }
+
+  /* Strictly 1 loan card per row on mobile */
+  .loans-grid-container {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+
+  .loan-card-item {
+    min-height: auto !important;
+    padding: 14px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Smaller, lighter loan title on mobile */
+  .loan-card-item h3,
+  .loan-card-item h4 {
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    line-height: 1.25 !important;
+  }
+
+  /* Single-line scrollable filter bar on mobile */
+  .loans-filter-toolbar {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    gap: 6px !important;
+    padding: 6px 8px !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Compact vertical-friendly Loan Duration Timeline on mobile with years on X-axis */
+  .ldt-card {
+    padding: 12px 12px !important;
+  }
+
+  .ldt-yaxis-col {
+    width: 102px !important;
+    min-width: 92px !important;
+    padding-right: 6px !important;
+  }
+
+  .ldt-yaxis-col span:last-child {
+    font-size: 8.5px !important;
+  }
+
+  .ldt-scroll-area {
+    padding-left: 8px !important;
+    padding-right: 12px !important;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ldt-bar-line,
   .ldt-bar-glow,

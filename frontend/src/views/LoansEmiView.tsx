@@ -1571,15 +1571,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     }
 
     setMultiSelectedLoanIds([]);
-    setSelectedLoanId(prev => {
-      const next = prev === loanId ? null : loanId;
-      if (next && typeof window !== 'undefined' && window.innerWidth <= 768) {
-        setTimeout(() => {
-          loanDetailsInspectorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 120);
-      }
-      return next;
-    });
+    setSelectedLoanId(prev => prev === loanId ? null : loanId);
   };
 
   // Multi-selected loans (via Ctrl+Click)
@@ -2478,7 +2470,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               type="button"
                               className="btn-primary"
                               style={{ padding: '5px 10px', fontSize: 11 }}
-                              onClick={() => {
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setPayingLoan(loan);
                                 setPayEmiAmount(String(emiInfo.emi));
                                 setIsPayEmiOpen(true);
@@ -2489,6 +2482,98 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                           )}
                         </div>
                       </div>
+
+                      {/* Mobile-only inline accordion details (expands right inside the clicked loan card) */}
+                      {selectedLoanId === loan.id && (() => {
+                        const inlineSchedule = generateEmiSchedule(loan, emiInfo);
+                        return (
+                          <div
+                            className="mobile-loan-inline-details"
+                            onClick={(e) => e.stopPropagation()}
+                            style={{
+                              marginTop: 12,
+                              paddingTop: 12,
+                              borderTop: '1px dashed var(--border-color)',
+                              flexDirection: 'column',
+                              gap: 10
+                            }}
+                          >
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, padding: 8, borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                              <div>
+                                <div style={{ fontSize: 8.5, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Principal</div>
+                                <div style={{ fontSize: 11.5, fontWeight: 700 }}>{currencyService.format(loan.principal)}</div>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: 8.5, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Monthly EMI</div>
+                                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#6366F1' }}>{currencyService.format(emiInfo.emi)}</div>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: 8.5, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Total Repay</div>
+                                <div style={{ fontSize: 11.5, fontWeight: 700 }}>{currencyService.format(emiInfo.totalPayable)}</div>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: 8.5, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Paid Pri</div>
+                                <div style={{ fontSize: 11, fontWeight: 700, color: '#10B981' }}>{currencyService.format(emiInfo.completedPrincipal)}</div>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: 8.5, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Out. Pri</div>
+                                <div style={{ fontSize: 11, fontWeight: 700, color: '#EF4444' }}>{currencyService.format(emiInfo.outstandingPrincipal)}</div>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: 8.5, color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Out. Int</div>
+                                <div style={{ fontSize: 11, fontWeight: 700, color: '#F59E0B' }}>{currencyService.format(emiInfo.outstandingInterest)}</div>
+                              </div>
+                            </div>
+
+                            {emiInfo.gstPercent > 0 && (
+                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, padding: '5px 8px', borderRadius: 8, background: 'rgba(14, 165, 233, 0.08)', border: '1px solid rgba(14, 165, 233, 0.25)' }}>
+                                <span>GST Paid ({emiInfo.gstPercent}%): <strong>{currencyService.format(emiInfo.completedGst)}</strong></span>
+                                <span>Pending: <strong>{currencyService.format(emiInfo.outstandingGst)}</strong></span>
+                              </div>
+                            )}
+
+                            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.03em', display: 'flex', justifyContent: 'space-between' }}>
+                              <span>Schedule ({loan.startDate || 'Start'} → {loan.endDate || 'End'})</span>
+                              <span>{emiInfo.completedEmis}/{emiInfo.totalEmis} paid</span>
+                            </div>
+
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 280, overflowY: 'auto', paddingRight: 2 }}>
+                              {inlineSchedule.map(s => (
+                                <div
+                                  key={s.index}
+                                  style={{
+                                    padding: '7px 9px',
+                                    borderRadius: 8,
+                                    background: s.isCurrentMonth ? 'rgba(99, 102, 241, 0.1)' : 'var(--bg-secondary)',
+                                    border: s.isCurrentMonth ? '1px solid rgba(99, 102, 241, 0.35)' : '1px solid var(--border-color)',
+                                    fontSize: 10.5
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                                    <strong style={{ color: s.isCurrentMonth ? '#6366F1' : 'var(--text-primary)' }}>
+                                      #{s.index} {s.monthStr}
+                                    </strong>
+                                    <span style={{ fontSize: 9, fontWeight: 800, padding: '1px 6px', borderRadius: 999, background: s.status === 'paid' ? 'rgba(16, 185, 129, 0.15)' : s.status === 'pending' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(148, 163, 184, 0.15)', color: s.status === 'paid' ? '#10B981' : s.status === 'pending' ? '#F59E0B' : 'var(--text-muted)' }}>
+                                      {s.status === 'paid' ? '✓ PAID' : s.status === 'pending' ? 'PENDING' : 'UPCOMING'}
+                                    </span>
+                                  </div>
+                                  <div style={{ fontSize: 9.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                                    EMI: <strong>{currencyService.format(s.emiAmount)}</strong>
+                                    {' • '}PRI: <strong>{currencyService.format(s.principalAmount ?? 0)}</strong>
+                                    {' • '}INT: <strong>{currencyService.format(s.interestAmount ?? 0)}</strong>
+                                    {(s.gstAmount ?? 0) > 0 ? ` • GST: ${currencyService.format(s.gstAmount ?? 0)}` : ''}
+                                  </div>
+                                  {loan.repaymentSource === 'credit_card' && s.status !== 'paid' && (s.foreclosureAmount ?? 0) > 0 && (
+                                    <div style={{ fontSize: 8.5, fontWeight: 700, color: '#7C3AED', marginTop: 2 }}>
+                                      FC (3%): {currencyService.format(s.foreclosureAmount ?? 0)}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 })}
