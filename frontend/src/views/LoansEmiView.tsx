@@ -2137,10 +2137,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       }}
                     >
                       <div>
-                        {/* Top Bar: Status Dot (Green / Red) + Loan Title + Loan Number + Edit/Delete */}
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div className="loan-badges-row" style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                        {/* Top Bar: Status Dot (Green / Red) + Badges + Hover Action Icons */}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                          <div className="loan-badges-row" style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
                               {isSelected && (
                                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '1.5px 6px', borderRadius: 999, background: '#3B82F6', color: '#FFF', fontSize: 9, fontWeight: 800, letterSpacing: '0.03em', whiteSpace: 'nowrap' }}>
                                     👁️ OPENED
@@ -2185,54 +2184,16 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               )}
                             </div>
 
-                            <h3
-                              className="loan-card-title"
-                              title={loan.name}
-                              style={{
-                                fontSize: 14,
-                                fontWeight: 800,
-                                color: 'var(--text-primary)',
-                                margin: '8px 0 4px',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis'
-                              }}
-                            >
-                              {loan.name}
-                            </h3>
-
-                            <div className="loan-lender-info" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                                <span
-                                  title={`Lender: ${loan.lender}`}
-                                  style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
-                                >
-                                  <strong style={{ color: 'var(--text-primary)', fontWeight: 700 }}>{loan.lender}</strong>
-                                </span>
-                                {loan.repaymentSource === 'credit_card' && (
-                                  <span
-                                    title={`Billed to: ${loan.linkedCardName || 'Credit Card'}`}
-                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 9.5, fontWeight: 700, color: '#38BDF8', background: 'rgba(56, 189, 248, 0.15)', padding: '1.5px 6px', borderRadius: 6, whiteSpace: 'nowrap', flexShrink: 0 }}
-                                  >
-                                    💳 {loan.linkedCardName || 'Credit Card'}
-                                  </span>
-                                )}
-                              </div>
-                              {loan.description && (
-                                <span className="loan-card-description" style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
-                                  {renderFormattedDescription(loan.description)}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
                           {/* Action Buttons: Print, Edit, Delete (Visible on Hover Only) */}
                           <div
                             className="loan-card-actions"
                             style={{
                               display: 'flex',
                               alignItems: 'center',
-                              gap: 4,
+                              gap: 3,
+                              flexShrink: 0,
+                              marginTop: -4,
+                              marginRight: -4,
                               opacity: hoveredLoanCardId === loan.id ? 1 : 0,
                               pointerEvents: hoveredLoanCardId === loan.id ? 'auto' : 'none',
                               transition: 'opacity 0.18s ease'
@@ -2250,14 +2211,14 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                 background: 'rgba(99, 102, 241, 0.1)',
                                 border: '1px solid rgba(99, 102, 241, 0.25)',
                                 color: '#6366F1',
-                                borderRadius: 6,
+                                borderRadius: 5,
                                 cursor: 'pointer',
-                                padding: '5px 7px',
+                                padding: '3px 5px',
                                 display: 'flex',
                                 alignItems: 'center'
                               }}
                             >
-                              <Printer size={14} />
+                              <Printer size={12} />
                             </button>
                             {!isViewOnly && (
                               <>
@@ -2269,14 +2230,14 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                     background: 'rgba(99, 102, 241, 0.1)',
                                     border: '1px solid rgba(99, 102, 241, 0.25)',
                                     color: '#6366F1',
-                                    borderRadius: 6,
+                                    borderRadius: 5,
                                     cursor: 'pointer',
-                                    padding: '5px 7px',
+                                    padding: '3px 5px',
                                     display: 'flex',
                                     alignItems: 'center'
                                   }}
                                 >
-                                  <Edit3 size={14} />
+                                  <Edit3 size={12} />
                                 </button>
                                 <button
                                   type="button"
@@ -2287,16 +2248,58 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                     border: 'none',
                                     color: 'var(--text-muted)',
                                     cursor: 'pointer',
-                                    padding: 5
+                                    padding: 3,
+                                    display: 'flex',
+                                    alignItems: 'center'
                                   }}
                                   onMouseEnter={e => (e.currentTarget.style.color = '#EF4444')}
                                   onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-muted)')}
                                 >
-                                  <Trash2 size={15} />
+                                  <Trash2 size={13} />
                                 </button>
                               </>
                             )}
                           </div>
+                        </div>
+
+                        <h3
+                          className="loan-card-title"
+                          title={loan.name}
+                          style={{
+                            fontSize: 14,
+                            fontWeight: 800,
+                            color: 'var(--text-primary)',
+                            margin: '8px 0 4px',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis'
+                          }}
+                        >
+                          {loan.name}
+                        </h3>
+
+                        <div className="loan-lender-info" style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                            <span
+                              title={`Lender: ${loan.lender}`}
+                              style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
+                            >
+                              <strong style={{ color: 'var(--text-primary)', fontWeight: 700 }}>{loan.lender}</strong>
+                            </span>
+                            {loan.repaymentSource === 'credit_card' && (
+                              <span
+                                title={`Billed to: ${loan.linkedCardName || 'Credit Card'}`}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 9.5, fontWeight: 700, color: '#38BDF8', background: 'rgba(56, 189, 248, 0.15)', padding: '1.5px 6px', borderRadius: 6, whiteSpace: 'nowrap', flexShrink: 0 }}
+                              >
+                                💳 {loan.linkedCardName || 'Credit Card'}
+                              </span>
+                            )}
+                          </div>
+                          {loan.description && (
+                            <span className="loan-card-description" style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                              {renderFormattedDescription(loan.description)}
+                            </span>
+                          )}
                         </div>
 
                         {/* Due Date & Urgency Indicator (Requirement 8) */}
