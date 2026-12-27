@@ -340,7 +340,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   // Section references for scroll-to navigation and scroll-spy
   const budgetSectionRef = useRef<HTMLElement>(null);
   const transactionsSectionRef = useRef<HTMLElement>(null);
-  const [activeSection, setActiveSection] = useState<'budget' | 'transactions'>('budget');
+  const [activeSection, setActiveSection] = useState<'budget' | 'transactions'>('transactions');
 
   // Transactions ledger state
   const [rawTransactions, setRawTransactions] = useState<any[]>([]);
@@ -774,13 +774,16 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
     }
 
     const handleScroll = () => {
-      if (!transactionsSectionRef.current) return;
-      const txRect = transactionsSectionRef.current.getBoundingClientRect();
-      // If transactions section has reached upper screen area (<= 320px)
-      if (txRect.top <= 320) {
+      if (!budgetSectionRef.current) {
         setActiveSection('transactions');
-      } else {
+        return;
+      }
+      const budgetRect = budgetSectionRef.current.getBoundingClientRect();
+      // If budget planner section has reached upper screen area (<= 320px)
+      if (budgetRect.top <= 320) {
         setActiveSection('budget');
+      } else {
+        setActiveSection('transactions');
       }
     };
 
@@ -6427,481 +6430,6 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
 
   return (
     <main className="budget-planning-page" style={{ paddingTop: 14, paddingBottom: 60 }}>
-      {/* SECTION 1: BUDGET PLANNER */}
-      {(viewMode === 'combined' || viewMode === 'budget') && (
-        <section
-          ref={budgetSectionRef}
-          id="budget-planner-section"
-          style={{ marginBottom: viewMode === 'combined' ? 24 : 0 }}
-        >
-          {/* Sticky Header for Planner controls */}
-          <div className="sticky-section-header budget-section-sticky-bar">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              {viewMode === 'combined' && (
-                <div className="segmented-control section-nav-pills" style={{ padding: 2 }}>
-                  <button
-                    type="button"
-                    className={`segmented-btn ${activeSection === 'budget' ? 'active' : ''}`}
-                    onClick={() => scrollToSection('budget')}
-                    style={{ padding: '4px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
-                    title="Move to Budget Planner"
-                  >
-                    <TableIcon size={13} />
-                    <span>Estimate & Budget Planner</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`segmented-btn ${activeSection === 'transactions' ? 'active' : ''}`}
-                    onClick={() => scrollToSection('transactions')}
-                    style={{ padding: '4px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
-                    title="Move to Transactions"
-                  >
-                    <ReceiptText size={13} />
-                    <span>Transactions</span>
-                  </button>
-                </div>
-              )}
-
-              <div
-                className="section-title-clickable"
-                onClick={() => setIsBudgetPlannerExpanded(prev => !prev)}
-                title={isBudgetPlannerExpanded ? 'Click to collapse Budget Planner' : 'Click to expand Budget Planner'}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                  padding: '4px 8px',
-                  borderRadius: 8,
-                }}
-              >
-                <div
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 6,
-                    background: 'rgba(99, 102, 241, 0.15)',
-                    color: 'var(--accent-indigo)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <TableIcon size={16} />
-                </div>
-                <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Annual Estimate & Budget Planner
-                </span>
-                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  ({selectedYear})
-                </span>
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    marginLeft: 6,
-                    padding: '3px 9px',
-                    borderRadius: 999,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    background: isBudgetPlannerExpanded ? 'rgba(99, 102, 241, 0.15)' : 'var(--bg-secondary)',
-                    color: isBudgetPlannerExpanded ? '#6366F1' : 'var(--text-secondary)',
-                    border: '1px solid var(--border-color)',
-                  }}
-                >
-                  <span>{isBudgetPlannerExpanded ? 'Collapse' : 'Expand'}</span>
-                  <ChevronDown
-                    size={13}
-                    style={{
-                      transform: isBudgetPlannerExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.2s ease',
-                    }}
-                  />
-                </span>
-              </div>
-            </div>
-
-            {isBudgetPlannerExpanded && (
-              <div className="budget-toolbar-actions" style={{ gap: 10 }}>
-              {/* Year controls with physical sliding carousel motion */}
-              <div className="budget-year-control">
-                <button
-                  className="year-arrow year-arrow-prev"
-                  type="button"
-                  onClick={handlePrevYear}
-                  disabled={isAnimatingYear}
-                  aria-label="Previous year"
-                  title="Previous year"
-                >
-                  <ChevronLeft size={16} />
-                </button>
-
-                <div className="budget-year-carousel-window">
-                  {/* Glowing physical glider pill */}
-                  <div className={`budget-year-glider ${isAnimatingYear ? 'glider-animating' : ''}`} />
-
-                  {/* Physical moving reel track */}
-                  <div
-                    className="budget-year-carousel-track"
-                    style={{
-                      transform: `translateX(${trackOffset}px)`,
-                      transition: isAnimatingYear
-                        ? 'transform 0.28s cubic-bezier(0.25, 1, 0.5, 1)'
-                        : 'none',
-                    }}
-                  >
-                    {[
-                      selectedYear - 2,
-                      selectedYear - 1,
-                      selectedYear,
-                      selectedYear + 1,
-                      selectedYear + 2,
-                    ].map((year, idx) => {
-                      const isCenter = idx === 2;
-                      return (
-                        <button
-                          key={`${year}-${idx}`}
-                          type="button"
-                          className={`budget-year-slot-btn ${isCenter ? 'active' : ''}`}
-                          onClick={() => {
-                            if (idx === 1) handlePrevYear();
-                            else if (idx === 3) handleNextYear();
-                          }}
-                          disabled={isAnimatingYear}
-                          title={idx === 1 ? `Go to ${year}` : idx === 3 ? `Go to ${year}` : `${year}`}
-                        >
-                          {year}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <button
-                  className="year-arrow year-arrow-next"
-                  type="button"
-                  onClick={handleNextYear}
-                  disabled={isAnimatingYear}
-                  aria-label="Next year"
-                  title="Next year"
-                >
-                  <ChevronRight size={16} />
-                </button>
-
-                <div className="year-picker-wrap" ref={yearPickerRef}>
-                  <button
-                    className="year-picker-button"
-                    type="button"
-                    onClick={() => setShowYearPicker((open) => !open)}
-                    aria-label="Choose year"
-                  >
-                    <CalendarDays size={16} />
-                  </button>
-
-                  {showYearPicker && (
-                    <div className="year-picker-popover">
-                      <div className="year-picker-header">
-                        <span>Choose year</span>
-                        <button
-                          type="button"
-                          className="year-picker-current-btn"
-                          onClick={() => {
-                            const current = new Date().getFullYear();
-                            setSelectedYear(current);
-                            yearService.setSelectedYear(current);
-                            setShowYearPicker(false);
-                          }}
-                          title={`Go to current year (${new Date().getFullYear()})`}
-                        >
-                          Current
-                        </button>
-                      </div>
-                      <div>
-                        {pickerYears.map((year) => (
-                          <button
-                            key={year}
-                            type="button"
-                            className={year === selectedYear ? 'active' : ''}
-                            onClick={() => {
-                              setSelectedYear(year);
-                              yearService.setSelectedYear(year);
-                              setShowYearPicker(false);
-                            }}
-                          >
-                            {year}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Mode Toggle: Estimate Budget vs Actual */}
-              <div className="budget-mode-toggle">
-                <button
-                  type="button"
-                  className={mode === 'budget' ? 'active' : ''}
-                  onClick={() => setMode('budget')}
-                >
-                  Estimate Budget
-                </button>
-                <button
-                  type="button"
-                  className={mode === 'actual' ? 'active' : ''}
-                  onClick={() => setMode('actual')}
-                >
-                  Actual
-                </button>
-              </div>
-
-              {!isViewOnly && (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => openAddCategoryModal()}
-                  style={{ padding: '6px 14px', fontSize: 12 }}
-                  title="Add Category or Subcategory"
-                >
-                  <FolderPlus size={14} />
-                  <span>Add Category</span>
-                </button>
-              )}
-            </div>
-            )}
-          </div>
-
-          {isBudgetPlannerExpanded && (
-            <>
-              {/* Account Balance Summary Dropdown Toggle Bar */}
-          <div style={{ margin: '0 28px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-            <button
-              type="button"
-              onClick={() => setShowAccountSummary(prev => !prev)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                background: showAccountSummary ? 'rgba(59, 130, 246, 0.18)' : 'rgba(59, 130, 246, 0.08)',
-                border: '1px solid rgba(59, 130, 246, 0.3)',
-                borderRadius: 8,
-                padding: '6px 14px',
-                color: '#60A5FA',
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'all 0.2s ease'
-              }}
-            >
-              <Building2 size={14} />
-              <span>Bank & Cash Balances</span>
-              <span style={{ fontSize: 11, padding: '1px 6px', borderRadius: 999, background: 'rgba(59, 130, 246, 0.2)', color: '#93C5FD', fontWeight: 600 }}>
-                {accounts.length + 1}
-              </span>
-              <ChevronDown size={13} style={{ transform: showAccountSummary ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease' }} />
-            </button>
-
-            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-              <span>Live Available Reserves: </span>
-              <strong style={{ color: '#10B981', fontWeight: 800 }}>
-                {currencyService.format(accounts.reduce((sum, a) => sum + (a.balance || 0), 0) + (cashWallet.balance || 0))}
-              </strong>
-            </div>
-          </div>
-
-          <div className="spreadsheet-container">
-            <table className="spreadsheet-table budget-table-fit">
-              <colgroup>
-                <col style={{ width: '18%' }} />
-                {MONTHS.map((month) => (
-                  <col key={month} style={{ width: '6.25%' }} />
-                ))}
-                <col style={{ width: '7%' }} />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th className="sticky-col budget-category-head" style={{ textAlign: 'center', verticalAlign: 'middle' }}>
-                    <CalendarDays size={14} />
-                    <span>Category</span>
-                  </th>
-                  {MONTHS.map((month) => (
-                    <th key={month} style={{ textAlign: 'center', verticalAlign: 'middle' }}>{month}</th>
-                  ))}
-                  <th className="col-year-total" style={{ textAlign: 'center', verticalAlign: 'middle' }}>{selectedYear}</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {/* Detailed Bank and Cash Accounts Breakdown (Toggled by Button) */}
-                {showAccountSummary && (
-                  <React.Fragment>
-                    <tr style={{ background: 'rgba(59, 130, 246, 0.12)', borderTop: '2px solid rgba(59, 130, 246, 0.4)', borderBottom: '1px solid rgba(59, 130, 246, 0.25)' }}>
-                      <td className="sticky-col" colSpan={14} style={{ padding: '6px 12px', textAlign: 'left', fontWeight: 800, color: '#93C5FD', fontSize: 11.5, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-                        🏦 Live Bank & Cash Breakdown (Starting from {MONTHS[new Date().getMonth()]} {new Date().getFullYear()})
-                      </td>
-                    </tr>
-
-                    {accounts.map(acc => {
-                      const curDate = new Date();
-                      const curYear = curDate.getFullYear();
-                      const curMonth = curDate.getMonth();
-                      const isFutureYear = selectedYear > curYear;
-
-                      return (
-                        <tr key={acc.id} style={{ background: 'rgba(59, 130, 246, 0.04)', borderBottom: '1px solid rgba(47, 57, 81, 0.35)' }}>
-                          <td className="sticky-col" style={{ textAlign: 'left', padding: '6px 12px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                            <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span>🏦</span>
-                              <span style={{ fontWeight: 700 }}>{acc.bankName}</span>
-                              <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>({acc.accountType} •••• {acc.accountNumberLast4})</span>
-                            </div>
-                          </td>
-                          {MONTHS.map((_, mIdx) => {
-                            const isLive = isFutureYear || (selectedYear === curYear && mIdx >= curMonth);
-                            const val = isLive ? (acc.balance || 0) : 0;
-                            return (
-                              <td key={mIdx} style={{ color: isLive ? '#60A5FA' : 'var(--text-muted)', fontWeight: isLive ? 600 : 400, opacity: isLive ? 1 : 0.45 }}>
-                                {isLive ? currencyService.format(val) : '—'}
-                              </td>
-                            );
-                          })}
-                          <td className="col-year-total" style={{ color: '#60A5FA', fontWeight: 700 }}>
-                            {(isFutureYear || selectedYear === curYear) ? currencyService.format(acc.balance || 0) : '—'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-
-                    {/* Cash in Hand Row */}
-                    {(() => {
-                      const curDate = new Date();
-                      const curYear = curDate.getFullYear();
-                      const curMonth = curDate.getMonth();
-                      const isFutureYear = selectedYear > curYear;
-
-                      return (
-                        <tr style={{ background: 'rgba(16, 185, 129, 0.05)', borderBottom: '1px solid rgba(47, 57, 81, 0.35)' }}>
-                          <td className="sticky-col" style={{ textAlign: 'left', padding: '6px 12px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                            <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span>💵</span>
-                              <span style={{ fontWeight: 700 }}>Cash in Hand</span>
-                              <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>(Physical Cash / Wallet)</span>
-                            </div>
-                          </td>
-                          {MONTHS.map((_, mIdx) => {
-                            const isLive = isFutureYear || (selectedYear === curYear && mIdx >= curMonth);
-                            const val = isLive ? (cashWallet.balance || 0) : 0;
-                            return (
-                              <td key={mIdx} style={{ color: isLive ? '#34D399' : 'var(--text-muted)', fontWeight: isLive ? 600 : 400, opacity: isLive ? 1 : 0.45 }}>
-                                {isLive ? currencyService.format(val) : '—'}
-                              </td>
-                            );
-                          })}
-                          <td className="col-year-total" style={{ color: '#34D399', fontWeight: 700 }}>
-                            {(isFutureYear || selectedYear === curYear) ? currencyService.format(cashWallet.balance || 0) : '—'}
-                          </td>
-                        </tr>
-                      );
-                    })()}
-                  </React.Fragment>
-                )}
-
-                {/* Always-visible TOTAL BANK & CASH RESERVES Row */}
-                {(() => {
-                  const curDate = new Date();
-                  const curYear = curDate.getFullYear();
-                  const curMonth = curDate.getMonth();
-                  const isFutureYear = selectedYear > curYear;
-                  const totalReserves = accounts.reduce((sum, a) => sum + (a.balance || 0), 0) + (cashWallet.balance || 0);
-
-                  return (
-                    <tr style={{ background: 'rgba(99, 102, 241, 0.12)', borderTop: '2px solid rgba(99, 102, 241, 0.4)', borderBottom: '2px solid rgba(99, 102, 241, 0.4)' }}>
-                      <td className="sticky-col" style={{ textAlign: 'left', padding: '7px 12px', fontWeight: 800, color: '#A5B4FC' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span>🏦</span>
-                          <span>TOTAL BANK & CASH RESERVES</span>
-                        </div>
-                      </td>
-                      {MONTHS.map((_, mIdx) => {
-                        const isLive = isFutureYear || (selectedYear === curYear && mIdx >= curMonth);
-                        return (
-                          <td key={mIdx} style={{ color: isLive ? '#A5B4FC' : 'var(--text-muted)', fontWeight: isLive ? 800 : 400, opacity: isLive ? 1 : 0.45 }}>
-                            {isLive ? currencyService.format(totalReserves) : '—'}
-                          </td>
-                        );
-                      })}
-                      <td className="col-year-total" style={{ color: '#A5B4FC', fontWeight: 800 }}>
-                        {(isFutureYear || selectedYear === curYear) ? currencyService.format(totalReserves) : '—'}
-                      </td>
-                    </tr>
-                  );
-                })()}
-
-                {drawSection('income', 'INCOME', <TrendingUp size={15} />)}
-                {drawSection('expense', 'EXPENSES', <TrendingDown size={15} />)}
-
-                <tr className="net-cashflow-row" style={{ background: 'rgba(16, 185, 129, 0.08)', borderTop: '2px solid rgba(16, 185, 129, 0.3)' }}>
-                  <td className="sticky-col" style={{ textAlign: 'center', verticalAlign: 'middle', fontWeight: 700, color: 'var(--text-primary)' }}>
-                    NET SAVINGS (INCOME – EXPENSES)
-                  </td>
-                  {MONTHS.map((_, month) => {
-                    const value = incomeTotals[month] - expenseTotals[month];
-                    return (
-                      <td key={month} className={value >= 0 ? 'positive' : 'negative'} style={{ fontWeight: 700 }}>
-                        {cell(value)}
-                      </td>
-                    );
-                  })}
-                  <td className="col-year-total" style={{ fontWeight: 800 }}>
-                    {currency(total(incomeTotals) - total(expenseTotals))}
-                  </td>
-                </tr>
-
-                {drawSection('savings', 'SAVINGS & INVESTMENTS ALLOCATION', <PiggyBank size={15} />)}
-
-                {/* Final TOTAL AVAILABLE = Bank + Cash Reserves + Net (Income - Expenses) - Savings */}
-                <tr className="net-cashflow-row total-liquid-available-row" style={{ background: 'rgba(59, 130, 246, 0.12)', borderTop: '2px solid rgba(59, 130, 246, 0.35)', borderBottom: '2px solid rgba(59, 130, 246, 0.35)' }}>
-                  <td className="sticky-col" style={{ textAlign: 'center', verticalAlign: 'middle', fontWeight: 800, color: '#93C5FD' }}>
-                    TOTAL AVAILABLE (RESERVES + NET - SAVINGS)
-                  </td>
-                  {MONTHS.map((_, month) => {
-                    const curDate = new Date();
-                    const curYear = curDate.getFullYear();
-                    const curMonth = curDate.getMonth();
-                    const isLive = selectedYear > curYear || (selectedYear === curYear && month >= curMonth);
-                    const netAfterSavings = incomeTotals[month] - expenseTotals[month] - savingsTotals[month];
-                    const totalReserves = accounts.reduce((sum, a) => sum + (a.balance || 0), 0) + (cashWallet.balance || 0);
-                    const finalVal = isLive ? (totalReserves + netAfterSavings) : netAfterSavings;
-
-                    return (
-                      <td key={month} className={finalVal >= 0 ? 'positive' : 'negative'} style={{ fontWeight: 800, color: finalVal >= 0 ? '#34D399' : '#F87171' }}>
-                        {cell(finalVal)}
-                      </td>
-                    );
-                  })}
-                  <td className="col-year-total" style={{ fontWeight: 800, color: (() => {
-                    const annualNetAfterSavings = total(incomeTotals) - total(expenseTotals) - total(savingsTotals);
-                    const totalReserves = accounts.reduce((sum, a) => sum + (a.balance || 0), 0) + (cashWallet.balance || 0);
-                    const finalVal = (selectedYear >= new Date().getFullYear()) ? (totalReserves + annualNetAfterSavings) : annualNetAfterSavings;
-                    return finalVal >= 0 ? '#34D399' : '#F87171';
-                  })() }}>
-                    {currency((() => {
-                      const annualNetAfterSavings = total(incomeTotals) - total(expenseTotals) - total(savingsTotals);
-                      const totalReserves = accounts.reduce((sum, a) => sum + (a.balance || 0), 0) + (cashWallet.balance || 0);
-                      return (selectedYear >= new Date().getFullYear()) ? (totalReserves + annualNetAfterSavings) : annualNetAfterSavings;
-                    })())}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-            </>
-          )}
-        </section>
-      )}
-
       {/* SECTION 2: TRANSACTIONS LEDGER */}
       {(viewMode === 'combined' || viewMode === 'transactions') && (
         <section
@@ -6915,16 +6443,6 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 <div className="segmented-control section-nav-pills" style={{ padding: 2 }}>
                   <button
                     type="button"
-                    className={`segmented-btn ${activeSection === 'budget' ? 'active' : ''}`}
-                    onClick={() => scrollToSection('budget')}
-                    style={{ padding: '4px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
-                    title="Move to Budget Planner"
-                  >
-                    <TableIcon size={13} />
-                    <span>Estimate & Budget Planner</span>
-                  </button>
-                  <button
-                    type="button"
                     className={`segmented-btn ${activeSection === 'transactions' ? 'active' : ''}`}
                     onClick={() => scrollToSection('transactions')}
                     style={{ padding: '4px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
@@ -6932,6 +6450,16 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   >
                     <ReceiptText size={13} />
                     <span>Transactions</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`segmented-btn ${activeSection === 'budget' ? 'active' : ''}`}
+                    onClick={() => scrollToSection('budget')}
+                    style={{ padding: '4px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
+                    title="Move to Budget Planner"
+                  >
+                    <TableIcon size={13} />
+                    <span>Estimate & Budget Planner</span>
                   </button>
                 </div>
               )}
@@ -8115,6 +7643,481 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               )}
             </div>
           </div>
+        </section>
+      )}
+
+      {/* SECTION 1: BUDGET PLANNER */}
+      {(viewMode === 'combined' || viewMode === 'budget') && (
+        <section
+          ref={budgetSectionRef}
+          id="budget-planner-section"
+          style={{ marginBottom: viewMode === 'combined' ? 24 : 0 }}
+        >
+          {/* Sticky Header for Planner controls */}
+          <div className="sticky-section-header budget-section-sticky-bar">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              {viewMode === 'combined' && (
+                <div className="segmented-control section-nav-pills" style={{ padding: 2 }}>
+                  <button
+                    type="button"
+                    className={`segmented-btn ${activeSection === 'transactions' ? 'active' : ''}`}
+                    onClick={() => scrollToSection('transactions')}
+                    style={{ padding: '4px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
+                    title="Move to Transactions"
+                  >
+                    <ReceiptText size={13} />
+                    <span>Transactions</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`segmented-btn ${activeSection === 'budget' ? 'active' : ''}`}
+                    onClick={() => scrollToSection('budget')}
+                    style={{ padding: '4px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
+                    title="Move to Budget Planner"
+                  >
+                    <TableIcon size={13} />
+                    <span>Estimate & Budget Planner</span>
+                  </button>
+                </div>
+              )}
+
+              <div
+                className="section-title-clickable"
+                onClick={() => setIsBudgetPlannerExpanded(prev => !prev)}
+                title={isBudgetPlannerExpanded ? 'Click to collapse Budget Planner' : 'Click to expand Budget Planner'}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  padding: '4px 8px',
+                  borderRadius: 8,
+                }}
+              >
+                <div
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 6,
+                    background: 'rgba(99, 102, 241, 0.15)',
+                    color: 'var(--accent-indigo)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <TableIcon size={16} />
+                </div>
+                <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Annual Estimate & Budget Planner
+                </span>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  ({selectedYear})
+                </span>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    marginLeft: 6,
+                    padding: '3px 9px',
+                    borderRadius: 999,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    background: isBudgetPlannerExpanded ? 'rgba(99, 102, 241, 0.15)' : 'var(--bg-secondary)',
+                    color: isBudgetPlannerExpanded ? '#6366F1' : 'var(--text-secondary)',
+                    border: '1px solid var(--border-color)',
+                  }}
+                >
+                  <span>{isBudgetPlannerExpanded ? 'Collapse' : 'Expand'}</span>
+                  <ChevronDown
+                    size={13}
+                    style={{
+                      transform: isBudgetPlannerExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform 0.2s ease',
+                    }}
+                  />
+                </span>
+              </div>
+            </div>
+
+            {isBudgetPlannerExpanded && (
+              <div className="budget-toolbar-actions" style={{ gap: 10 }}>
+              {/* Year controls with physical sliding carousel motion */}
+              <div className="budget-year-control">
+                <button
+                  className="year-arrow year-arrow-prev"
+                  type="button"
+                  onClick={handlePrevYear}
+                  disabled={isAnimatingYear}
+                  aria-label="Previous year"
+                  title="Previous year"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+
+                <div className="budget-year-carousel-window">
+                  {/* Glowing physical glider pill */}
+                  <div className={`budget-year-glider ${isAnimatingYear ? 'glider-animating' : ''}`} />
+
+                  {/* Physical moving reel track */}
+                  <div
+                    className="budget-year-carousel-track"
+                    style={{
+                      transform: `translateX(${trackOffset}px)`,
+                      transition: isAnimatingYear
+                        ? 'transform 0.28s cubic-bezier(0.25, 1, 0.5, 1)'
+                        : 'none',
+                    }}
+                  >
+                    {[
+                      selectedYear - 2,
+                      selectedYear - 1,
+                      selectedYear,
+                      selectedYear + 1,
+                      selectedYear + 2,
+                    ].map((year, idx) => {
+                      const isCenter = idx === 2;
+                      return (
+                        <button
+                          key={`${year}-${idx}`}
+                          type="button"
+                          className={`budget-year-slot-btn ${isCenter ? 'active' : ''}`}
+                          onClick={() => {
+                            if (idx === 1) handlePrevYear();
+                            else if (idx === 3) handleNextYear();
+                          }}
+                          disabled={isAnimatingYear}
+                          title={idx === 1 ? `Go to ${year}` : idx === 3 ? `Go to ${year}` : `${year}`}
+                        >
+                          {year}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  className="year-arrow year-arrow-next"
+                  type="button"
+                  onClick={handleNextYear}
+                  disabled={isAnimatingYear}
+                  aria-label="Next year"
+                  title="Next year"
+                >
+                  <ChevronRight size={16} />
+                </button>
+
+                <div className="year-picker-wrap" ref={yearPickerRef}>
+                  <button
+                    className="year-picker-button"
+                    type="button"
+                    onClick={() => setShowYearPicker((open) => !open)}
+                    aria-label="Choose year"
+                  >
+                    <CalendarDays size={16} />
+                  </button>
+
+                  {showYearPicker && (
+                    <div className="year-picker-popover">
+                      <div className="year-picker-header">
+                        <span>Choose year</span>
+                        <button
+                          type="button"
+                          className="year-picker-current-btn"
+                          onClick={() => {
+                            const current = new Date().getFullYear();
+                            setSelectedYear(current);
+                            yearService.setSelectedYear(current);
+                            setShowYearPicker(false);
+                          }}
+                          title={`Go to current year (${new Date().getFullYear()})`}
+                        >
+                          Current
+                        </button>
+                      </div>
+                      <div>
+                        {pickerYears.map((year) => (
+                          <button
+                            key={year}
+                            type="button"
+                            className={year === selectedYear ? 'active' : ''}
+                            onClick={() => {
+                              setSelectedYear(year);
+                              yearService.setSelectedYear(year);
+                              setShowYearPicker(false);
+                            }}
+                          >
+                            {year}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Mode Toggle: Estimate Budget vs Actual */}
+              <div className="budget-mode-toggle">
+                <button
+                  type="button"
+                  className={mode === 'budget' ? 'active' : ''}
+                  onClick={() => setMode('budget')}
+                >
+                  Estimate Budget
+                </button>
+                <button
+                  type="button"
+                  className={mode === 'actual' ? 'active' : ''}
+                  onClick={() => setMode('actual')}
+                >
+                  Actual
+                </button>
+              </div>
+
+              {!isViewOnly && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => openAddCategoryModal()}
+                  style={{ padding: '6px 14px', fontSize: 12 }}
+                  title="Add Category or Subcategory"
+                >
+                  <FolderPlus size={14} />
+                  <span>Add Category</span>
+                </button>
+              )}
+            </div>
+            )}
+          </div>
+
+          {isBudgetPlannerExpanded && (
+            <>
+              {/* Account Balance Summary Dropdown Toggle Bar */}
+          <div style={{ margin: '0 28px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <button
+              type="button"
+              onClick={() => setShowAccountSummary(prev => !prev)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+                background: showAccountSummary ? 'rgba(59, 130, 246, 0.18)' : 'rgba(59, 130, 246, 0.08)',
+                border: '1px solid rgba(59, 130, 246, 0.3)',
+                borderRadius: 8,
+                padding: '6px 14px',
+                color: '#60A5FA',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'all 0.2s ease'
+              }}
+            >
+              <Building2 size={14} />
+              <span>Bank & Cash Balances</span>
+              <span style={{ fontSize: 11, padding: '1px 6px', borderRadius: 999, background: 'rgba(59, 130, 246, 0.2)', color: '#93C5FD', fontWeight: 600 }}>
+                {accounts.length + 1}
+              </span>
+              <ChevronDown size={13} style={{ transform: showAccountSummary ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s ease' }} />
+            </button>
+
+            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+              <span>Live Available Reserves: </span>
+              <strong style={{ color: '#10B981', fontWeight: 800 }}>
+                {currencyService.format(accounts.reduce((sum, a) => sum + (a.balance || 0), 0) + (cashWallet.balance || 0))}
+              </strong>
+            </div>
+          </div>
+
+          <div className="spreadsheet-container">
+            <table className="spreadsheet-table budget-table-fit">
+              <colgroup>
+                <col style={{ width: '18%' }} />
+                {MONTHS.map((month) => (
+                  <col key={month} style={{ width: '6.25%' }} />
+                ))}
+                <col style={{ width: '7%' }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th className="sticky-col budget-category-head" style={{ textAlign: 'center', verticalAlign: 'middle' }}>
+                    <CalendarDays size={14} />
+                    <span>Category</span>
+                  </th>
+                  {MONTHS.map((month) => (
+                    <th key={month} style={{ textAlign: 'center', verticalAlign: 'middle' }}>{month}</th>
+                  ))}
+                  <th className="col-year-total" style={{ textAlign: 'center', verticalAlign: 'middle' }}>{selectedYear}</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {/* Detailed Bank and Cash Accounts Breakdown (Toggled by Button) */}
+                {showAccountSummary && (
+                  <React.Fragment>
+                    <tr style={{ background: 'rgba(59, 130, 246, 0.12)', borderTop: '2px solid rgba(59, 130, 246, 0.4)', borderBottom: '1px solid rgba(59, 130, 246, 0.25)' }}>
+                      <td className="sticky-col" colSpan={14} style={{ padding: '6px 12px', textAlign: 'left', fontWeight: 800, color: '#93C5FD', fontSize: 11.5, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                        🏦 Live Bank & Cash Breakdown (Starting from {MONTHS[new Date().getMonth()]} {new Date().getFullYear()})
+                      </td>
+                    </tr>
+
+                    {accounts.map(acc => {
+                      const curDate = new Date();
+                      const curYear = curDate.getFullYear();
+                      const curMonth = curDate.getMonth();
+                      const isFutureYear = selectedYear > curYear;
+
+                      return (
+                        <tr key={acc.id} style={{ background: 'rgba(59, 130, 246, 0.04)', borderBottom: '1px solid rgba(47, 57, 81, 0.35)' }}>
+                          <td className="sticky-col" style={{ textAlign: 'left', padding: '6px 12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                            <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span>🏦</span>
+                              <span style={{ fontWeight: 700 }}>{acc.bankName}</span>
+                              <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>({acc.accountType} •••• {acc.accountNumberLast4})</span>
+                            </div>
+                          </td>
+                          {MONTHS.map((_, mIdx) => {
+                            const isLive = isFutureYear || (selectedYear === curYear && mIdx >= curMonth);
+                            const val = isLive ? (acc.balance || 0) : 0;
+                            return (
+                              <td key={mIdx} style={{ color: isLive ? '#60A5FA' : 'var(--text-muted)', fontWeight: isLive ? 600 : 400, opacity: isLive ? 1 : 0.45 }}>
+                                {isLive ? currencyService.format(val) : '—'}
+                              </td>
+                            );
+                          })}
+                          <td className="col-year-total" style={{ color: '#60A5FA', fontWeight: 700 }}>
+                            {(isFutureYear || selectedYear === curYear) ? currencyService.format(acc.balance || 0) : '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+
+                    {/* Cash in Hand Row */}
+                    {(() => {
+                      const curDate = new Date();
+                      const curYear = curDate.getFullYear();
+                      const curMonth = curDate.getMonth();
+                      const isFutureYear = selectedYear > curYear;
+
+                      return (
+                        <tr style={{ background: 'rgba(16, 185, 129, 0.05)', borderBottom: '1px solid rgba(47, 57, 81, 0.35)' }}>
+                          <td className="sticky-col" style={{ textAlign: 'left', padding: '6px 12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                            <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span>💵</span>
+                              <span style={{ fontWeight: 700 }}>Cash in Hand</span>
+                              <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>(Physical Cash / Wallet)</span>
+                            </div>
+                          </td>
+                          {MONTHS.map((_, mIdx) => {
+                            const isLive = isFutureYear || (selectedYear === curYear && mIdx >= curMonth);
+                            const val = isLive ? (cashWallet.balance || 0) : 0;
+                            return (
+                              <td key={mIdx} style={{ color: isLive ? '#34D399' : 'var(--text-muted)', fontWeight: isLive ? 600 : 400, opacity: isLive ? 1 : 0.45 }}>
+                                {isLive ? currencyService.format(val) : '—'}
+                              </td>
+                            );
+                          })}
+                          <td className="col-year-total" style={{ color: '#34D399', fontWeight: 700 }}>
+                            {(isFutureYear || selectedYear === curYear) ? currencyService.format(cashWallet.balance || 0) : '—'}
+                          </td>
+                        </tr>
+                      );
+                    })()}
+                  </React.Fragment>
+                )}
+
+                {/* Always-visible TOTAL BANK & CASH RESERVES Row */}
+                {(() => {
+                  const curDate = new Date();
+                  const curYear = curDate.getFullYear();
+                  const curMonth = curDate.getMonth();
+                  const isFutureYear = selectedYear > curYear;
+                  const totalReserves = accounts.reduce((sum, a) => sum + (a.balance || 0), 0) + (cashWallet.balance || 0);
+
+                  return (
+                    <tr style={{ background: 'rgba(99, 102, 241, 0.12)', borderTop: '2px solid rgba(99, 102, 241, 0.4)', borderBottom: '2px solid rgba(99, 102, 241, 0.4)' }}>
+                      <td className="sticky-col" style={{ textAlign: 'left', padding: '7px 12px', fontWeight: 800, color: '#A5B4FC' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span>🏦</span>
+                          <span>TOTAL BANK & CASH RESERVES</span>
+                        </div>
+                      </td>
+                      {MONTHS.map((_, mIdx) => {
+                        const isLive = isFutureYear || (selectedYear === curYear && mIdx >= curMonth);
+                        return (
+                          <td key={mIdx} style={{ color: isLive ? '#A5B4FC' : 'var(--text-muted)', fontWeight: isLive ? 800 : 400, opacity: isLive ? 1 : 0.45 }}>
+                            {isLive ? currencyService.format(totalReserves) : '—'}
+                          </td>
+                        );
+                      })}
+                      <td className="col-year-total" style={{ color: '#A5B4FC', fontWeight: 800 }}>
+                        {(isFutureYear || selectedYear === curYear) ? currencyService.format(totalReserves) : '—'}
+                      </td>
+                    </tr>
+                  );
+                })()}
+
+                {drawSection('income', 'INCOME', <TrendingUp size={15} />)}
+                {drawSection('expense', 'EXPENSES', <TrendingDown size={15} />)}
+
+                <tr className="net-cashflow-row" style={{ background: 'rgba(16, 185, 129, 0.08)', borderTop: '2px solid rgba(16, 185, 129, 0.3)' }}>
+                  <td className="sticky-col" style={{ textAlign: 'center', verticalAlign: 'middle', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    NET SAVINGS (INCOME – EXPENSES)
+                  </td>
+                  {MONTHS.map((_, month) => {
+                    const value = incomeTotals[month] - expenseTotals[month];
+                    return (
+                      <td key={month} className={value >= 0 ? 'positive' : 'negative'} style={{ fontWeight: 700 }}>
+                        {cell(value)}
+                      </td>
+                    );
+                  })}
+                  <td className="col-year-total" style={{ fontWeight: 800 }}>
+                    {currency(total(incomeTotals) - total(expenseTotals))}
+                  </td>
+                </tr>
+
+                {drawSection('savings', 'SAVINGS & INVESTMENTS ALLOCATION', <PiggyBank size={15} />)}
+
+                {/* Final TOTAL AVAILABLE = Bank + Cash Reserves + Net (Income - Expenses) - Savings */}
+                <tr className="net-cashflow-row total-liquid-available-row" style={{ background: 'rgba(59, 130, 246, 0.12)', borderTop: '2px solid rgba(59, 130, 246, 0.35)', borderBottom: '2px solid rgba(59, 130, 246, 0.35)' }}>
+                  <td className="sticky-col" style={{ textAlign: 'center', verticalAlign: 'middle', fontWeight: 800, color: '#93C5FD' }}>
+                    TOTAL AVAILABLE (RESERVES + NET - SAVINGS)
+                  </td>
+                  {MONTHS.map((_, month) => {
+                    const curDate = new Date();
+                    const curYear = curDate.getFullYear();
+                    const curMonth = curDate.getMonth();
+                    const isLive = selectedYear > curYear || (selectedYear === curYear && month >= curMonth);
+                    const netAfterSavings = incomeTotals[month] - expenseTotals[month] - savingsTotals[month];
+                    const totalReserves = accounts.reduce((sum, a) => sum + (a.balance || 0), 0) + (cashWallet.balance || 0);
+                    const finalVal = isLive ? (totalReserves + netAfterSavings) : netAfterSavings;
+
+                    return (
+                      <td key={month} className={finalVal >= 0 ? 'positive' : 'negative'} style={{ fontWeight: 800, color: finalVal >= 0 ? '#34D399' : '#F87171' }}>
+                        {cell(finalVal)}
+                      </td>
+                    );
+                  })}
+                  <td className="col-year-total" style={{ fontWeight: 800, color: (() => {
+                    const annualNetAfterSavings = total(incomeTotals) - total(expenseTotals) - total(savingsTotals);
+                    const totalReserves = accounts.reduce((sum, a) => sum + (a.balance || 0), 0) + (cashWallet.balance || 0);
+                    const finalVal = (selectedYear >= new Date().getFullYear()) ? (totalReserves + annualNetAfterSavings) : annualNetAfterSavings;
+                    return finalVal >= 0 ? '#34D399' : '#F87171';
+                  })() }}>
+                    {currency((() => {
+                      const annualNetAfterSavings = total(incomeTotals) - total(expenseTotals) - total(savingsTotals);
+                      const totalReserves = accounts.reduce((sum, a) => sum + (a.balance || 0), 0) + (cashWallet.balance || 0);
+                      return (selectedYear >= new Date().getFullYear()) ? (totalReserves + annualNetAfterSavings) : annualNetAfterSavings;
+                    })())}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+            </>
+          )}
         </section>
       )}
 
