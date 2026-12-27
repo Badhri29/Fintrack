@@ -1959,7 +1959,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                     <button
                       type="button"
                       onClick={() => printLoanDetailsPdf(selectedLoan, user?.name, user?.email)}
@@ -1969,18 +1969,60 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         color: '#6366F1',
                         cursor: 'pointer',
                         borderRadius: 8,
-                        padding: '5px 10px',
+                        width: 28,
+                        height: 28,
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: 5,
-                        fontSize: 11.5,
-                        fontWeight: 700
+                        justifyContent: 'center'
                       }}
                       title="Print / Save Loan Details as PDF"
                     >
-                      <Printer size={13} />
-                      <span>Print PDF</span>
+                      <Printer size={14} />
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSendEmailReminder(selectedLoan)}
+                      disabled={sendingReminderId === selectedLoan.id}
+                      style={{
+                        background: 'rgba(99, 102, 241, 0.12)',
+                        border: '1px solid rgba(99, 102, 241, 0.3)',
+                        color: '#6366F1',
+                        cursor: sendingReminderId === selectedLoan.id ? 'wait' : 'pointer',
+                        opacity: sendingReminderId === selectedLoan.id ? 0.6 : 1,
+                        borderRadius: 8,
+                        width: 28,
+                        height: 28,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}
+                      title={sendingReminderId === selectedLoan.id ? 'Sending Mail Reminder...' : 'Send Mail Reminder'}
+                    >
+                      <Mail size={14} />
+                    </button>
+
+                    {!isViewOnly && (
+                      <button
+                        type="button"
+                        onClick={() => openEditLoanModal(selectedLoan)}
+                        style={{
+                          background: 'rgba(99, 102, 241, 0.12)',
+                          border: '1px solid rgba(99, 102, 241, 0.3)',
+                          color: '#6366F1',
+                          cursor: 'pointer',
+                          borderRadius: 8,
+                          width: 28,
+                          height: 28,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                        title="Edit Loan Details"
+                      >
+                        <Edit3 size={14} />
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -2609,131 +2651,57 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 </div>
                 </div>
 
-                {/* Actions in Split View */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border-color)', flexShrink: 0 }}>
-                  {!isViewOnly && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ width: '100%', justifyContent: 'center' }}
-                        onClick={() => {
-                          setPayingLoan(selectedLoan);
-                          setPayEmiAmount(String(selectedLoanMetrics.emi));
-                          setPayEmiDate(getTodayLocalDate());
-                          setRecordTransaction(true);
-                          setIsPayEmiOpen(true);
-                        }}
-                      >
-                        <DollarSign size={15} />
-                        <span>Pay EMI & Record Transaction</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPayingLoan(selectedLoan);
-                          setPayEmiAmount(String(selectedLoanMetrics.emi));
-                          setPayEmiDate(new Date().toISOString().substring(0, 10));
-                          setRecordTransaction(false);
-                          setIsPayEmiOpen(true);
-                        }}
-                        style={{
-                          width: '100%',
-                          padding: '8px 12px',
-                          borderRadius: 8,
-                          background: 'rgba(16, 185, 129, 0.1)',
-                          border: '1px solid rgba(16, 185, 129, 0.3)',
-                          color: '#10B981',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: 6
-                        }}
-                      >
-                        <CheckCircle2 size={14} />
-                        <span>Mark Next EMI Paid (No Transaction)</span>
-                      </button>
-                    </div>
-                  )}
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                {/* Actions in Split View (Single compact row: Pay EMI + Mark Next EMI Paid) */}
+                {!isViewOnly && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border-color)', flexShrink: 0 }}>
                     <button
                       type="button"
-                      onClick={() => handleSendEmailReminder(selectedLoan)}
-                      disabled={sendingReminderId === selectedLoan.id}
+                      className="btn-primary"
+                      style={{ width: '100%', justifyContent: 'center', padding: '8px 8px', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', gap: 4 }}
+                      onClick={() => {
+                        setPayingLoan(selectedLoan);
+                        setPayEmiAmount(String(selectedLoanMetrics.emi));
+                        setPayEmiDate(getTodayLocalDate());
+                        setRecordTransaction(true);
+                        setIsPayEmiOpen(true);
+                      }}
+                    >
+                      <DollarSign size={13} />
+                      <span>Pay EMI &amp; Record</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPayingLoan(selectedLoan);
+                        setPayEmiAmount(String(selectedLoanMetrics.emi));
+                        setPayEmiDate(new Date().toISOString().substring(0, 10));
+                        setRecordTransaction(false);
+                        setIsPayEmiOpen(true);
+                      }}
                       style={{
-                        padding: '8px 12px',
+                        width: '100%',
+                        padding: '8px 8px',
                         borderRadius: 8,
-                        background: 'rgba(99, 102, 241, 0.1)',
-                        border: '1px solid rgba(99, 102, 241, 0.25)',
-                        color: '#6366F1',
-                        fontSize: 12,
-                        fontWeight: 600,
+                        background: 'rgba(16, 185, 129, 0.1)',
+                        border: '1px solid rgba(16, 185, 129, 0.3)',
+                        color: '#10B981',
+                        fontSize: 11,
+                        fontWeight: 700,
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: 6
+                        gap: 4,
+                        whiteSpace: 'nowrap'
                       }}
+                      title="Mark Next EMI Paid (No Transaction)"
                     >
-                      <Mail size={13} />
-                      <span>{sendingReminderId === selectedLoan.id ? 'Sending...' : 'Mail Reminder'}</span>
+                      <CheckCircle2 size={13} />
+                      <span>Mark Next Paid</span>
                     </button>
-
-                    {!isViewOnly && (
-                      <button
-                        type="button"
-                        onClick={() => openEditLoanModal(selectedLoan)}
-                        style={{
-                          padding: '8px 12px',
-                          borderRadius: 8,
-                          background: 'rgba(255, 255, 255, 0.06)',
-                          border: '1px solid var(--border-color)',
-                          color: 'var(--text-primary)',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: 6
-                        }}
-                      >
-                        <Edit3 size={13} />
-                        <span>Edit Details</span>
-                      </button>
-                    )}
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => printLoanDetailsPdf(selectedLoan, user?.name, user?.email)}
-                    style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      borderRadius: 8,
-                      background: '#6366F1',
-                      border: 'none',
-                      color: '#FFFFFF',
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 7,
-                      marginTop: 8,
-                      boxShadow: '0 2px 10px rgba(99, 102, 241, 0.35)'
-                    }}
-                  >
-                    <Printer size={15} />
-                    <span>Print Loan Statement (PDF)</span>
-                  </button>
-                </div>
+                )}
                 </>
               )}
               </div>
