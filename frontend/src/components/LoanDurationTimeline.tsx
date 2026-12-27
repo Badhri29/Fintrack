@@ -364,7 +364,6 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                     opacity: isDimmed ? 0.42 : 1,
                     transition: 'opacity 0.2s ease, background 0.18s ease'
                   }}
-                  title={item.loan.name}
                 >
                   <span style={{ width: 7.5, height: 7.5, borderRadius: '50%', background: item.color, flexShrink: 0, boxShadow: `0 0 0 2.5px ${hexToRgba(item.color, 0.2)}` }} />
                   <span style={{ fontSize: 9.5, lineHeight: 1.15, fontWeight: isHighlighted ? 800 : 600, color: isHighlighted ? item.color : 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
