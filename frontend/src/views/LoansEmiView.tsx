@@ -3094,7 +3094,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         )}
                       </div>
                       <span style={{ fontSize: 10, fontWeight: 800, padding: '2px 8px', borderRadius: 999, background: 'rgba(99, 102, 241, 0.15)', color: '#818CF8' }}>
-                        PROXY LOAN
+                        NOT MY LOAN
                       </span>
                     </div>
 
@@ -5448,7 +5448,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         flexShrink: 0
                       }}
                     >
-                      Proxy Active
+                      Not My Loan
                     </span>
                   )}
                 </div>
@@ -6066,7 +6066,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         flexShrink: 0
                       }}
                     >
-                      Proxy Active
+                      Not My Loan
                     </span>
                   )}
                 </div>

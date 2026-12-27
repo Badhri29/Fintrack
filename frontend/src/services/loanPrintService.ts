@@ -88,10 +88,10 @@ export const printLoanDetailsPdf = (loan: LoanModel, userName?: string, userEmai
       <div style="margin-top: 18px; border: 1px solid #C7D2FE; border-radius: 10px; background: #EEF2FF; padding: 14px 16px; page-break-inside: avoid;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px;">
           <h4 style="margin: 0; font-size: 13px; font-weight: 800; color: #3730A3; text-transform: uppercase; letter-spacing: 0.04em;">
-            👤 Third-Party Beneficiary / Proxy Loan Details
+            👤 Not My Loan / Beneficiary Details
           </h4>
           <span style="background: #4338CA; color: #FFF; font-size: 9.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px;">
-            PROXY LOAN
+            NOT MY LOAN
           </span>
         </div>
         <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; font-size: 11.5px;">
