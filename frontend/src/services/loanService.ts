@@ -137,17 +137,17 @@ export const buildReducingBalanceBreakdown = (
   const rows: { index: number; emi: number; principal: number; interest: number }[] = [];
   let remBalance = P;
   for (let i = 1; i <= n; i++) {
-    const intr = monthlyRate > 0 ? remBalance * monthlyRate : 0;
+    const intr = monthlyRate > 0 ? Math.round(remBalance * monthlyRate * 100) / 100 : 0;
     const isLast = i === n;
-    const prin = isLast ? remBalance : Math.max(0, Math.min(remBalance, emiVal - intr));
-    remBalance = Math.max(0, remBalance - prin);
-    const rPrin = Math.round(prin);
-    const rIntr = Math.round(intr);
+    const prin = isLast
+      ? Math.round(remBalance * 100) / 100
+      : Math.round(Math.max(0, Math.min(remBalance, emiVal - intr)) * 100) / 100;
+    remBalance = Math.max(0, Math.round((remBalance - prin) * 100) / 100);
     rows.push({
       index: i,
-      emi: Math.round(prin + intr),
-      principal: rPrin,
-      interest: rIntr
+      emi: Math.round((prin + intr) * 100) / 100,
+      principal: prin,
+      interest: intr
     });
   }
   return rows;
@@ -312,14 +312,18 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
       let prin = 0;
       let intr = 0;
       if (monthlyRate > 0 && emiVal > 0) {
-        intr = Math.round(remPrincipal * monthlyRate);
-        prin = j === totalMonths ? Math.round(remPrincipal) : Math.max(0, Math.round(emiVal - intr));
+        intr = Math.round(remPrincipal * monthlyRate * 100) / 100;
+        prin = j === totalMonths
+          ? Math.round(remPrincipal * 100) / 100
+          : Math.round(Math.max(0, Math.min(remPrincipal, emiVal - intr)) * 100) / 100;
       } else {
-        prin = j === totalMonths ? Math.round(remPrincipal) : Math.round((Number(loan.principal) || 0) / totalMonths);
-        intr = Math.max(0, Math.round(emiVal - prin));
+        prin = j === totalMonths
+          ? Math.round(remPrincipal * 100) / 100
+          : Math.round(((Number(loan.principal) || 0) / totalMonths) * 100) / 100;
+        intr = Math.round(Math.max(0, emiVal - prin) * 100) / 100;
       }
-      remPrincipal = Math.max(0, remPrincipal - prin);
-      breakdownMap.set(j, { emi: emiVal || prin + intr, principal: prin, interest: intr });
+      remPrincipal = Math.max(0, Math.round((remPrincipal - prin) * 100) / 100);
+      breakdownMap.set(j, { emi: Math.round((prin + intr) * 100) / 100, principal: prin, interest: intr });
     }
   }
 
@@ -390,8 +394,8 @@ export const generateEmiSchedule = (loan: LoanModel, emiMetrics: ReturnType<type
     const split = breakdownMap.get(index);
     const rowBaseEmi = split ? split.emi : (emiMetrics.baseEmi ?? emiMetrics.emi);
     const rowInterest = split?.interest ?? 0;
-    const rowGst = Math.round(rowInterest * ((emiMetrics.gstPercent || 0) / 100));
-    const rowTotalEmi = rowBaseEmi + rowGst;
+    const rowGst = Math.round(rowInterest * ((emiMetrics.gstPercent || 0) / 100) * 100) / 100;
+    const rowTotalEmi = Math.round((rowBaseEmi + rowGst) * 100) / 100;
 
     schedule.push({
       index,

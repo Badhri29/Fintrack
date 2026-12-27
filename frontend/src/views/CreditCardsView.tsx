@@ -439,6 +439,37 @@ export const CreditCardsView: React.FC = () => {
   const [balanceEditCard, setBalanceEditCard] = useState<CardModel | null>(null);
   const [balanceEditValue, setBalanceEditValue] = useState<string>('');
 
+  // Manual Card Outstanding (for unlogged past card spends/outstanding per card)
+  const manualOutstandingStorageKey = `fintrack_card_manual_outstanding_${user?.email || ''}`;
+  const [manualOutstandingMap, setManualOutstandingMap] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(`fintrack_card_manual_outstanding_${user?.email || ''}`);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [manualOutstandingEditCard, setManualOutstandingEditCard] = useState<CardModel | null>(null);
+  const [manualOutstandingEditValue, setManualOutstandingEditValue] = useState<string>('');
+
+  const saveManualOutstanding = (cardId: string, amount: number) => {
+    const clean = Math.max(0, Math.round(amount * 100) / 100);
+    setManualOutstandingMap(prev => {
+      const next = { ...prev };
+      if (clean <= 0) {
+        delete next[cardId];
+      } else {
+        next[cardId] = clean;
+      }
+      try {
+        localStorage.setItem(manualOutstandingStorageKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    cardService.updateCard(cardId, { manualOutstanding: clean > 0 ? clean : null }, user?.email);
+    setCards(cardService.getCards(user?.email));
+  };
+
   // Bill payment quick modal (Calculator amount & reduces outstanding)
   const [isPayBillOpen, setIsPayBillOpen] = useState<boolean>(false);
   const [payCardName, setPayCardName] = useState<string>('');
@@ -805,7 +836,7 @@ export const CreditCardsView: React.FC = () => {
   // Calculate card-by-card balance and metrics
   // NET OUTSTANDING = TOTAL CREDIT PURCHASES + ACTIVE LINKED LOAN EMIs - TOTAL BILL PAYMENTS
   const cardBalancesMap = useMemo(() => {
-    const map: Record<string, { purchases: number; payments: number; activeLoanEmis: number; blockedLoanPrincipal: number; billedLoanPrincipal: number; linkedLoans: LoanModel[]; netOutstanding: number; avail: number; util: number }> = {};
+    const map: Record<string, { purchases: number; payments: number; activeLoanEmis: number; blockedLoanPrincipal: number; billedLoanPrincipal: number; manualOutstanding: number; billedOutstanding: number; unbilledLoanPrincipal: number; linkedLoans: LoanModel[]; netOutstanding: number; avail: number; util: number }> = {};
 
     cards.forEach(c => {
       const cleanCardName = (c.name || '').trim().toLowerCase();
@@ -852,6 +883,9 @@ export const CreditCardsView: React.FC = () => {
         activeLoanEmis: emiSum,
         blockedLoanPrincipal: blockedLoanPrincipal,
         billedLoanPrincipal: billedLoanPrincipal,
+        manualOutstanding: Math.max(0, Number(manualOutstandingMap[c.id] ?? c.manualOutstanding ?? 0) || 0),
+        billedOutstanding: 0,
+        unbilledLoanPrincipal: 0,
         linkedLoans: linked,
         netOutstanding: 0,
         avail: c.limit,
@@ -879,14 +913,15 @@ export const CreditCardsView: React.FC = () => {
       const p = map[c.name].purchases;
       const pay = map[c.name].payments;
       const emi = map[c.name].activeLoanEmis || 0;
-      const netPurchases = Math.max(0, p + emi - pay);
+      const manualOut = map[c.name].manualOutstanding || 0;
+      const billedOutstanding = Math.max(0, p + emi + manualOut - pay);
       const billedPrin = map[c.name].billedLoanPrincipal || 0;
       const unbilledPrincipal = Math.max(0, (map[c.name].blockedLoanPrincipal || 0) - billedPrin);
       // Transaction EMI unpaid principal physically blocks the card's real available limit
-      // regardless of the utilization toggle; personal spends also deduct from it automatically.
-      const netWithBlockedLoans = Math.max(0, netPurchases + unbilledPrincipal);
+      // regardless of the utilization toggle; personal spends & manual outstanding also deduct from it.
+      const netWithBlockedLoans = Math.max(0, billedOutstanding + unbilledPrincipal);
       const loanBlocked = includeLoansInUtilization ? unbilledPrincipal : 0;
-      let net = Math.max(0, netPurchases + loanBlocked);
+      let net = Math.max(0, billedOutstanding + loanBlocked);
       let avail = Math.max(0, c.limit - netWithBlockedLoans);
 
       if (c.availableBalance !== undefined && c.availableBalance !== null && !isNaN(Number(c.availableBalance))) {
@@ -896,6 +931,8 @@ export const CreditCardsView: React.FC = () => {
 
       const util = c.limit > 0 ? (net / c.limit) * 100 : 0;
 
+      map[c.name].billedOutstanding = billedOutstanding;
+      map[c.name].unbilledLoanPrincipal = unbilledPrincipal;
       map[c.name].netOutstanding = net;
       map[c.name].avail = avail;
       map[c.name].util = util;
@@ -918,7 +955,7 @@ export const CreditCardsView: React.FC = () => {
     });
 
     return map;
-  }, [yearCreditTransactions, cards, allLoans, includeLoansInUtilization, selectedMonths]);
+  }, [yearCreditTransactions, cards, allLoans, includeLoansInUtilization, selectedMonths, manualOutstandingMap]);
 
   // Aggregate Metrics Across Cards (Add-on cards share primary limit; no duplicate limit added)
   const totalCreditLimit = useMemo(() => {
@@ -2307,12 +2344,55 @@ export const CreditCardsView: React.FC = () => {
                         </div>
                         <div style={{ textAlign: 'right' }}>
                           <span className="cc-drawer-micro-label" style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block' }}>
-                            Spend Limit / Total Spent
+                            Card Outstanding
                           </span>
-                          <strong className="cc-drawer-spent-value" style={{ fontSize: 14, color: '#EF4444' }}>
-                            {currencyService.format(cardStats.purchases)}
+                          <strong className="cc-drawer-spent-value" style={{ fontSize: 14, color: cardStats.billedOutstanding > 0 ? '#EF4444' : '#10B981' }}>
+                            {currencyService.format(cardStats.billedOutstanding)}
                           </strong>
                         </div>
+                      </div>
+
+                      {/* Outstanding Breakdown: Real Txns + Manual Outstanding + Billed Loan EMI */}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', borderRadius: 8, background: 'rgba(99, 102, 241, 0.06)', border: '1px solid rgba(99, 102, 241, 0.16)', marginBottom: 10, fontSize: 10.5 }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>
+                          Txns: <strong style={{ color: 'var(--text-primary)' }}>{currencyService.format(cardStats.purchases)}</strong>
+                        </span>
+                        <span style={{ color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          Manual: <strong style={{ color: cardStats.manualOutstanding > 0 ? '#F59E0B' : 'var(--text-primary)' }}>{currencyService.format(cardStats.manualOutstanding)}</strong>
+                          {!isViewOnly && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const target = c.isAddon && c.primaryCardId ? (cards.find(p => p.id === c.primaryCardId) || c) : c;
+                                setManualOutstandingEditCard(target);
+                                setManualOutstandingEditValue(cardStats.manualOutstanding > 0 ? String(cardStats.manualOutstanding) : '');
+                              }}
+                              title="Manually add/update card outstanding (without logging transactions)"
+                              style={{
+                                background: 'rgba(99, 102, 241, 0.14)',
+                                border: '1px solid rgba(99, 102, 241, 0.35)',
+                                color: '#6366F1',
+                                borderRadius: 4,
+                                padding: '1px 5px',
+                                fontSize: 9.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 2
+                              }}
+                            >
+                              <Edit3 size={9} />
+                              Edit
+                            </button>
+                          )}
+                        </span>
+                        {cardStats.unbilledLoanPrincipal > 0 && (
+                          <span style={{ color: 'var(--text-secondary)' }}>
+                            Loan Blocked: <strong style={{ color: '#8B5CF6' }}>{currencyService.format(cardStats.unbilledLoanPrincipal)}</strong>
+                          </span>
+                        )}
                       </div>
 
                       {/* Billing Cycle, Due Date & EMI/Due Details (Visible on Hover) */}
@@ -5379,6 +5459,81 @@ export const CreditCardsView: React.FC = () => {
                 </button>
                 <button type="submit" className="btn-primary" style={{ padding: '9px 18px', borderRadius: 8, fontSize: 12, fontWeight: 700 }}>
                   Save Balance
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {manualOutstandingEditCard && (
+        <div className="modal-overlay" style={{ zIndex: 1200 }} onClick={() => setManualOutstandingEditCard(null)}>
+          <div className="modal-card" style={{ maxWidth: 380, width: '92%', padding: 22 }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Update Manual Outstanding</h3>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  {manualOutstandingEditCard.name} • Combined with Txns &amp; Loan EMI
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManualOutstandingEditCard(null)}
+                style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 18 }}
+              >
+                ×
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const parsed = parseFloat(manualOutstandingEditValue || '0');
+                if (isNaN(parsed) || parsed < 0) return;
+                saveManualOutstanding(manualOutstandingEditCard.id, parsed);
+                setBannerMsg({
+                  type: 'success',
+                  text: `Manual outstanding for ${manualOutstandingEditCard.name} updated to ${currencyService.format(parsed)}.`
+                });
+                setTimeout(() => setBannerMsg(null), 3500);
+                setManualOutstandingEditCard(null);
+              }}
+            >
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6, color: 'var(--text-secondary)' }}>
+                  Unlogged Card Spend / Manual Outstanding (₹)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={manualOutstandingEditValue}
+                  onChange={e => setManualOutstandingEditValue(e.target.value)}
+                  placeholder="0"
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: 15, fontWeight: 700, boxSizing: 'border-box' }}
+                  autoFocus
+                />
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
+                  Use this when you have card spends not yet entered in Transactions. It adds to Card Outstanding and reduces Available Limit automatically.
+                </div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveManualOutstanding(manualOutstandingEditCard.id, 0);
+                    setBannerMsg({
+                      type: 'success',
+                      text: `Manual outstanding cleared for ${manualOutstandingEditCard.name}.`
+                    });
+                    setTimeout(() => setBannerMsg(null), 3500);
+                    setManualOutstandingEditCard(null);
+                  }}
+                  style={{ padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Clear (₹0)
+                </button>
+                <button type="submit" className="btn-primary" style={{ padding: '9px 18px', borderRadius: 8, fontSize: 12, fontWeight: 700 }}>
+                  Save Outstanding
                 </button>
               </div>
             </form>

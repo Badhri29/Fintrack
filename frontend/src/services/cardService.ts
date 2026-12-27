@@ -13,6 +13,7 @@ export interface CardModel {
   cvv?: string;
   limit: number;
   availableBalance?: number | null;
+  manualOutstanding?: number | null;
   billingDay: number;
   dueDay: number;
   gradient: string;
