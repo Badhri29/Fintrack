@@ -147,11 +147,12 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     setText(currentText ? `${currentText} ${tagOpen}${sampleText}${tagClose}` : `${tagOpen}${sampleText}${tagClose}`);
   };
 
-  const loanSortOption: string = 'latest';
+  const [loanSortOption, setLoanSortOption] = useState<string>('latest');
   const [loanTitleLenderFilter, setLoanTitleLenderFilter] = useState<string>('');
   const loanLenderSelect: string = 'all';
   const loanDueDayFilter: string = 'all';
   const [loanNetWorthFilter, setLoanNetWorthFilter] = useState<'all' | 'included' | 'excluded'>('included');
+  const [loanStatusFilter, setLoanStatusFilter] = useState<'all' | 'active' | 'closed'>('all');
 
   // Filtered + Sorted loans list based on user selection
   const sortedLoans = useMemo(() => {
@@ -173,6 +174,11 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       }
       if (loanNetWorthFilter === 'excluded' && l.includeInNetWorth !== false) {
         return false;
+      }
+      if (loanStatusFilter !== 'all') {
+        const m = calculateLoanEMIs(l);
+        if (loanStatusFilter === 'active' && m.isClosed) return false;
+        if (loanStatusFilter === 'closed' && !m.isClosed) return false;
       }
       return true;
     });
@@ -211,6 +217,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           return metricsA.remainingEmis - metricsB.remainingEmis;
         case 'due_day':
           return (a.dueDay || 5) - (b.dueDay || 5);
+        case 'due_day_desc':
+          return (b.dueDay || 5) - (a.dueDay || 5);
         case 'oldest':
           return new Date(a.startDate || 0).getTime() - new Date(b.startDate || 0).getTime();
         case 'latest':
@@ -219,7 +227,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       }
     });
     return list;
-  }, [loans, loanSortOption, loanTitleLenderFilter, loanLenderSelect, loanDueDayFilter, loanNetWorthFilter]);
+  }, [loans, loanSortOption, loanTitleLenderFilter, loanLenderSelect, loanDueDayFilter, loanNetWorthFilter, loanStatusFilter]);
 
   // Add Loan Modal Form State
   const [isAddLoanOpen, setIsAddLoanOpen] = useState<boolean>(false);
@@ -1782,7 +1790,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   marginBottom: 16
                 }}
               >
-                <div style={{ flex: '1 1 200px', minWidth: 160, position: 'relative' }}>
+                <div style={{ flex: '0 1 210px', minWidth: 160, position: 'relative' }}>
                   <input
                     type="text"
                     placeholder="Search title or lender..."
@@ -1793,41 +1801,71 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   />
                 </div>
 
-                <select
-                  value={loanNetWorthFilter}
-                  onChange={e => setLoanNetWorthFilter(e.target.value as 'all' | 'included' | 'excluded')}
-                  className="modal-select"
-                  style={{ flex: '0 1 190px', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
-                >
-                  <option value="included">✓ My Loans (In Net Worth)</option>
-                  <option value="excluded">✕ Not My Loans</option>
-                  <option value="all">All Loans</option>
-                </select>
-
-                {(loanTitleLenderFilter || loanNetWorthFilter !== 'included') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoanTitleLenderFilter('');
-                      setLoanNetWorthFilter('included');
-                    }}
-                    style={{
-                      background: 'rgba(239, 68, 68, 0.12)',
-                      border: '1px solid rgba(239, 68, 68, 0.3)',
-                      color: '#F87171',
-                      borderRadius: 8,
-                      padding: '6px 10px',
-                      fontSize: 11.5,
-                      fontWeight: 700,
-                      cursor: 'pointer'
-                    }}
+                <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <select
+                    value={loanNetWorthFilter}
+                    onChange={e => setLoanNetWorthFilter(e.target.value as 'all' | 'included' | 'excluded')}
+                    className="modal-select"
+                    style={{ width: 'auto', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
                   >
-                    Clear
-                  </button>
-                )}
+                    <option value="included">✓ My Loans (In Net Worth)</option>
+                    <option value="excluded">✕ Not My Loans</option>
+                    <option value="all">All Loans</option>
+                  </select>
 
-                <div className="loans-count-label" style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap', marginLeft: 'auto' }}>
-                  Showing <strong style={{ color: 'var(--text-primary)' }}>{sortedLoans.length}</strong> active loans
+                  <select
+                    value={loanStatusFilter}
+                    onChange={e => setLoanStatusFilter(e.target.value as 'all' | 'active' | 'closed')}
+                    className="modal-select"
+                    style={{ width: 'auto', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
+                  >
+                    <option value="all">All Status</option>
+                    <option value="active">Active Loan</option>
+                    <option value="closed">Closed Loan</option>
+                  </select>
+
+                  <select
+                    value={loanSortOption}
+                    onChange={e => setLoanSortOption(e.target.value)}
+                    className="modal-select"
+                    style={{ width: 'auto', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
+                  >
+                    <option value="latest">Sort: Default</option>
+                    <option value="monthly_low">Lowest EMI Amount</option>
+                    <option value="monthly_high">Highest EMI Amount</option>
+                    <option value="amount_high">Highest Loan Amount</option>
+                    <option value="amount_low">Lowest Loan Amount</option>
+                    <option value="due_day">Earliest Due Date</option>
+                    <option value="due_day_desc">Latest Due Date</option>
+                  </select>
+
+                  {(loanTitleLenderFilter || loanNetWorthFilter !== 'included' || loanStatusFilter !== 'all' || loanSortOption !== 'latest') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoanTitleLenderFilter('');
+                        setLoanNetWorthFilter('included');
+                        setLoanStatusFilter('all');
+                        setLoanSortOption('latest');
+                      }}
+                      style={{
+                        background: 'rgba(239, 68, 68, 0.12)',
+                        border: '1px solid rgba(239, 68, 68, 0.3)',
+                        color: '#F87171',
+                        borderRadius: 8,
+                        padding: '6px 10px',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Clear
+                    </button>
+                  )}
+
+                  <div className="loans-count-label" style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                    Showing <strong style={{ color: 'var(--text-primary)' }}>{sortedLoans.length}</strong> loans
+                  </div>
                 </div>
               </div>
 
@@ -1912,40 +1950,40 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         {/* Top Bar: Status Dot (Green / Red) + Loan Title + Loan Number + Edit/Delete */}
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div className="loan-badges-row" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <div className="loan-badges-row" style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                               {isSelected && (
-                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 999, background: '#3B82F6', color: '#FFF', fontSize: 10, fontWeight: 800, letterSpacing: '0.04em' }}>
-                                    👁️ ACTIVE / OPENED
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: '1.5px 6px', borderRadius: 999, background: '#3B82F6', color: '#FFF', fontSize: 9, fontWeight: 800, letterSpacing: '0.03em', whiteSpace: 'nowrap' }}>
+                                    👁️ OPENED
                                   </span>
                                 )}
                                 {/* Green / Red Indicator Dot (Requirement 7) */}
                               {!emiInfo.isClosed ? (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 8px', borderRadius: 999, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
-                                  <span style={{ position: 'relative', display: 'flex', height: 7, width: 7 }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1.5px 6px', borderRadius: 999, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', whiteSpace: 'nowrap' }}>
+                                  <span style={{ position: 'relative', display: 'flex', height: 6, width: 6 }}>
                                     <span style={{ position: 'absolute', height: '100%', width: '100%', borderRadius: '50%', background: '#10B981', opacity: 0.75, animation: 'ping 1.5s infinite' }} />
-                                    <span style={{ borderRadius: '50%', height: 7, width: 7, background: '#10B981' }} />
+                                    <span style={{ borderRadius: '50%', height: 6, width: 6, background: '#10B981' }} />
                                   </span>
-                                  <span style={{ fontSize: 10, fontWeight: 800, color: '#10B981', letterSpacing: '0.04em' }}>ACTIVE</span>
+                                  <span style={{ fontSize: 9, fontWeight: 800, color: '#10B981', letterSpacing: '0.03em' }}>ACTIVE</span>
                                 </span>
                               ) : (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 8px', borderRadius: 999, background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
-                                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#EF4444' }} />
-                                  <span style={{ fontSize: 10, fontWeight: 800, color: '#EF4444', letterSpacing: '0.04em' }}>CLOSED</span>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1.5px 6px', borderRadius: 999, background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.3)', whiteSpace: 'nowrap' }}>
+                                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#EF4444' }} />
+                                  <span style={{ fontSize: 9, fontWeight: 800, color: '#EF4444', letterSpacing: '0.03em' }}>CLOSED</span>
                                 </span>
                               )}
 
                               {loan.loanNumber && (
-                                <span style={{ fontSize: 11, fontWeight: 700, fontFamily: 'monospace', color: '#6366F1', background: 'rgba(99, 102, 241, 0.1)', padding: '2px 6px', borderRadius: 6, border: '1px solid rgba(99, 102, 241, 0.2)' }}>
+                                <span style={{ fontSize: 9.5, fontWeight: 700, fontFamily: 'monospace', color: '#6366F1', background: 'rgba(99, 102, 241, 0.1)', padding: '1.5px 5px', borderRadius: 6, border: '1px solid rgba(99, 102, 241, 0.2)', whiteSpace: 'nowrap' }}>
                                   {loan.loanNumber}
                                 </span>
                               )}
 
                               {isIncludedInNetWorth ? (
-                                <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 6, background: 'rgba(16, 185, 129, 0.08)', color: '#10B981' }}>
+                                <span style={{ fontSize: 9.5, fontWeight: 700, padding: '1.5px 6px', borderRadius: 6, background: 'rgba(16, 185, 129, 0.08)', color: '#10B981', whiteSpace: 'nowrap' }}>
                                   ✓ My Loan
                                 </span>
                               ) : (
-                                <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 6, background: 'rgba(239, 68, 68, 0.08)', color: '#EF4444' }}>
+                                <span style={{ fontSize: 9.5, fontWeight: 700, padding: '1.5px 6px', borderRadius: 6, background: 'rgba(239, 68, 68, 0.08)', color: '#EF4444', whiteSpace: 'nowrap' }}>
                                   ✕ Not My Loan
                                 </span>
                               )}
