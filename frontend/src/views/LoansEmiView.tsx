@@ -145,27 +145,11 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     setText(currentText ? `${currentText} ${tagOpen}${sampleText}${tagClose}` : `${tagOpen}${sampleText}${tagClose}`);
   };
 
-  const [loanSortOption, setLoanSortOption] = useState<string>('latest');
+  const loanSortOption: string = 'latest';
   const [loanTitleLenderFilter, setLoanTitleLenderFilter] = useState<string>('');
-  const [loanLenderSelect, setLoanLenderSelect] = useState<string>('all');
-  const [loanDueDayFilter, setLoanDueDayFilter] = useState<string>('all');
+  const loanLenderSelect: string = 'all';
+  const loanDueDayFilter: string = 'all';
   const [loanNetWorthFilter, setLoanNetWorthFilter] = useState<'all' | 'included' | 'excluded'>('included');
-
-  const uniqueLoanLenders = useMemo(() => {
-    const set = new Set<string>();
-    loans.forEach(l => {
-      if (l.lender && l.lender.trim()) set.add(l.lender.trim());
-    });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [loans]);
-
-  const uniqueLoanDueDays = useMemo(() => {
-    const set = new Set<number>();
-    loans.forEach(l => {
-      set.add(Number(l.dueDay) || 5);
-    });
-    return Array.from(set).sort((a, b) => a - b);
-  }, [loans]);
 
   // Filtered + Sorted loans list based on user selection
   const sortedLoans = useMemo(() => {
@@ -1183,22 +1167,21 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const loanDetailsInspectorRef = useRef<HTMLDivElement>(null);
 
   const handleSelectLoan = (loanId: string) => {
-    setSelectedLoanId(loanId);
-    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-      setTimeout(() => {
-        loanDetailsInspectorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 120);
-    }
+    setSelectedLoanId(prev => {
+      const next = prev === loanId ? null : loanId;
+      if (next && typeof window !== 'undefined' && window.innerWidth <= 768) {
+        setTimeout(() => {
+          loanDetailsInspectorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+      }
+      return next;
+    });
   };
 
-  // Get currently selected loan for split view (always defaults to first loan so inspector stays open)
+  // Get currently selected loan for split view (null by default until user clicks a loan card)
   const selectedLoan = useMemo(() => {
-    if (loans.length === 0) return null;
-    if (selectedLoanId) {
-      const found = loans.find(l => l.id === selectedLoanId);
-      if (found) return found;
-    }
-    return loans[0] || null;
+    if (!selectedLoanId) return null;
+    return loans.find(l => l.id === selectedLoanId) || null;
   }, [loans, selectedLoanId]);
 
   const selectedLoanMetrics = useMemo(() => {
@@ -1342,52 +1325,21 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {/* Mobile Sort Icon Button (Right side of title row) */}
-                <div className="hide-on-desktop" style={{ position: 'relative' }}>
+                {!isViewOnly ? (
                   <button
                     type="button"
-                    className="btn-secondary"
-                    style={{
-                      width: 32,
-                      height: 32,
-                      padding: 0,
-                      borderRadius: 8,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'var(--text-primary)',
-                      cursor: 'pointer'
-                    }}
-                    title="Sort Loans"
+                    className="btn-primary"
+                    onClick={() => setIsAddLoanOpen(true)}
+                    style={{ padding: '7px 14px', fontSize: 12.5, fontWeight: 700, width: 'auto', whiteSpace: 'nowrap' }}
                   >
-                    <SlidersHorizontal size={14} />
+                    <Plus size={15} />
+                    <span>Add New Loan</span>
                   </button>
-                  <select
-                    value={loanSortOption}
-                    onChange={e => setLoanSortOption(e.target.value)}
-                    style={{
-                      position: 'absolute',
-                      inset: 0,
-                      opacity: 0,
-                      cursor: 'pointer',
-                      width: '100%',
-                      height: '100%'
-                    }}
-                  >
-                    <option value="latest">⏱️ Latest Added</option>
-                    <option value="oldest">🕰️ Oldest Added</option>
-                    <option value="outstanding_high">🔴 Outstanding: High to Low</option>
-                    <option value="outstanding_low">🟢 Outstanding: Low to High</option>
-                    <option value="repaid_high">🏆 Most Repaid %</option>
-                    <option value="repaid_low">⏳ Least Repaid %</option>
-                    <option value="amount_high">💰 Principal: High to Low</option>
-                    <option value="amount_low">🪙 Principal: Low to High</option>
-                    <option value="monthly_high">📈 Monthly EMI: High to Low</option>
-                    <option value="monthly_low">📉 Monthly EMI: Low to High</option>
-                    <option value="due_day">🗓️ Due Date</option>
-                    <option value="name_asc">🔤 Loan Name: A-Z</option>
-                  </select>
-                </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: 12, fontWeight: 600 }}>
+                    View-only Access
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1431,7 +1383,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   minWidth: 0
                 }}
               >
-              {/* Loan Cards Filter Bar (Lender, Title, Due Date, Net Worth Checked/Unchecked) */}
+              {/* Loan Cards Filter Bar (Search + My Loans Filter Only) */}
               <div
                 className="loans-filter-toolbar"
                 style={{
@@ -1443,10 +1395,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   border: '1px solid var(--border-color)',
                   borderRadius: 12,
                   padding: '10px 14px',
-                  marginBottom: 12
+                  marginBottom: 16
                 }}
               >
-                <div style={{ flex: '1 1 180px', minWidth: 150, position: 'relative' }}>
+                <div style={{ flex: '1 1 200px', minWidth: 160, position: 'relative' }}>
                   <input
                     type="text"
                     placeholder="Search title or lender..."
@@ -1458,47 +1410,21 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 </div>
 
                 <select
-                  value={loanLenderSelect}
-                  onChange={e => setLoanLenderSelect(e.target.value)}
-                  className="modal-select"
-                  style={{ flex: '0 1 150px', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
-                >
-                  <option value="all">All Lenders</option>
-                  {uniqueLoanLenders.map(lender => (
-                    <option key={lender} value={lender}>{lender}</option>
-                  ))}
-                </select>
-
-                <select
-                  value={loanDueDayFilter}
-                  onChange={e => setLoanDueDayFilter(e.target.value)}
-                  className="modal-select"
-                  style={{ flex: '0 1 140px', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
-                >
-                  <option value="all">All Due Dates</option>
-                  {uniqueLoanDueDays.map(day => (
-                    <option key={day} value={String(day)}>Due: {day}th of month</option>
-                  ))}
-                </select>
-
-                <select
                   value={loanNetWorthFilter}
                   onChange={e => setLoanNetWorthFilter(e.target.value as 'all' | 'included' | 'excluded')}
                   className="modal-select"
-                  style={{ flex: '0 1 180px', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
+                  style={{ flex: '0 1 190px', padding: '6px 10px', fontSize: 12, borderRadius: 8, cursor: 'pointer' }}
                 >
                   <option value="included">✓ My Loans (In Net Worth)</option>
                   <option value="excluded">✕ Not My Loans</option>
                   <option value="all">All Loans</option>
                 </select>
 
-                {(loanTitleLenderFilter || loanLenderSelect !== 'all' || loanDueDayFilter !== 'all' || loanNetWorthFilter !== 'included') && (
+                {(loanTitleLenderFilter || loanNetWorthFilter !== 'included') && (
                   <button
                     type="button"
                     onClick={() => {
                       setLoanTitleLenderFilter('');
-                      setLoanLenderSelect('all');
-                      setLoanDueDayFilter('all');
                       setLoanNetWorthFilter('included');
                     }}
                     style={{
@@ -1515,65 +1441,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     Clear
                   </button>
                 )}
-              </div>
 
-              {/* Sorting Toolbar (Responsive, No Overflow, More Options) - Desktop only */}
-              <div
-                className="loans-sort-toolbar hide-on-mobile"
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  background: 'rgba(255, 255, 255, 0.02)',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: 12,
-                  padding: '10px 14px',
-                  marginBottom: 16,
-                  flexWrap: 'wrap',
-                  gap: 10
-                }}
-              >
-                <div className="loans-sort-controls" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <div style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(99, 102, 241, 0.12)', color: '#818CF8', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    <SlidersHorizontal size={14} />
-                  </div>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>
-                    SORT LOANS:
-                  </span>
-                  <select
-                    value={loanSortOption}
-                    onChange={e => setLoanSortOption(e.target.value)}
-                    className="modal-select loans-sort-select"
-                    style={{
-                      padding: '5px 12px',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      borderRadius: 8,
-                      width: 'auto',
-                      minWidth: 200,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <option value="latest">⏱️ Latest Added (Newest)</option>
-                    <option value="oldest">🕰️ Oldest Added</option>
-                    <option value="outstanding_high">🔴 Outstanding: Highest First</option>
-                    <option value="outstanding_low">🟢 Outstanding: Lowest First</option>
-                    <option value="repaid_high">🏆 Most Repaid % (Highest Progress)</option>
-                    <option value="repaid_low">⏳ Least Repaid % (Lowest Progress)</option>
-                    <option value="amount_high">💰 Principal: Highest First</option>
-                    <option value="amount_low">🪙 Principal: Lowest First</option>
-                    <option value="monthly_high">📈 Monthly EMI: Highest First</option>
-                    <option value="monthly_low">📉 Monthly EMI: Lowest First</option>
-                    <option value="rate_high">📊 Interest Rate: Highest First</option>
-                    <option value="rate_low">📉 Interest Rate: Lowest First</option>
-                    <option value="emis_high">📅 Remaining EMIs: Most First</option>
-                    <option value="emis_low">⚡ Remaining EMIs: Fewest First</option>
-                    <option value="due_day">🗓️ Due Date: Earliest in Month</option>
-                    <option value="name_asc">🔤 Loan Name: A to Z</option>
-                    <option value="name_desc">🔤 Loan Name: Z to A</option>
-                  </select>
-                </div>
-                <div className="loans-count-label" style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                <div className="loans-count-label" style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap', marginLeft: 'auto' }}>
                   Showing <strong style={{ color: 'var(--text-primary)' }}>{sortedLoans.length}</strong> active loans
                 </div>
               </div>
@@ -1603,8 +1472,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     className="btn-secondary"
                     onClick={() => {
                       setLoanTitleLenderFilter('');
-                      setLoanLenderSelect('all');
-                      setLoanDueDayFilter('all');
                       setLoanNetWorthFilter('all');
                     }}
                     style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8 }}
@@ -1993,7 +1860,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           </div>
         </div>
 
-        {/* RIGHT COLUMN: Add New Loan + Always-Open EMI Details Inspector (Top to Bottom) */}
+        {/* RIGHT COLUMN: EMI Details Inspector (Only visible when a loan card is selected; empty by default) */}
+        {selectedLoan && selectedLoanMetrics && (
         <div
           className="loans-right-inspector-column"
           style={{
@@ -2007,23 +1875,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
             alignSelf: 'flex-start'
           }}
         >
-          {!isViewOnly ? (
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={() => setIsAddLoanOpen(true)}
-              style={{ width: '100%', justifyContent: 'center', padding: '11px 16px', fontSize: 13.5, fontWeight: 700 }}
-            >
-              <Plus size={16} />
-              <span>Add New Loan</span>
-            </button>
-          ) : (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, background: 'rgba(255,255,255,0.06)', border: '1px solid var(--border-color)', color: 'var(--text-muted)', fontSize: 13, fontWeight: 600 }}>
-              View-only Access
-            </div>
-          )}
-
-          {selectedLoan && selectedLoanMetrics && (
             <div
               ref={loanDetailsInspectorRef}
               className="loan-details-inspector-panel"
@@ -2038,10 +1889,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 padding: 20,
                 display: 'flex',
                 flexDirection: 'column',
-                maxHeight: 'calc(100vh - 140px)',
-                height: 'calc(100vh - 140px)',
-                minHeight: 720,
-                overflow: 'hidden',
+                maxHeight: 'calc(100vh - 96px)',
+                height: 'auto',
+                overflowY: 'auto',
                 boxShadow: isLight ? '0 8px 24px rgba(0,0,0,0.06)' : '0 16px 40px rgba(0,0,0,0.5)'
               }}
             >
@@ -2087,6 +1937,27 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     >
                       <Printer size={13} />
                       <span>Print PDF</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedLoanId(null)}
+                      style={{
+                        background: 'rgba(255, 255, 255, 0.08)',
+                        border: '1px solid var(--border-color)',
+                        color: 'var(--text-secondary)',
+                        cursor: 'pointer',
+                        borderRadius: 8,
+                        width: 28,
+                        height: 28,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 14
+                      }}
+                      title="Close EMI Details Panel"
+                    >
+                      ✕
                     </button>
                   </div>
                 </div>
@@ -2299,7 +2170,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 )}
 
                 {/* Month-by-Month Amortization Schedule (Start Date to End Date) */}
-                <div style={{ flex: '1 1 0%', minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexShrink: 0 }}>
                     <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                       Schedule ({selectedLoan.startDate || 'Start'} to {selectedLoan.endDate || 'End'})
@@ -2345,7 +2216,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     return null;
                   })()}
 
-                  <div style={{ flex: '1 1 0%', minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 4 }}>
+                  <div style={{ maxHeight: 340, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 4 }}>
                     {selectedLoanSchedule.map(s => {
                       if (selectedLoan.isForSomeoneElse) {
                         return (
@@ -2818,8 +2689,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   </button>
                 </div>
               </div>
-          )}
         </div>
+        )}
       </div>
 
       {/* Actual EMI Payment History Ledger (moved to Transactions tab) */}
