@@ -1867,7 +1867,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <div>
-                <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+                <h2 className="loans-section-heading" style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
                   Active Loans & Schedules ({loans.length})
                 </h2>
                 <span className="hide-on-mobile" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>

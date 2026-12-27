@@ -365,8 +365,23 @@
   border-radius: 14px !important;
 }
 
-.mobile-loan-inline-details {
+.mobile-loan-inline-details,
+.ldt-mobile-vertical-chart {
   display: none;
+}
+
+@keyframes ldtDrawVLine {
+  0% {
+    transform: translateX(-50%) scaleY(0);
+  }
+  100% {
+    transform: translateX(-50%) scaleY(1);
+  }
+}
+
+.ldt-vbar-line {
+  transform-origin: top center;
+  animation: ldtDrawVLine 1.4s cubic-bezier(0.22, 1, 0.36, 1) var(--ldt-delay, 0s) both;
 }
 
 @media (max-width: 768px) {
@@ -389,55 +404,84 @@
     display: flex !important;
   }
 
-  /* Strictly 1 loan card per row on mobile */
-  .loans-grid-container {
-    grid-template-columns: 1fr !important;
-    gap: 10px !important;
-  }
-
-  .loan-card-item {
-    min-height: auto !important;
-    padding: 14px !important;
-    width: 100% !important;
-    box-sizing: border-box !important;
-  }
-
-  /* Smaller, lighter loan title on mobile */
-  .loan-card-item h3,
-  .loan-card-item h4 {
+  /* Smaller Active Loans heading on mobile */
+  .loans-section-heading {
     font-size: 13px !important;
-    font-weight: 600 !important;
-    line-height: 1.25 !important;
+    white-space: nowrap !important;
   }
 
-  /* Single-line scrollable filter bar on mobile */
+  /* Strictly NO horizontal scroll filter bar on mobile — compact all controls into 1 line */
   .loans-filter-toolbar {
     flex-wrap: nowrap !important;
-    overflow-x: auto !important;
-    gap: 6px !important;
-    padding: 6px 8px !important;
-    -webkit-overflow-scrolling: touch;
+    overflow: hidden !important;
+    gap: 3px !important;
+    padding: 5px 5px !important;
   }
 
-  /* Compact vertical-friendly Loan Duration Timeline on mobile with years on X-axis */
-  .ldt-card {
-    padding: 12px 12px !important;
+  .loans-filter-toolbar > div:first-child {
+    flex: 1 1 56px !important;
+    min-width: 44px !important;
+    max-width: 72px !important;
   }
 
-  .ldt-yaxis-col {
-    width: 102px !important;
-    min-width: 92px !important;
-    padding-right: 6px !important;
+  .loans-filter-toolbar > div:last-child {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    gap: 3px !important;
+    margin-left: 0 !important;
   }
 
-  .ldt-yaxis-col span:last-child {
+  .loans-filter-toolbar input,
+  .loans-filter-toolbar select {
     font-size: 8.5px !important;
+    padding: 4px 2px !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    flex: 1 1 0% !important;
+    border-radius: 6px !important;
   }
 
-  .ldt-scroll-area {
-    padding-left: 8px !important;
-    padding-right: 12px !important;
-    -webkit-overflow-scrolling: touch;
+  .loans-filter-toolbar button {
+    font-size: 8px !important;
+    padding: 4px 5px !important;
+    border-radius: 6px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .loans-filter-toolbar .loans-count-label {
+    display: none !important;
+  }
+
+  /* True Vertical Loan Duration Timeline on mobile */
+  .ldt-card {
+    padding: 10px 12px !important;
+  }
+
+  .ldt-icon-box {
+    width: 24px !important;
+    height: 24px !important;
+    border-radius: 7px !important;
+  }
+
+  .ldt-icon-box svg {
+    width: 13px !important;
+    height: 13px !important;
+  }
+
+  .ldt-title {
+    font-size: 12.5px !important;
+  }
+
+  .ldt-subtitle {
+    display: none !important;
+  }
+
+  .ldt-desktop-chart {
+    display: none !important;
+  }
+
+  .ldt-mobile-vertical-chart {
+    display: block !important;
   }
 }
 
@@ -5826,14 +5870,15 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
    ========================================================================== */
 @media (max-width: 768px) {
   .loans-grid-container {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 8px !important;
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
   }
 
   .loan-card-item {
-    padding: 10px 8px !important;
-    border-radius: 12px !important;
+    padding: 14px !important;
+    border-radius: 14px !important;
     min-height: auto !important;
+    width: 100% !important;
     box-sizing: border-box !important;
   }
 
@@ -5854,9 +5899,10 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   }
 
   .loan-card-item .loan-card-title {
-    font-size: 11px !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
     margin: 4px 0 2px !important;
-    line-height: 1.2 !important;
+    line-height: 1.25 !important;
     word-break: break-word !important;
   }
 

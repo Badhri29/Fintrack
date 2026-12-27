@@ -294,14 +294,14 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
       <div className="summary-card ldt-card" style={{ padding: '16px 20px', borderRadius: 16, width: '100%', boxSizing: 'border-box' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(139, 92, 246, 0.12))', border: '1px solid rgba(99, 102, 241, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1', flexShrink: 0 }}>
+            <div className="ldt-icon-box" style={{ width: 34, height: 34, borderRadius: 10, background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(139, 92, 246, 0.12))', border: '1px solid rgba(99, 102, 241, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1', flexShrink: 0 }}>
               <CalendarRange size={17} />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
+              <h3 className="ldt-title" style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
                 Loan Duration Timeline
               </h3>
-              <p style={{ margin: '1px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>
+              <p className="ldt-subtitle" style={{ margin: '1px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>
                 Hover a loan name for details • Move across chart for combined monthly EMI
               </p>
             </div>
@@ -335,8 +335,8 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
           </div>
         </div>
 
-        {/* Sticky Y-Axis + Horizontally Scrollable Gantt Plot */}
-        <div className="ldt-chart-body" style={{ display: 'flex', width: '100%', position: 'relative' }}>
+        {/* Desktop Horizontal Gantt Chart (Sticky Y-Axis + Horizontally Scrollable Plot) */}
+        <div className="ldt-chart-body ldt-desktop-chart" style={{ display: 'flex', width: '100%', position: 'relative' }}>
           {/* Sticky Y-Axis Loan Names Column (Compact Font so full names fit clearly) */}
           <div className="ldt-yaxis-col" style={{ width: 195, minWidth: 160, flexShrink: 0, paddingTop: 14, paddingBottom: 24, paddingRight: 10, borderRight: '1px solid var(--border-color)', zIndex: 3 }}>
             {timelineItems.map(item => {
@@ -620,6 +620,119 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Mobile Vertical Timeline (Years on Left Y-axis, Straight Vertical Coloured Lines Top -> Bottom, No Left Names) */}
+        <div className="ldt-mobile-vertical-chart">
+          <div style={{ display: 'flex', position: 'relative', height: Math.max(240, Math.min(360, yearTicks.length * 56)), width: '100%', paddingTop: 10, paddingBottom: 10 }}>
+            {/* Years along left axis */}
+            <div style={{ width: 38, flexShrink: 0, position: 'relative', borderRight: '1px solid var(--border-color)' }}>
+              {yearTicks.map((tick, idx) => {
+                const topPct = toPct(tick.dec);
+                if (topPct < 0 || topPct > 100) return null;
+                return (
+                  <span
+                    key={idx}
+                    style={{
+                      position: 'absolute',
+                      top: `${topPct}%`,
+                      right: 6,
+                      transform: 'translateY(-50%)',
+                      fontSize: 9,
+                      fontWeight: 700,
+                      color: 'var(--text-muted)',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {tick.year}
+                  </span>
+                );
+              })}
+            </div>
+
+            {/* Vertical Lines Plot */}
+            <div style={{ flex: 1, minWidth: 0, position: 'relative', display: 'flex', justifyContent: 'space-evenly', alignItems: 'stretch', paddingLeft: 6, paddingRight: 6 }}>
+              {/* Horizontal dashed year gridlines */}
+              {yearTicks.map((tick, idx) => {
+                const topPct = toPct(tick.dec);
+                if (topPct < 0 || topPct > 100) return null;
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      top: `${topPct}%`,
+                      borderTop: '1px dashed rgba(148, 163, 184, 0.28)',
+                      pointerEvents: 'none'
+                    }}
+                  />
+                );
+              })}
+
+              {/* Today horizontal line */}
+              {nowPct >= 0 && nowPct <= 100 && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    top: `${nowPct}%`,
+                    borderTop: '1.5px dashed rgba(99, 102, 241, 0.55)',
+                    pointerEvents: 'none',
+                    zIndex: 2
+                  }}
+                />
+              )}
+
+              {/* One straight vertical coloured line per loan */}
+              {timelineItems.map((item, idx) => {
+                const rawTop = toPct(item.startDec);
+                const rawBot = toPct(item.endDec);
+                const topPct = Math.max(0, Math.min(100, rawTop));
+                const botPct = Math.max(0, Math.min(100, rawBot));
+                const hPct = Math.max(4, botPct - topPct);
+                const isSelected = hoveredLoanId === item.loan.id;
+                const delaySec = Math.min(idx * 0.08, 0.8);
+                return (
+                  <div
+                    key={item.loan.id}
+                    onClick={() => setHoveredLoanId(prev => prev === item.loan.id ? null : item.loan.id)}
+                    style={{ flex: 1, maxWidth: 26, position: 'relative', height: '100%', cursor: 'pointer', zIndex: 3 }}
+                  >
+                    <div
+                      className="ldt-vbar-line"
+                      style={{
+                        position: 'absolute',
+                        top: `${topPct}%`,
+                        height: `${hPct}%`,
+                        left: '50%',
+                        width: isSelected ? 6 : 4,
+                        transform: 'translateX(-50%)',
+                        borderRadius: 999,
+                        background: item.color,
+                        boxShadow: isSelected ? `0 0 10px ${hexToRgba(item.color, 0.65)}` : `0 1px 4px ${hexToRgba(item.color, 0.35)}`,
+                        ['--ldt-delay' as any]: `${delaySec}s`
+                      }}
+                    >
+                      <span style={{ position: 'absolute', top: -4, left: '50%', transform: 'translateX(-50%)', width: 9, height: 9, borderRadius: '50%', background: item.color }} />
+                      <span style={{ position: 'absolute', bottom: -4, left: '50%', transform: 'translateX(-50%)', width: 9, height: 9, borderRadius: '50%', background: '#FFF', border: `2.5px solid ${item.color}`, boxSizing: 'border-box' }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Tapped loan quick info strip on mobile */}
+          {hoveredItem && (
+            <div style={{ marginTop: 8, padding: '7px 10px', borderRadius: 9, background: hexToRgba(hoveredItem.color, 0.12), border: `1px solid ${hoveredItem.color}`, fontSize: 10.5, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontWeight: 800, color: hoveredItem.color }}>{hoveredItem.loan.name}</span>
+              <span style={{ color: 'var(--text-secondary)' }}>{formatMonthYear(hoveredItem.start)} → {formatMonthYear(hoveredItem.end)}</span>
+              <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{currencyService.format(hoveredItem.emi)}/mo</span>
+            </div>
+          )}
         </div>
       </div>
       )}
