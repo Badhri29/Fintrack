@@ -3313,15 +3313,15 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                             </div>
 
                             {/* Dual Tracking Controls */}
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 4, paddingTop: 6, borderTop: '1px dashed var(--border-color)' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 0.92fr) minmax(0, 1.08fr)', gap: 6, marginTop: 4, paddingTop: 6, borderTop: '1px dashed var(--border-color)' }}>
                               {/* 1. Bank EMI Payment */}
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 8px', borderRadius: 6, background: 'var(--bg-primary)', border: '1px solid var(--border-color)' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                                  <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-secondary)' }}>Bank:</span>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, padding: '4px 6px', borderRadius: 6, background: 'var(--bg-primary)', border: '1px solid var(--border-color)', minWidth: 0, overflow: 'hidden' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', minWidth: 0 }}>
+                                  <span style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--text-secondary)' }}>Bank:</span>
                                   {s.status === 'paid' ? (
-                                    <span style={{ fontSize: 10, fontWeight: 800, color: '#10B981' }}>✓ PAID</span>
+                                    <span style={{ fontSize: 9.5, fontWeight: 800, color: '#10B981' }}>✓ PAID</span>
                                   ) : (
-                                    <span style={{ fontSize: 10, fontWeight: 700, color: '#EF4444' }}>UNPAID</span>
+                                    <span style={{ fontSize: 9, fontWeight: 700, color: '#EF4444' }}>UNPAID</span>
                                   )}
                                 </div>
                                 {!isViewOnly && (
@@ -3330,7 +3330,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                       type="button"
                                       onClick={() => handleToggleSchedulePaid(selectedLoan.id, s.index)}
                                       title="Revert bank paid"
-                                      style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'inline-flex', alignItems: 'center' }}
+                                      style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}
                                     >
                                       <RotateCcw size={11} />
                                     </button>
@@ -3338,7 +3338,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                                     <button
                                       type="button"
                                       onClick={() => handleToggleSchedulePaid(selectedLoan.id, s.index)}
-                                      style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#10B981', padding: '2px 6px', borderRadius: 5, fontSize: 10, fontWeight: 700, cursor: 'pointer' }}
+                                      style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#10B981', padding: '2px 5px', borderRadius: 5, fontSize: 9, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
                                     >
                                       Pay Bank
                                     </button>
@@ -3347,70 +3347,67 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               </div>
 
                               {/* 2. From Person Receipt (with Partial Received support) */}
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '4px 8px', borderRadius: 6, background: 'var(--bg-primary)', border: '1px solid var(--border-color)' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, flexWrap: 'nowrap' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
-                                    <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis' }}>From {selectedLoan.borrowerName || 'Person'}:</span>
+                              <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 4, padding: '4px 6px', borderRadius: 6, background: 'var(--bg-primary)', border: '1px solid var(--border-color)', minWidth: 0, overflow: 'hidden' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, flexWrap: 'nowrap', minWidth: 0 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
+                                    <span style={{ fontSize: 9.5, fontWeight: 600, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis' }}>From {selectedLoan.borrowerName || 'Person'}:</span>
                                     {s.isReceived ? (
                                       <span style={{ fontSize: 9.5, fontWeight: 800, color: '#10B981', flexShrink: 0 }}>✓ RCVD</span>
                                     ) : s.isPartialReceived ? (
-                                      <span style={{ fontSize: 9.5, fontWeight: 800, color: '#38BDF8', flexShrink: 0 }}>
-                                        ◐ PARTIAL ({currencyService.format(s.receivedAmount || 0)})
+                                      <span style={{ fontSize: 9, fontWeight: 800, color: '#38BDF8', flexShrink: 0 }}>
+                                        ◐ {currencyService.format(s.receivedAmount || 0)}
                                       </span>
                                     ) : (
-                                      <span style={{ fontSize: 9.5, fontWeight: 700, color: '#F59E0B', flexShrink: 0 }}>DUE</span>
+                                      <span style={{ fontSize: 9, fontWeight: 700, color: '#F59E0B', flexShrink: 0 }}>DUE</span>
                                     )}
                                   </div>
-                                  {!isViewOnly && (
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                                      {s.isReceived ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleToggleScheduleReceived(selectedLoan.id, s.index)}
-                                          title={`Revert received from ${selectedLoan.borrowerName || 'borrower'}`}
-                                          style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'inline-flex', alignItems: 'center' }}
-                                        >
-                                          <RotateCcw size={11} />
-                                        </button>
-                                      ) : (
-                                        <>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              const rowKey = `${selectedLoan.id}-${s.index}`;
-                                              if (partialEditKey === rowKey) {
-                                                setPartialEditKey(null);
-                                              } else {
-                                                setPartialEditKey(rowKey);
-                                                setPartialEditAmount(s.receivedAmount ? String(s.receivedAmount) : '');
-                                              }
-                                            }}
-                                            style={{ background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.35)', color: '#38BDF8', padding: '2px 6px', borderRadius: 5, fontSize: 10, fontWeight: 700, cursor: 'pointer' }}
-                                          >
-                                            {s.isPartialReceived ? 'Edit Part' : 'Partial'}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleToggleScheduleReceived(selectedLoan.id, s.index)}
-                                            style={{ background: 'rgba(99, 102, 241, 0.15)', border: '1px solid rgba(99, 102, 241, 0.35)', color: '#6366F1', padding: '2px 6px', borderRadius: 5, fontSize: 10, fontWeight: 700, cursor: 'pointer' }}
-                                          >
-                                            {s.isPartialReceived ? 'Full Rcvd' : 'Mark Rcvd'}
-                                          </button>
-                                          {s.isPartialReceived && (
-                                            <button
-                                              type="button"
-                                              onClick={() => handleClearPartialReceived(selectedLoan.id, s.index)}
-                                              title="Clear partial receipt"
-                                              style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'inline-flex', alignItems: 'center' }}
-                                            >
-                                              <RotateCcw size={11} />
-                                            </button>
-                                          )}
-                                        </>
-                                      )}
-                                    </div>
+                                  {!isViewOnly && s.isReceived && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleScheduleReceived(selectedLoan.id, s.index)}
+                                      title={`Revert received from ${selectedLoan.borrowerName || 'borrower'}`}
+                                      style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}
+                                    >
+                                      <RotateCcw size={11} />
+                                    </button>
                                   )}
                                 </div>
+                                {!isViewOnly && !s.isReceived && (
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%', flexWrap: 'nowrap' }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const rowKey = `${selectedLoan.id}-${s.index}`;
+                                        if (partialEditKey === rowKey) {
+                                          setPartialEditKey(null);
+                                        } else {
+                                          setPartialEditKey(rowKey);
+                                          setPartialEditAmount(s.receivedAmount ? String(s.receivedAmount) : '');
+                                        }
+                                      }}
+                                      style={{ flex: 1, minWidth: 0, background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.35)', color: '#38BDF8', padding: '2px 4px', borderRadius: 5, fontSize: 9, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                                    >
+                                      {s.isPartialReceived ? 'Edit Part' : 'Partial'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleScheduleReceived(selectedLoan.id, s.index)}
+                                      style={{ flex: 1, minWidth: 0, background: 'rgba(99, 102, 241, 0.15)', border: '1px solid rgba(99, 102, 241, 0.35)', color: '#6366F1', padding: '2px 4px', borderRadius: 5, fontSize: 9, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                                    >
+                                      {s.isPartialReceived ? 'Full Rcvd' : 'Mark Rcvd'}
+                                    </button>
+                                    {s.isPartialReceived && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleClearPartialReceived(selectedLoan.id, s.index)}
+                                        title="Clear partial receipt"
+                                        style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}
+                                      >
+                                        <RotateCcw size={11} />
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
 
                                 {partialEditKey === `${selectedLoan.id}-${s.index}` && !isViewOnly && (
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingTop: 4, borderTop: '1px dashed var(--border-color)' }}>
