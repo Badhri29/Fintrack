@@ -299,12 +299,13 @@ function AppContent() {
         </div>
 
         {/* Circular Rotating Progress Ring (arc fills exact loaded %, remaining % stays as rotating gap) */}
+        <style>{`@keyframes fintrackBootSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
         <div style={{ position: 'relative', width: 112, height: 112, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <svg
             width="112"
             height="112"
             viewBox="0 0 112 112"
-            style={{ animation: 'spin 1.4s linear infinite' }}
+            style={{ animation: 'fintrackBootSpin 1.2s linear infinite', transformOrigin: 'center center' }}
           >
             <circle
               cx="56"
