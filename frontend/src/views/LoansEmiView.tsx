@@ -126,6 +126,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(initialLoanId || null);
   const [multiSelectedLoanIds, setMultiSelectedLoanIds] = useState<string[]>([]);
   const [hoveredLoanCardId, setHoveredLoanCardId] = useState<string | null>(null);
+  const [isFilterRowHovered, setIsFilterRowHovered] = useState<boolean>(false);
 
   useEffect(() => {
     if (initialLoanId) {
@@ -634,27 +635,30 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
     }
   };
 
-  // Loan Metrics Calculations (Borrowed, Paid, Outstanding, Monthly EMI, Progress)
+  // Loan Metrics Calculations (Driven by currently displayed/filtered sortedLoans)
   const metrics = useMemo(() => {
     let totalPrincipal = 0;
     let totalOutstanding = 0;
     let totalMonthlyEmi = 0;
+    let totalPaid = 0;
     let netWorthLiabilities = 0;
 
-    loans.forEach(loan => {
+    sortedLoans.forEach(loan => {
       const p = Number(loan.principal) || 0;
       totalPrincipal += p;
 
       const emiMetrics = calculateLoanEMIs(loan);
-      totalMonthlyEmi += emiMetrics.emi;
+      if (!emiMetrics.isClosed) {
+        totalMonthlyEmi += emiMetrics.emi;
+      }
       totalOutstanding += emiMetrics.remaining;
+      totalPaid += emiMetrics.completedPrincipal;
 
       if (loan.includeInNetWorth !== false) {
         netWorthLiabilities += emiMetrics.remaining;
       }
     });
 
-    const totalPaid = Math.max(0, totalPrincipal - totalOutstanding);
     const payoffProgress = totalPrincipal > 0 ? Math.min(100, Math.round((totalPaid / totalPrincipal) * 100)) : 100;
 
     return {
@@ -665,7 +669,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       payoffProgress,
       netWorthLiabilities
     };
-  }, [loans]);
+  }, [sortedLoans]);
 
 
 
@@ -1805,7 +1809,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   {currencyService.format(metrics.totalPrincipal)}
                 </div>
                 <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
-                  Across {loans.length} accounts
+                  Across {sortedLoans.length} accounts
                 </div>
               </div>
             </div>
@@ -1941,9 +1945,11 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   minWidth: 0
                 }}
               >
-              {/* Loan Cards Filter Bar (Search + My Loans Filter Only) */}
+              {/* Loan Cards Filter Bar (Search + Filters + Hover Clear Filter) */}
               <div
                 className="loans-filter-toolbar"
+                onMouseEnter={() => setIsFilterRowHovered(true)}
+                onMouseLeave={() => setIsFilterRowHovered(false)}
                 style={{
                   display: 'flex',
                   flexWrap: 'wrap',
@@ -2005,13 +2011,13 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     <option value="due_day_desc">Latest Due Date</option>
                   </select>
 
-                  {(loanTitleLenderFilter || loanNetWorthFilter !== 'included' || loanStatusFilter !== 'all' || loanSortOption !== 'latest') && (
+                  {(isFilterRowHovered || loanTitleLenderFilter || loanNetWorthFilter !== 'included' || loanStatusFilter !== 'all' || loanSortOption !== 'latest') && (
                     <button
                       type="button"
                       onClick={() => {
                         setLoanTitleLenderFilter('');
-                        setLoanNetWorthFilter('included');
-                        setLoanStatusFilter('all');
+                        setLoanNetWorthFilter('all');
+                        setLoanStatusFilter('active');
                         setLoanSortOption('latest');
                       }}
                       style={{
@@ -2022,10 +2028,12 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         padding: '6px 10px',
                         fontSize: 11.5,
                         fontWeight: 700,
-                        cursor: 'pointer'
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap'
                       }}
+                      title="Clear filters and show all active loans"
                     >
-                      Clear
+                      Clear Filter
                     </button>
                   )}
 
