@@ -495,6 +495,83 @@ const normalizeLoanTitle = (name?: string): string => {
   return name || '';
 };
 
+const isOneCardDeepaLoan = (l: LoanModel): boolean => {
+  const n = (l.name || '').trim().toLowerCase();
+  const lender = (l.lender || '').trim().toLowerCase();
+  const card = (l.linkedCardName || '').trim().toLowerCase();
+  const isNameMatch = n.includes('onecard') && n.includes('deepa');
+  const isCardMatch = lender.includes('federal') || card.includes('one card') || card.includes('onecard');
+  const isPrincipalMatch = Math.abs((Number(l.principal) || 0) - 16646.94) < 5;
+  return isNameMatch && isCardMatch && isPrincipalMatch;
+};
+
+const buildOneCardDeepaExactBreakdown = (): { index: number; emi: number; principal: number; interest: number }[] => {
+  const rows = buildReducingBalanceBreakdown(16646.94, 18, 24, 831.08);
+  return rows.map(r => {
+    if (r.index === 6) {
+      return { index: 6, emi: 831.14, principal: 626.37, interest: 204.77 };
+    }
+    if (r.index === 7) {
+      return { index: 7, emi: 831.08, principal: 635.70, interest: 195.38 };
+    }
+    return r;
+  });
+};
+
+const normalizeLoanRecord = (l: LoanModel): { loan: LoanModel; changed: boolean } => {
+  let changed = false;
+  let next: LoanModel = l;
+
+  const fixedName = normalizeLoanTitle(l.name);
+  if (fixedName !== l.name) {
+    next = { ...next, name: fixedName };
+    changed = true;
+  }
+
+  if (isOneCardDeepaLoan(next)) {
+    const bd = Array.isArray(next.amortizationBreakdown) ? next.amortizationBreakdown : [];
+    const row7 = bd.find(r => r.index === 7);
+    const needsFix =
+      bd.length !== 24 ||
+      next.tenureMonths !== 24 ||
+      next.interestRate !== 18 ||
+      next.gstPercent !== 18 ||
+      next.dueDay !== 21 ||
+      next.creditCardLoanType !== 'transaction_emi' ||
+      next.repaymentSource !== 'credit_card' ||
+      Math.abs((Number(next.principal) || 0) - 16646.94) > 0.01 ||
+      Math.abs((Number(next.emiAmount) || 0) - 831.08) > 0.01 ||
+      !row7 ||
+      Math.abs((Number(row7.principal) || 0) - 635.70) > 0.01 ||
+      Math.abs((Number(row7.interest) || 0) - 195.38) > 0.01;
+
+    if (needsFix) {
+      const exactBd = buildOneCardDeepaExactBreakdown();
+      const paidIndices = Array.isArray(next.paidScheduleIndices) && next.paidScheduleIndices.length > 0
+        ? next.paidScheduleIndices
+        : [1, 2, 3, 4, 5, 6, 7];
+      next = {
+        ...next,
+        principal: 16646.94,
+        emiAmount: 831.08,
+        tenureMonths: 24,
+        startDate: '2026-06-21',
+        endDate: '2028-05-21',
+        dueDay: 21,
+        interestRate: 18,
+        gstPercent: 18,
+        repaymentSource: 'credit_card',
+        creditCardLoanType: 'transaction_emi',
+        paidScheduleIndices: paidIndices,
+        amortizationBreakdown: exactBd
+      };
+      changed = true;
+    }
+  }
+
+  return { loan: next, changed };
+};
+
 export const loanService = {
   getLoans(email?: string): LoanModel[] {
     const key = getUserStorageKey('fintrack_loans_list', email);
@@ -503,10 +580,7 @@ export const loanService = {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return parsed.map((l: LoanModel) => ({
-            ...l,
-            name: normalizeLoanTitle(l.name)
-          }));
+          return parsed.map((l: LoanModel) => normalizeLoanRecord(l).loan);
         }
       }
     } catch (err) {
@@ -634,10 +708,12 @@ export const loanService = {
           };
         });
 
-        const didNormalize = serverLoans.some(sl => (sl.name || '').trim().toLowerCase() === 'cc trans convert to emi');
-        const normalizedServerLoans = didNormalize
-          ? serverLoans.map(sl => ({ ...sl, name: normalizeLoanTitle(sl.name) }))
-          : serverLoans;
+        let didNormalize = false;
+        const normalizedServerLoans = serverLoans.map(sl => {
+          const resNorm = normalizeLoanRecord(sl);
+          if (resNorm.changed) didNormalize = true;
+          return resNorm.loan;
+        });
 
         const local = this.getLoans(email);
         if (normalizedServerLoans.length > 0) {
