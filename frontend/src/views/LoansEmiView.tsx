@@ -2083,9 +2083,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
 
                   {(() => {
                     const now = new Date();
-                    const currentMonthName = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                    const currentMonthShort = now.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
                     const nextDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-                    const nextMonthName = nextDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                    const nextMonthShort = nextDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
                     const dueDay = selectedLoan.dueDay || 5;
                     const diffDays = dueDay - now.getDate();
 
@@ -2093,42 +2093,42 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     const isCurrentPaid = currentItem ? currentItem.status === 'paid' : selectedLoanMetrics.isClosed;
 
                     return (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                        {/* Current Month Box */}
-                        <div style={{ padding: '12px 14px', borderRadius: 10, background: isCurrentPaid ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)', border: isCurrentPaid ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(245, 158, 11, 0.25)' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
-                              {currentMonthName} EMI
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        {/* Current Month Box (Left) */}
+                        <div style={{ minWidth: 0, padding: '8px 10px', borderRadius: 10, background: isCurrentPaid ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)', border: isCurrentPaid ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(245, 158, 11, 0.25)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                            <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {currentMonthShort}
                             </span>
                             {isCurrentPaid ? (
-                              <span style={{ fontSize: 11, fontWeight: 800, color: '#10B981', display: 'flex', alignItems: 'center', gap: 4 }}>
-                                <Check size={13} /> PAID
+                              <span style={{ fontSize: 9.5, fontWeight: 800, color: '#10B981', display: 'inline-flex', alignItems: 'center', gap: 2, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                <Check size={11} /> PAID
                               </span>
                             ) : (
-                              <span style={{ fontSize: 11, fontWeight: 800, color: diffDays === 0 ? '#EF4444' : '#F59E0B' }}>
-                                {diffDays === 0 ? 'DUE TODAY' : `PENDING (Due in ${diffDays}d)`}
+                              <span style={{ fontSize: 9.5, fontWeight: 800, color: diffDays === 0 ? '#EF4444' : '#F59E0B', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                {diffDays === 0 ? 'DUE' : `DUE ${diffDays}d`}
                               </span>
                             )}
                           </div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, fontSize: 11, color: 'var(--text-secondary)' }}>
-                            <span>Due Date: {dueDay}th of this month</span>
-                            <strong style={{ color: '#6366F1' }}>{currencyService.format(selectedLoanMetrics.emi)}</strong>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, marginTop: 4, fontSize: 9.5, color: 'var(--text-secondary)' }}>
+                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Due: {dueDay}th</span>
+                            <strong style={{ fontSize: 11, color: '#6366F1', whiteSpace: 'nowrap', flexShrink: 0 }}>{currencyService.format(selectedLoanMetrics.emi)}</strong>
                           </div>
                         </div>
 
-                        {/* Next Month Box */}
-                        <div style={{ padding: '10px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                              Next Month: {nextMonthName}
+                        {/* Next Month Box (Right) */}
+                        <div style={{ minWidth: 0, padding: '8px 10px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                            <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {nextMonthShort}
                             </span>
-                            <span style={{ fontSize: 11, fontWeight: 700, color: '#6366F1' }}>
+                            <span style={{ fontSize: 9.5, fontWeight: 700, color: '#6366F1', whiteSpace: 'nowrap', flexShrink: 0 }}>
                               Upcoming
                             </span>
                           </div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, fontSize: 11, color: 'var(--text-muted)' }}>
-                            <span>Scheduled Due: {dueDay}th {nextDate.toLocaleDateString('en-US', { month: 'short' })}</span>
-                            <strong style={{ color: 'var(--text-primary)' }}>{currencyService.format(selectedLoanMetrics.emi)}</strong>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, marginTop: 4, fontSize: 9.5, color: 'var(--text-muted)' }}>
+                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Due: {dueDay}th {nextDate.toLocaleDateString('en-US', { month: 'short' })}</span>
+                            <strong style={{ fontSize: 11, color: 'var(--text-primary)', whiteSpace: 'nowrap', flexShrink: 0 }}>{currencyService.format(selectedLoanMetrics.emi)}</strong>
                           </div>
                         </div>
                       </div>
@@ -2216,12 +2216,12 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
 
                 {/* Month-by-Month Amortization Schedule (Start Date to End Date) */}
                 <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexShrink: 0 }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 8, flexShrink: 0 }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
                       Schedule ({selectedLoan.startDate || 'Start'} to {selectedLoan.endDate || 'End'})
                     </span>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                      {selectedLoanMetrics.completedEmis} of {selectedLoanMetrics.totalEmis} paid
+                    <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                      {selectedLoanMetrics.completedEmis}/{selectedLoanMetrics.totalEmis} paid
                     </span>
                   </div>
 
