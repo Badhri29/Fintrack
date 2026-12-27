@@ -1906,8 +1906,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 className="loans-grid-container"
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: selectedLoanId ? 'repeat(auto-fit, minmax(310px, 1fr))' : 'repeat(auto-fit, minmax(340px, 1fr))',
-                  gap: 16
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                  gap: 14
                 }}
               >
                 {sortedLoans.map(loan => {
@@ -2313,8 +2313,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
         <div
           className="loans-right-inspector-column"
           style={{
-            flex: '0 0 380px',
-            maxWidth: '100%',
+            flex: '0 0 360px',
+            width: 360,
+            minWidth: 360,
+            maxWidth: 360,
             display: 'flex',
             flexDirection: 'column',
             gap: 12,
