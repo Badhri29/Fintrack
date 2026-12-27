@@ -119,6 +119,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
 
   // Split screen state: selected loan for isolated EMI details inspector (like Admin tool)
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(initialLoanId || null);
+  const [hoveredLoanCardId, setHoveredLoanCardId] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialLoanId) {
@@ -1854,6 +1855,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       id={`loan-card-${loan.id}`}
                       className="summary-card loan-card-item"
                       onClick={() => handleSelectLoan(loan.id)}
+                      onMouseEnter={() => setHoveredLoanCardId(loan.id)}
+                      onMouseLeave={() => setHoveredLoanCardId(null)}
                       style={{
                         padding: 20,
                         display: 'flex',
@@ -1944,8 +1947,19 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                             </div>
                           </div>
 
-                          {/* Action Buttons: Print, Edit, Delete */}
-                          <div className="loan-card-actions" style={{ display: 'flex', alignItems: 'center', gap: 4 }} onClick={e => e.stopPropagation()}>
+                          {/* Action Buttons: Print, Edit, Delete (Visible on Hover Only) */}
+                          <div
+                            className="loan-card-actions"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              opacity: hoveredLoanCardId === loan.id ? 1 : 0,
+                              pointerEvents: hoveredLoanCardId === loan.id ? 'auto' : 'none',
+                              transition: 'opacity 0.18s ease'
+                            }}
+                            onClick={e => e.stopPropagation()}
+                          >
                             <button
                               type="button"
                               onClick={(e) => {
@@ -4732,7 +4746,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         }}
                       >
                         <Users size={16} style={{ color: '#818CF8' }} />
-                        <span>Is this loan taken for someone else? (Proxy Loan)</span>
+                        <span>Is this loan taken for someone else?</span>
                       </label>
                       <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', display: 'block', marginTop: 3 }}>
                         Check this if you took this loan in your name for a friend or relative. Tracks both bank payments and reimbursement collections.
@@ -5331,7 +5345,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         }}
                       >
                         <Users size={16} style={{ color: '#818CF8' }} />
-                        <span>Is this loan taken for someone else? (Proxy Loan)</span>
+                        <span>Is this loan taken for someone else?</span>
                       </label>
                       <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', display: 'block', marginTop: 3 }}>
                         Check this if you took this loan in your name for a friend or relative. Tracks both bank payments and reimbursement collections.
