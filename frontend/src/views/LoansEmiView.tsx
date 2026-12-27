@@ -1860,8 +1860,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           </div>
         </div>
 
-        {/* RIGHT COLUMN: EMI Details Inspector (Only visible when a loan card is selected; empty by default) */}
-        {selectedLoan && selectedLoanMetrics && (
+        {/* RIGHT COLUMN: EMI Details Inspector (Always visible by default; shows centered prompt when no card is selected) */}
         <div
           className="loans-right-inspector-column"
           style={{
@@ -1883,18 +1882,62 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 minWidth: 0,
                 maxWidth: '100%',
                 boxSizing: 'border-box',
-                background: 'var(--card-bg)',
-                border: '1px solid var(--border-color)',
+                background: isLight
+                  ? 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFF 100%)'
+                  : 'linear-gradient(180deg, #151D2E 0%, #101624 100%)',
+                border: isLight
+                  ? '1px solid #CBD5E1'
+                  : '1px solid rgba(148, 163, 184, 0.24)',
                 borderRadius: 20,
                 padding: 20,
                 display: 'flex',
                 flexDirection: 'column',
                 maxHeight: 'calc(100vh - 96px)',
+                minHeight: selectedLoan && selectedLoanMetrics ? 'auto' : 440,
                 height: 'auto',
                 overflowY: 'auto',
-                boxShadow: isLight ? '0 8px 24px rgba(0,0,0,0.06)' : '0 16px 40px rgba(0,0,0,0.5)'
+                boxShadow: isLight
+                  ? '0 10px 30px rgba(15, 23, 42, 0.08)'
+                  : '0 16px 40px rgba(0, 0, 0, 0.55)'
               }}
             >
+              {!(selectedLoan && selectedLoanMetrics) ? (
+                <div
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    padding: '32px 18px',
+                    gap: 12
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 54,
+                      height: 54,
+                      borderRadius: 16,
+                      background: 'rgba(99, 102, 241, 0.14)',
+                      border: '1px solid rgba(99, 102, 241, 0.28)',
+                      color: '#6366F1',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                  >
+                    <Landmark size={26} />
+                  </div>
+                  <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
+                    Select a Loan Card
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5, maxWidth: 260 }}>
+                    Click any loan card on the left to view its EMI progress, monthly due dates, and full repayment schedule.
+                  </div>
+                </div>
+              ) : (
+                <>
                 {/* Split Screen Header */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: 14, borderBottom: '1px solid var(--border-color)', marginBottom: 16, flexShrink: 0 }}>
                   <div>
@@ -2688,9 +2731,10 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     <span>Print Loan Statement (PDF)</span>
                   </button>
                 </div>
+                </>
+              )}
               </div>
         </div>
-        )}
       </div>
 
       {/* Actual EMI Payment History Ledger (moved to Transactions tab) */}
