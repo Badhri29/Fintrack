@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarRange, List } from 'lucide-react';
 import type { LoanModel } from '../services/loanService';
+import { calculateLoanEMIs } from '../services/loanService';
 import { currencyService } from '../services/currencyService';
 
 interface LoanDurationTimelineProps {
@@ -8,6 +9,8 @@ interface LoanDurationTimelineProps {
 }
 
 type TimelineRange = '1Y' | '2Y' | '3Y' | '5Y' | 'ALL';
+
+const ROW_HEIGHT = 36;
 
 const LOAN_COLORS = [
   '#2563EB', // Blue
@@ -46,6 +49,12 @@ function formatMonthYear(d: Date): string {
   return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 }
 
+function formatMonthYearFromDec(dec: number): string {
+  const yr = Math.floor(dec / 12);
+  const mo = Math.max(0, Math.min(11, Math.floor(dec % 12)));
+  return new Date(yr, mo, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
 function formatFullDate(d: Date): string {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
@@ -76,11 +85,15 @@ function hexToRgba(hex: string, alpha: number): string {
 
 export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loans }) => {
   const [range, setRange] = useState<TimelineRange>('ALL');
+  // Hovering a loan name (Y-axis or details table) highlights that loan & shows its coloured details box
   const [hoveredLoanId, setHoveredLoanId] = useState<string | null>(null);
-  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
+  const [nameTooltipPos, setNameTooltipPos] = useState<{ x: number; y: number } | null>(null);
+  // Hovering inside the timeline chart shows a vertical crosshair line + summed EMI of all crossing loans
+  const [crosshair, setCrosshair] = useState<{ pct: number; dec: number; clientX: number; clientY: number } | null>(null);
   const [animVisible, setAnimVisible] = useState<boolean>(false);
   const [animKey, setAnimKey] = useState<number>(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  const plotRef = useRef<HTMLDivElement>(null);
 
   // Trigger smooth left->right line-draw animation once the chart scrolls into view
   useEffect(() => {
@@ -116,6 +129,7 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
 
   const handleRangeChange = (next: TimelineRange) => {
     setRange(next);
+    setCrosshair(null);
     setAnimVisible(false);
     requestAnimationFrame(() => {
       setAnimKey(k => k + 1);
@@ -135,6 +149,7 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
         }
         const isClosed = loan.status === 'closed';
         const color = LOAN_COLORS[idx % LOAN_COLORS.length];
+        const emiMetrics = calculateLoanEMIs(loan);
         return {
           loan,
           start,
@@ -143,6 +158,7 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
           endDec: Math.max(toMonthDecimal(start) + 0.6, toMonthDecimal(end)),
           isClosed,
           color,
+          emi: Math.max(0, Number(emiMetrics.emi) || 0),
           durationText: formatDuration(start, end)
         };
       })
@@ -161,7 +177,11 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
       return {
         minDec: toMonthDecimal(s),
         maxDec: toMonthDecimal(e),
-        yearTicks: [{ year: now.getFullYear(), dec: toMonthDecimal(s) }, { year: now.getFullYear() + 1, dec: toMonthDecimal(new Date(now.getFullYear() + 1, 0, 1)) }, { year: now.getFullYear() + 2, dec: toMonthDecimal(new Date(now.getFullYear() + 2, 0, 1)) }],
+        yearTicks: [
+          { year: now.getFullYear(), dec: toMonthDecimal(s) },
+          { year: now.getFullYear() + 1, dec: toMonthDecimal(new Date(now.getFullYear() + 1, 0, 1)) },
+          { year: now.getFullYear() + 2, dec: toMonthDecimal(new Date(now.getFullYear() + 2, 0, 1)) }
+        ],
         monthTicks: [] as { label: string; dec: number }[],
         chartWidthPx: 900,
         showMonthlyTicks: false
@@ -190,7 +210,6 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
         maxVal = minVal + spanMonths;
       }
     } else {
-      // Snap cleanly to Jan of start year and Jan of year after max end (small padding)
       minVal = Math.floor(minVal / 12) * 12;
       maxVal = (Math.floor(maxVal / 12) + 1) * 12;
     }
@@ -222,7 +241,6 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
       }
     }
 
-    // Dynamic smooth horizontal width for long timelines
     const pxPerMonth = range === '1Y' ? 76 : range === '2Y' ? 42 : range === '3Y' ? 28 : range === '5Y' ? 18 : Math.max(16, Math.min(28, 1080 / totalMonths));
     const widthPx = Math.max(760, Math.round(totalMonths * pxPerMonth));
 
@@ -241,28 +259,51 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
   const nowPct = toPct(toMonthDecimal(new Date()));
   const hoveredItem = hoveredLoanId ? timelineItems.find(i => i.loan.id === hoveredLoanId) || null : null;
 
+  // Loans crossed by the vertical crosshair line + their combined monthly EMI
+  const crosshairSummary = useMemo(() => {
+    if (!crosshair) return null;
+    const crossing = timelineItems.filter(i => crosshair.dec >= i.startDec && crosshair.dec <= i.endDec);
+    const totalEmi = Math.round(crossing.reduce((sum, i) => sum + i.emi, 0));
+    return {
+      dateLabel: formatMonthYearFromDec(crosshair.dec),
+      count: crossing.length,
+      totalEmi,
+      crossingIds: new Set(crossing.map(c => c.loan.id))
+    };
+  }, [crosshair, timelineItems]);
+
+  const handlePlotMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = plotRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const relX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    const pct = rect.width > 0 ? (relX / rect.width) * 100 : 0;
+    const dec = minDec + (pct / 100) * totalDecSpan;
+    setCrosshair({ pct, dec, clientX: e.clientX, clientY: e.clientY });
+  };
+
   if (loans.length === 0) return null;
 
   return (
-    <div ref={containerRef} className="ldt-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 28, width: '100%' }}>
-      {/* 1. Loan Duration Timeline (Gantt-style Straight Horizontal Lines) */}
-      <div className="summary-card ldt-card" style={{ padding: '20px 22px', borderRadius: 16, width: '100%', boxSizing: 'border-box' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ width: 40, height: 40, borderRadius: 11, background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(139, 92, 246, 0.12))', border: '1px solid rgba(99, 102, 241, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1', flexShrink: 0 }}>
-              <CalendarRange size={20} />
+    <div ref={containerRef} className="ldt-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 24, width: '100%' }}>
+      {/* 1. Loan Duration Timeline (Compact Gantt-style Straight Horizontal Lines) */}
+      <div className="summary-card ldt-card" style={{ padding: '16px 20px', borderRadius: 16, width: '100%', boxSizing: 'border-box' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ width: 34, height: 34, borderRadius: 10, background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(139, 92, 246, 0.12))', border: '1px solid rgba(99, 102, 241, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1', flexShrink: 0 }}>
+              <CalendarRange size={17} />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
                 Loan Duration Timeline
               </h3>
-              <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-                Track when each loan started and ended
+              <p style={{ margin: '1px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>
+                Hover a loan name for details • Move across chart for combined monthly EMI
               </p>
             </div>
           </div>
 
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: 3, borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: 3, borderRadius: 9, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
             {(['1Y', '2Y', '3Y', '5Y', 'ALL'] as TimelineRange[]).map(opt => {
               const active = range === opt;
               return (
@@ -271,12 +312,12 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                   type="button"
                   onClick={() => handleRangeChange(opt)}
                   style={{
-                    padding: '5px 12px',
-                    borderRadius: 7,
+                    padding: '4px 10px',
+                    borderRadius: 6,
                     border: 'none',
                     background: active ? 'linear-gradient(135deg, #6366F1 0%, #7C3AED 100%)' : 'transparent',
                     color: active ? '#FFFFFF' : 'var(--text-secondary)',
-                    fontSize: 11.5,
+                    fontSize: 11,
                     fontWeight: 700,
                     cursor: 'pointer',
                     boxShadow: active ? '0 3px 10px rgba(99, 102, 241, 0.35)' : 'none',
@@ -292,29 +333,41 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
 
         {/* Sticky Y-Axis + Horizontally Scrollable Gantt Plot */}
         <div style={{ display: 'flex', width: '100%', position: 'relative' }}>
-          {/* Sticky Y-Axis Loan Names Column */}
-          <div style={{ width: 170, minWidth: 145, flexShrink: 0, paddingTop: 18, paddingBottom: 30, paddingRight: 10, borderRight: '1px solid var(--border-color)', zIndex: 3 }}>
+          {/* Sticky Y-Axis Loan Names Column (Compact Font so full names fit clearly) */}
+          <div style={{ width: 195, minWidth: 160, flexShrink: 0, paddingTop: 14, paddingBottom: 24, paddingRight: 10, borderRight: '1px solid var(--border-color)', zIndex: 3 }}>
             {timelineItems.map(item => {
               const isHighlighted = hoveredLoanId === item.loan.id;
               const isDimmed = hoveredLoanId !== null && !isHighlighted;
               return (
                 <div
                   key={item.loan.id}
-                  onMouseEnter={() => setHoveredLoanId(item.loan.id)}
-                  onMouseLeave={() => { setHoveredLoanId(null); setTooltipPos(null); }}
+                  onMouseEnter={(e) => {
+                    setHoveredLoanId(item.loan.id);
+                    setNameTooltipPos({ x: e.clientX, y: e.clientY });
+                  }}
+                  onMouseMove={(e) => {
+                    setNameTooltipPos({ x: e.clientX, y: e.clientY });
+                  }}
+                  onMouseLeave={() => {
+                    setHoveredLoanId(null);
+                    setNameTooltipPos(null);
+                  }}
                   style={{
-                    height: 54,
+                    height: ROW_HEIGHT,
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 8,
+                    gap: 7,
+                    padding: '0 6px',
+                    borderRadius: 6,
                     cursor: 'pointer',
+                    background: isHighlighted ? hexToRgba(item.color, 0.14) : 'transparent',
                     opacity: isDimmed ? 0.42 : 1,
-                    transition: 'opacity 0.2s ease'
+                    transition: 'opacity 0.2s ease, background 0.18s ease'
                   }}
                   title={item.loan.name}
                 >
-                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: item.color, flexShrink: 0, boxShadow: `0 0 0 3px ${hexToRgba(item.color, 0.18)}` }} />
-                  <span style={{ fontSize: 12, fontWeight: isHighlighted ? 800 : 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span style={{ width: 7.5, height: 7.5, borderRadius: '50%', background: item.color, flexShrink: 0, boxShadow: `0 0 0 2.5px ${hexToRgba(item.color, 0.2)}` }} />
+                  <span style={{ fontSize: 9.5, lineHeight: 1.15, fontWeight: isHighlighted ? 800 : 600, color: isHighlighted ? item.color : 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {item.loan.name}
                   </span>
                 </div>
@@ -325,9 +378,14 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
           {/* Scrollable Timeline Canvas */}
           <div
             className="ldt-scroll-area"
-            style={{ flex: 1, minWidth: 0, overflowX: 'auto', overflowY: 'hidden', scrollBehavior: 'smooth', paddingLeft: 18, paddingRight: 28 }}
+            style={{ flex: 1, minWidth: 0, overflowX: 'auto', overflowY: 'hidden', scrollBehavior: 'smooth', paddingLeft: 16, paddingRight: 24 }}
           >
-            <div style={{ position: 'relative', width: chartWidthPx, minWidth: '100%', paddingTop: 18, paddingBottom: 30 }}>
+            <div
+              ref={plotRef}
+              onMouseMove={handlePlotMouseMove}
+              onMouseLeave={() => setCrosshair(null)}
+              style={{ position: 'relative', width: chartWidthPx, minWidth: '100%', paddingTop: 14, paddingBottom: 24, cursor: 'crosshair' }}
+            >
               {/* Vertical Dashed Gridlines */}
               {(showMonthlyTicks ? monthTicks : yearTicks.map(t => ({ label: String(t.year), dec: t.dec }))).map((tick, idx) => {
                 const leftPct = toPct(tick.dec);
@@ -338,9 +396,9 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                     style={{
                       position: 'absolute',
                       top: 0,
-                      bottom: 24,
+                      bottom: 20,
                       left: `${leftPct}%`,
-                      borderLeft: '1px dashed rgba(148, 163, 184, 0.32)',
+                      borderLeft: '1px dashed rgba(148, 163, 184, 0.3)',
                       pointerEvents: 'none'
                     }}
                   />
@@ -353,17 +411,33 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                   style={{
                     position: 'absolute',
                     top: 0,
-                    bottom: 24,
+                    bottom: 20,
                     left: `${nowPct}%`,
-                    borderLeft: '1.5px dashed rgba(99, 102, 241, 0.55)',
+                    borderLeft: '1.5px dashed rgba(99, 102, 241, 0.45)',
                     pointerEvents: 'none',
                     zIndex: 2
                   }}
                 >
-                  <span style={{ position: 'absolute', top: -15, left: '50%', transform: 'translateX(-50%)', fontSize: 9, fontWeight: 800, color: '#6366F1', background: 'rgba(99, 102, 241, 0.12)', padding: '1px 5px', borderRadius: 999, whiteSpace: 'nowrap' }}>
+                  <span style={{ position: 'absolute', top: -13, left: '50%', transform: 'translateX(-50%)', fontSize: 8.5, fontWeight: 800, color: '#6366F1', background: 'rgba(99, 102, 241, 0.12)', padding: '1px 5px', borderRadius: 999, whiteSpace: 'nowrap' }}>
                     Today
                   </span>
                 </div>
+              )}
+
+              {/* Interactive Vertical Crosshair Line Following Cursor */}
+              {crosshair && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    bottom: 20,
+                    left: `${crosshair.pct}%`,
+                    borderLeft: '1.5px solid rgba(99, 102, 241, 0.85)',
+                    boxShadow: '0 0 8px rgba(99, 102, 241, 0.35)',
+                    pointerEvents: 'none',
+                    zIndex: 4
+                  }}
+                />
               )}
 
               {/* Straight Horizontal Loan Duration Lines */}
@@ -376,44 +450,37 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                   const isOutOfRange = rawEndPct < 0 || rawStartPct > 100;
                   const barWidthPct = Math.max(isOutOfRange ? 0 : 1.2, visibleEndPct - visibleStartPct);
 
-                  const isHighlighted = hoveredLoanId === item.loan.id;
-                  const isDimmed = hoveredLoanId !== null && !isHighlighted;
-                  const delaySec = Math.min(rowIdx * 0.12, 1.2);
+                  const isNameHighlighted = hoveredLoanId === item.loan.id;
+                  const isCrossed = Boolean(crosshairSummary && crosshairSummary.crossingIds.has(item.loan.id));
+                  const isHighlighted = isNameHighlighted || isCrossed;
+                  const isDimmed = hoveredLoanId !== null
+                    ? !isNameHighlighted
+                    : (crosshairSummary !== null && crosshairSummary.count > 0 && !isCrossed);
+                  const delaySec = Math.min(rowIdx * 0.1, 1.0);
 
                   return (
                     <div
                       key={item.loan.id}
                       style={{
-                        height: 54,
+                        height: ROW_HEIGHT,
                         position: 'relative',
                         display: 'flex',
                         alignItems: 'center',
-                        opacity: isOutOfRange ? 0.15 : isDimmed ? 0.35 : 1,
-                        transition: 'opacity 0.2s ease'
+                        opacity: isOutOfRange ? 0.15 : isDimmed ? 0.32 : 1,
+                        transition: 'opacity 0.16s ease'
                       }}
                     >
                       {!isOutOfRange && (
                         <div
                           className={`ldt-bar-wrap${animVisible ? ' is-drawn' : ''}`}
-                          onMouseEnter={(e) => {
-                            setHoveredLoanId(item.loan.id);
-                            setTooltipPos({ x: e.clientX, y: e.clientY });
-                          }}
-                          onMouseMove={(e) => {
-                            setTooltipPos({ x: e.clientX, y: e.clientY });
-                          }}
-                          onMouseLeave={() => {
-                            setHoveredLoanId(null);
-                            setTooltipPos(null);
-                          }}
                           style={{
                             position: 'absolute',
                             left: `${visibleStartPct}%`,
                             width: `${barWidthPct}%`,
-                            height: 28,
+                            height: 22,
                             display: 'flex',
                             alignItems: 'center',
-                            cursor: 'pointer',
+                            pointerEvents: 'none',
                             ['--ldt-delay' as any]: `${delaySec}s`
                           }}
                         >
@@ -425,10 +492,9 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                               left: 0,
                               right: 0,
                               top: '50%',
-                              height: 16,
-                              background: `linear-gradient(180deg, ${hexToRgba(item.color, isHighlighted ? 0.32 : 0.2)} 0%, transparent 100%)`,
-                              borderRadius: '0 0 8px 8px',
-                              pointerEvents: 'none'
+                              height: 11,
+                              background: `linear-gradient(180deg, ${hexToRgba(item.color, isHighlighted ? 0.3 : 0.16)} 0%, transparent 100%)`,
+                              borderRadius: '0 0 6px 6px'
                             }}
                           />
 
@@ -437,13 +503,13 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                             className="ldt-bar-line"
                             style={{
                               width: '100%',
-                              height: isHighlighted ? 6.5 : 5,
+                              height: isHighlighted ? 5.5 : 4,
                               borderRadius: 999,
                               background: item.color,
                               boxShadow: isHighlighted
-                                ? `0 3px 14px ${hexToRgba(item.color, 0.55)}`
-                                : `0 2px 8px ${hexToRgba(item.color, 0.35)}`,
-                              transition: 'height 0.18s ease, box-shadow 0.18s ease'
+                                ? `0 2px 12px ${hexToRgba(item.color, 0.55)}`
+                                : `0 1px 6px ${hexToRgba(item.color, 0.32)}`,
+                              transition: 'height 0.15s ease, box-shadow 0.15s ease'
                             }}
                           />
 
@@ -452,13 +518,12 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                             className="ldt-dot-start"
                             style={{
                               position: 'absolute',
-                              left: -5,
-                              width: isHighlighted ? 13 : 11,
-                              height: isHighlighted ? 13 : 11,
+                              left: -4,
+                              width: isHighlighted ? 11 : 9,
+                              height: isHighlighted ? 11 : 9,
                               borderRadius: '50%',
                               background: item.color,
-                              boxShadow: `0 0 0 3px ${hexToRgba(item.color, 0.24)}`,
-                              transition: 'width 0.18s ease, height 0.18s ease'
+                              boxShadow: `0 0 0 2.5px ${hexToRgba(item.color, 0.24)}`
                             }}
                           />
 
@@ -467,15 +532,14 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                             className="ldt-dot-end"
                             style={{
                               position: 'absolute',
-                              right: -5,
-                              width: isHighlighted ? 13 : 11,
-                              height: isHighlighted ? 13 : 11,
+                              right: -4,
+                              width: isHighlighted ? 11 : 9,
+                              height: isHighlighted ? 11 : 9,
                               borderRadius: '50%',
                               background: '#FFFFFF',
-                              border: `3px solid ${item.color}`,
+                              border: `2.5px solid ${item.color}`,
                               boxSizing: 'border-box',
-                              boxShadow: `0 2px 6px ${hexToRgba(item.color, 0.35)}`,
-                              transition: 'width 0.18s ease, height 0.18s ease'
+                              boxShadow: `0 1px 5px ${hexToRgba(item.color, 0.35)}`
                             }}
                           />
 
@@ -484,39 +548,37 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                             className="ldt-pill ldt-pill-start"
                             style={{
                               position: 'absolute',
-                              top: -15,
+                              top: -11,
                               left: 0,
                               transform: 'translateX(-15%)',
-                              fontSize: 9.5,
+                              fontSize: 8.5,
                               fontWeight: 700,
                               color: item.color,
                               background: hexToRgba(item.color, 0.14),
-                              padding: '1.5px 6px',
-                              borderRadius: 6,
-                              whiteSpace: 'nowrap',
-                              pointerEvents: 'none'
+                              padding: '1px 5px',
+                              borderRadius: 5,
+                              whiteSpace: 'nowrap'
                             }}
                           >
                             {formatMonthYear(item.start)}
                           </span>
 
-                          {/* End Month/Year Pill (hidden if bar is super narrow to prevent overlap) */}
+                          {/* End Month/Year Pill */}
                           {barWidthPct >= 5 && (
                             <span
                               className="ldt-pill ldt-pill-end"
                               style={{
                                 position: 'absolute',
-                                top: -15,
+                                top: -11,
                                 right: 0,
                                 transform: 'translateX(15%)',
-                                fontSize: 9.5,
+                                fontSize: 8.5,
                                 fontWeight: 700,
                                 color: item.color,
                                 background: hexToRgba(item.color, 0.14),
-                                padding: '1.5px 6px',
-                                borderRadius: 6,
-                                whiteSpace: 'nowrap',
-                                pointerEvents: 'none'
+                                padding: '1px 5px',
+                                borderRadius: 5,
+                                whiteSpace: 'nowrap'
                               }}
                             >
                               {formatMonthYear(item.end)}
@@ -530,8 +592,8 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
               </div>
 
               {/* X-Axis Bottom Line + Year / Month Labels */}
-              <div style={{ position: 'absolute', left: 0, right: 0, bottom: 24, height: 1, background: 'var(--border-color)' }} />
-              <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 22 }}>
+              <div style={{ position: 'absolute', left: 0, right: 0, bottom: 20, height: 1, background: 'var(--border-color)' }} />
+              <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 18 }}>
                 {(showMonthlyTicks ? monthTicks : yearTicks.map(t => ({ label: String(t.year), dec: t.dec }))).map((tick, idx) => {
                   const leftPct = toPct(tick.dec);
                   if (leftPct < 0 || leftPct > 100) return null;
@@ -542,7 +604,7 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                         position: 'absolute',
                         left: `${leftPct}%`,
                         transform: 'translateX(-50%)',
-                        fontSize: 10.5,
+                        fontSize: 10,
                         fontWeight: 600,
                         color: 'var(--text-muted)',
                         whiteSpace: 'nowrap'
@@ -558,58 +620,94 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
         </div>
       </div>
 
-      {/* Floating Hover Tooltip */}
-      {hoveredItem && tooltipPos && (
+      {/* Tooltip 1: Vertical Crosshair Combined Monthly EMI (inside graph hover) */}
+      {crosshair && crosshairSummary && crosshairSummary.count > 0 && (
         <div
           style={{
             position: 'fixed',
-            left: Math.min(window.innerWidth - 230, tooltipPos.x + 14),
-            top: Math.max(12, tooltipPos.y - 96),
+            left: Math.min(window.innerWidth - 210, crosshair.clientX + 14),
+            top: Math.max(12, crosshair.clientY - 76),
             zIndex: 1400,
             pointerEvents: 'none',
-            minWidth: 205,
-            padding: '10px 13px',
+            minWidth: 182,
+            padding: '9px 12px',
             borderRadius: 11,
             background: 'var(--bg-card, #0F172A)',
+            border: '1.5px solid #6366F1',
+            boxShadow: '0 10px 26px rgba(99, 102, 241, 0.28)',
+            color: 'var(--text-primary)'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+            <span style={{ fontSize: 10.5, fontWeight: 700, color: '#6366F1' }}>{crosshairSummary.dateLabel}</span>
+            <span style={{ fontSize: 9.5, fontWeight: 700, color: 'var(--text-muted)', background: 'rgba(99, 102, 241, 0.12)', padding: '1px 6px', borderRadius: 999 }}>
+              {crosshairSummary.count} loan{crosshairSummary.count > 1 ? 's' : ''}
+            </span>
+          </div>
+          <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginBottom: 1 }}>
+            {crosshairSummary.count > 1 ? 'Combined Monthly EMI' : 'Monthly EMI'}
+          </div>
+          <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.02em' }}>
+            {currencyService.format(crosshairSummary.totalEmi)}
+            <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)' }}> / mo</span>
+          </div>
+        </div>
+      )}
+
+      {/* Tooltip 2: Individual Loan Details Box (hovering left Y-axis loan name) */}
+      {hoveredItem && nameTooltipPos && (
+        <div
+          style={{
+            position: 'fixed',
+            left: Math.min(window.innerWidth - 235, nameTooltipPos.x + 14),
+            top: Math.max(12, nameTooltipPos.y - 60),
+            zIndex: 1450,
+            pointerEvents: 'none',
+            minWidth: 210,
+            padding: '10px 13px',
+            borderRadius: 12,
+            background: `linear-gradient(145deg, ${hexToRgba(hoveredItem.color, 0.18)} 0%, var(--bg-card, #0F172A) 72%)`,
+            backdropFilter: 'blur(10px)',
             border: `1.5px solid ${hoveredItem.color}`,
-            boxShadow: '0 10px 28px rgba(15, 23, 42, 0.28)',
+            boxShadow: `0 12px 28px ${hexToRgba(hoveredItem.color, 0.25)}`,
             color: 'var(--text-primary)'
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 6 }}>
-            <span style={{ width: 9, height: 9, borderRadius: '50%', background: hoveredItem.color }} />
-            <strong style={{ fontSize: 12.5 }}>{hoveredItem.loan.name}</strong>
+            <span style={{ width: 9, height: 9, borderRadius: '50%', background: hoveredItem.color, boxShadow: `0 0 0 3px ${hexToRgba(hoveredItem.color, 0.22)}` }} />
+            <strong style={{ fontSize: 12 }}>{hoveredItem.loan.name}</strong>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, color: 'var(--text-secondary)' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2.5, fontSize: 10.5, color: 'var(--text-secondary)' }}>
             <div>Start Date: <strong style={{ color: 'var(--text-primary)' }}>{formatFullDate(hoveredItem.start)}</strong></div>
             <div>End Date: <strong style={{ color: 'var(--text-primary)' }}>{formatFullDate(hoveredItem.end)}</strong></div>
             <div>Duration: <strong style={{ color: hoveredItem.color }}>{hoveredItem.durationText}</strong></div>
+            <div>Monthly EMI: <strong style={{ color: 'var(--text-primary)' }}>{currencyService.format(hoveredItem.emi)}</strong></div>
             <div>Status: <strong style={{ color: hoveredItem.isClosed ? '#64748B' : '#10B981' }}>{hoveredItem.isClosed ? 'Closed' : 'Active'}</strong></div>
           </div>
         </div>
       )}
 
       {/* 2. Compact Full-Width Loan Details Summary Table */}
-      <div className="summary-card ldt-card" style={{ padding: '18px 22px', borderRadius: 16, width: '100%', boxSizing: 'border-box' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-          <div style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(99, 102, 241, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1' }}>
-            <List size={18} />
+      <div className="summary-card ldt-card" style={{ padding: '16px 20px', borderRadius: 16, width: '100%', boxSizing: 'border-box' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+          <div style={{ width: 32, height: 32, borderRadius: 9, background: 'rgba(99, 102, 241, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1' }}>
+            <List size={17} />
           </div>
-          <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
             Loan Details ({timelineItems.length})
           </h3>
         </div>
 
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left' }}>
-                <th style={{ padding: '10px 12px', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Loan</th>
-                <th style={{ padding: '10px 12px', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Lender</th>
-                <th style={{ padding: '10px 12px', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Start Date</th>
-                <th style={{ padding: '10px 12px', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>End Date</th>
-                <th style={{ padding: '10px 12px', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Principal Amount</th>
-                <th style={{ padding: '10px 12px', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', textAlign: 'right' }}>Status</th>
+                <th style={{ padding: '9px 12px', fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Loan</th>
+                <th style={{ padding: '9px 12px', fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Lender</th>
+                <th style={{ padding: '9px 12px', fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Start Date</th>
+                <th style={{ padding: '9px 12px', fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>End Date</th>
+                <th style={{ padding: '9px 12px', fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Principal Amount</th>
+                <th style={{ padding: '9px 12px', fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', textAlign: 'right' }}>Status</th>
               </tr>
             </thead>
             <tbody>
@@ -627,31 +725,31 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                       cursor: 'pointer'
                     }}
                   >
-                    <td style={{ padding: '11px 12px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-                        <span style={{ width: 9, height: 9, borderRadius: '50%', background: item.color, flexShrink: 0 }} />
+                    <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ width: 8.5, height: 8.5, borderRadius: '50%', background: item.color, flexShrink: 0 }} />
                         <span>{item.loan.name}</span>
                       </span>
                     </td>
-                    <td style={{ padding: '11px 12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '10px 12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                       {item.loan.lender || '—'}
                     </td>
-                    <td style={{ padding: '11px 12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '10px 12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                       {formatMonthYear(item.start)}
                     </td>
-                    <td style={{ padding: '11px 12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '10px 12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                       {formatMonthYear(item.end)}
                     </td>
-                    <td style={{ padding: '11px 12px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
                       {currencyService.format(item.loan.principal || 0)}
                     </td>
-                    <td style={{ padding: '11px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '10px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <span
                         style={{
                           display: 'inline-block',
-                          padding: '3px 10px',
+                          padding: '2.5px 9px',
                           borderRadius: 999,
-                          fontSize: 11,
+                          fontSize: 10.5,
                           fontWeight: 700,
                           background: item.isClosed ? 'rgba(100, 116, 139, 0.14)' : 'rgba(16, 185, 129, 0.14)',
                           color: item.isClosed ? '#64748B' : '#059669'
