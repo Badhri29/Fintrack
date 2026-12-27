@@ -440,6 +440,14 @@ export const DEFAULT_LOANS: LoanModel[] = [
   }
 ];
 
+const normalizeLoanTitle = (name?: string): string => {
+  const trimmed = (name || '').trim();
+  if (trimmed.toLowerCase() === 'cc trans convert to emi') {
+    return 'CC Transactions convert to EMI';
+  }
+  return name || '';
+};
+
 export const loanService = {
   getLoans(email?: string): LoanModel[] {
     const key = getUserStorageKey('fintrack_loans_list', email);
@@ -447,7 +455,12 @@ export const loanService = {
       const saved = localStorage.getItem(key);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          return parsed.map((l: LoanModel) => ({
+            ...l,
+            name: normalizeLoanTitle(l.name)
+          }));
+        }
       }
     } catch (err) {
       console.error('Failed to get loans from storage:', err);
@@ -574,12 +587,21 @@ export const loanService = {
           };
         });
 
+        const didNormalize = serverLoans.some(sl => (sl.name || '').trim().toLowerCase() === 'cc trans convert to emi');
+        const normalizedServerLoans = didNormalize
+          ? serverLoans.map(sl => ({ ...sl, name: normalizeLoanTitle(sl.name) }))
+          : serverLoans;
+
         const local = this.getLoans(email);
-        if (serverLoans.length > 0) {
-          const key = getUserStorageKey('fintrack_loans_list', email);
-          localStorage.setItem(key, JSON.stringify(serverLoans));
-          window.dispatchEvent(new CustomEvent('fintrack-loans-changed', { detail: serverLoans }));
-          return serverLoans;
+        if (normalizedServerLoans.length > 0) {
+          if (didNormalize) {
+            this.saveLoans(normalizedServerLoans, email);
+          } else {
+            const key = getUserStorageKey('fintrack_loans_list', email);
+            localStorage.setItem(key, JSON.stringify(normalizedServerLoans));
+            window.dispatchEvent(new CustomEvent('fintrack-loans-changed', { detail: normalizedServerLoans }));
+          }
+          return normalizedServerLoans;
         } else if (local.length > 0) {
           this.saveLoans(local, email);
           return local;

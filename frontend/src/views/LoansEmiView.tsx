@@ -104,7 +104,12 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       const saved = localStorage.getItem(storageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) {
+          return parsed.map((l: LoanModel) => ({
+            ...l,
+            name: (l.name || '').trim().toLowerCase() === 'cc trans convert to emi' ? 'CC Transactions convert to EMI' : l.name
+          }));
+        }
       }
     } catch {}
     if (user?.email === 'demo@fintrack.io') {
@@ -940,7 +945,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
         ? loanDueDay
         : (analysis.dueDay || (resolvedStart ? Number(resolvedStart.split('-')[2]) || 5 : 5));
 
-      const defaultCcName = loanCreditCardType === 'transaction_emi' ? 'CC Transactions Convert to EMI' : 'CC Instant Loan';
+      const defaultCcName = loanCreditCardType === 'transaction_emi' ? 'CC Transactions convert to EMI' : 'CC Instant Loan';
       const fileStemName = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim();
       const resolvedPdfName = analysis.loanName && analysis.loanName !== fileStemName ? analysis.loanName : defaultCcName;
 
