@@ -6,6 +6,7 @@ import { currencyService } from '../services/currencyService';
 
 interface LoanDurationTimelineProps {
   loans: LoanModel[];
+  section?: 'all' | 'timeline' | 'details';
 }
 
 type TimelineRange = '1Y' | '2Y' | '3Y' | '5Y' | 'ALL';
@@ -83,7 +84,9 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loans }) => {
+export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loans, section = 'all' }) => {
+  const showTimeline = section === 'all' || section === 'timeline';
+  const showDetails = section === 'all' || section === 'details';
   const [range, setRange] = useState<TimelineRange>('ALL');
   // Hovering a loan name (Y-axis or details table) highlights that loan & shows its coloured details box
   const [hoveredLoanId, setHoveredLoanId] = useState<string | null>(null);
@@ -285,8 +288,9 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
   if (loans.length === 0) return null;
 
   return (
-    <div ref={containerRef} className="ldt-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 24, width: '100%' }}>
+    <div ref={containerRef} className="ldt-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: section === 'timeline' ? 0 : 24, marginBottom: section === 'timeline' ? 20 : 0, width: '100%' }}>
       {/* 1. Loan Duration Timeline (Compact Gantt-style Straight Horizontal Lines) */}
+      {showTimeline && (
       <div className="summary-card ldt-card" style={{ padding: '16px 20px', borderRadius: 16, width: '100%', boxSizing: 'border-box' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -618,6 +622,7 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
           </div>
         </div>
       </div>
+      )}
 
       {/* Tooltip 1: Vertical Crosshair Combined Monthly EMI (inside graph hover) */}
       {crosshair && crosshairSummary && crosshairSummary.count > 0 && (
@@ -687,6 +692,7 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
       )}
 
       {/* 2. Compact Full-Width Loan Details Summary Table */}
+      {showDetails && (
       <div className="summary-card ldt-card" style={{ padding: '16px 20px', borderRadius: 16, width: '100%', boxSizing: 'border-box' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
           <div style={{ width: 32, height: 32, borderRadius: 9, background: 'rgba(99, 102, 241, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1' }}>
@@ -764,6 +770,7 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
           </table>
         </div>
       </div>
+      )}
     </div>
   );
 };

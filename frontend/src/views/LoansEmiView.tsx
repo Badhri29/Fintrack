@@ -1762,6 +1762,9 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       )}
 
       {/* Top-to-Bottom 2-Column Layout: Left (4 Compact KPIs + Active Loans), Right (Add New Loan + Always-Open Inspector) */}
+      {/* Full-Width Loan Duration Timeline at the very top above KPI cards */}
+      <LoanDurationTimeline loans={sortedLoans} section="timeline" />
+
       <div
         className="loans-top-split-layout"
         style={{ display: 'flex', gap: 20, alignItems: 'flex-start', marginBottom: 30 }}
@@ -4600,8 +4603,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
         )}
       </div>
 
-      {/* Full-Width Loan Duration Timeline (Gantt-style Chart) & Loan Details Table */}
-      <LoanDurationTimeline loans={sortedLoans} />
+      {/* Full-Width Loan Details Summary Table at bottom */}
+      <LoanDurationTimeline loans={sortedLoans} section="details" />
 
       {/* Modal: Add New Loan (Requirements 2 & 8: Name, Loan Number, Lender, Due Day, Principal, EMI, Remaining, Start Date, End Date, Description, Net Worth) */}
       {isAddLoanOpen && (
