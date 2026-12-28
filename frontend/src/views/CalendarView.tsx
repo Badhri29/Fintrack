@@ -1226,7 +1226,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   const filteredRangeDues = useMemo(() => {
     if (!filterDues) return [];
-    return rangeDues.filter(due => !due.isPaid && due.amount > 0);
+    return rangeDues.filter(due => !due.isPaid && (due.type === 'card' || due.amount > 0));
   }, [rangeDues, filterDues]);
 
   const filteredRangePlannedItems = useMemo(() => {
@@ -2448,7 +2448,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           else dActualExp += amt;
                         });
 
-                        const dayUnpaidDuesList = dayDuesList.filter(d => !d.isPaid && (Number(d.amount) || 0) > 0);
+                        const dayUnpaidDuesList = dayDuesList.filter(d => !d.isPaid && (d.type === 'card' || (Number(d.amount) || 0) > 0));
                         const dayUnpaidDuesTotal = dayUnpaidDuesList.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
                         const hasOverdueDues = dayUnpaidDuesList.some(d => d.isOverdue);
 
@@ -3242,7 +3242,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                             <div style={{ textAlign: 'right' }}>
                               <div style={{ fontSize: 13, fontWeight: 900, color: dueColor }}>
-                                -{currencyService.format(due.amount)}
+                                {due.amount > 0 ? `-${currencyService.format(due.amount)}` : currencyService.format(0)}
                               </div>
                               <div style={{ fontSize: 9.5, color: dueColor, display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end', marginTop: 2 }}>
                                 {statusText}
