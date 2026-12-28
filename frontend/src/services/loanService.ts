@@ -828,6 +828,193 @@ const normalizeLoanRecord = (l: LoanModel): { loan: LoanModel; changed: boolean 
   return { loan: next, changed };
 };
 
+const CLEAN_SEED_EMAIL = 'badhrinarayanan79@gmail.com';
+const CLEAN_SEED_ID_PREFIX = 'seed-v1-';
+
+const buildCleanSeedLoansV1 = (): LoanModel[] => {
+  const oneCardBd = buildOneCardDeepaExactBreakdown();
+  const idfc46Bd = buildIdfcLoan183478814ExactBreakdown();
+  const kirubaBd = buildKirubaFirstSwypExactBreakdown();
+  const kbTwoThirdsBd = buildKreditBeeSplitBreakdown('twoThirds');
+  const kbOneThirdBd = buildKreditBeeSplitBreakdown('oneThird');
+
+  return [
+    {
+      id: `${CLEAN_SEED_ID_PREFIX}onecard-deepa`,
+      name: 'OneCard (Deepa)',
+      lender: 'Federal Bank',
+      principal: 16646.94,
+      emiAmount: 831.08,
+      remainingAmount: 12389.52,
+      startDate: '2026-06-21',
+      endDate: '2028-05-21',
+      includeInNetWorth: false,
+      type: 'Credit Card EMI',
+      interestRate: 18,
+      tenureMonths: 24,
+      paidMonths: 7,
+      paidScheduleIndices: [1, 2, 3, 4, 5, 6, 7],
+      dueDay: 21,
+      description: 'I took out a loan to help my sister without informing my brother-in-law.',
+      status: 'active',
+      repaymentSource: 'credit_card',
+      linkedCardName: 'One Card',
+      creditCardLoanType: 'transaction_emi',
+      amortizationBreakdown: oneCardBd,
+      gstPercent: 18,
+      isForSomeoneElse: true,
+      borrowerName: 'Deepa',
+      receivedScheduleIndices: [1, 2, 3, 4, 5, 6],
+      partialReceivedMap: {}
+    },
+    {
+      id: `${CLEAN_SEED_ID_PREFIX}idfc-183478814`,
+      name: 'Personal Loan (ND)',
+      loanNumber: '183478814',
+      lender: 'IDFC FIRST Bank',
+      principal: 327006,
+      emiAmount: 9436,
+      remainingAmount: 339639,
+      startDate: '2026-03-04',
+      endDate: '2029-12-03',
+      includeInNetWorth: false,
+      type: 'Personal Loan',
+      interestRate: 17,
+      tenureMonths: 46,
+      paidMonths: 10,
+      paidScheduleIndices: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      dueDay: 3,
+      description: 'IDFC FIRST Bank personal loan (rows #1 & #2 zero-interest part payments combined into Mar 2026).',
+      status: 'active',
+      repaymentSource: 'bank',
+      amortizationBreakdown: idfc46Bd,
+      pdfScheduleFileName: 'Repayment Schedule_202222426.pdf',
+      gstPercent: 0,
+      isForSomeoneElse: true,
+      borrowerName: 'Nethaji',
+      receivedScheduleIndices: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      partialReceivedMap: {}
+    },
+    {
+      id: `${CLEAN_SEED_ID_PREFIX}idfc-kiruba`,
+      name: 'Credit Card Loan(Kiruba)',
+      loanNumber: 'LN-292816',
+      lender: 'First SWYP (EMI)',
+      principal: 59740,
+      emiAmount: 2358.44,
+      remainingAmount: 69559.44,
+      startDate: '2026-05-23',
+      endDate: '2029-04-23',
+      includeInNetWorth: false,
+      type: 'Credit Card EMI',
+      interestRate: 23.94,
+      tenureMonths: 36,
+      paidMonths: 8,
+      paidScheduleIndices: [1, 2, 3, 4, 5, 6, 7, 8],
+      dueDay: 23,
+      description: "I took a loan in my name to settle all of Kiruba's outstanding loans",
+      status: 'active',
+      repaymentSource: 'credit_card',
+      linkedCardName: 'First SWYP',
+      creditCardLoanType: 'transaction_emi',
+      amortizationBreakdown: kirubaBd,
+      gstPercent: 18,
+      isForSomeoneElse: true,
+      borrowerName: 'Kiruba',
+      receivedScheduleIndices: [1, 2, 3, 4, 5, 6, 7, 8],
+      partialReceivedMap: {}
+    },
+    {
+      id: `${CLEAN_SEED_ID_PREFIX}kb-nd-1l`,
+      name: 'Personal Loan (ND)',
+      loanNumber: 'KB260428RJFDB',
+      lender: 'KreditBee',
+      principal: 100000,
+      emiAmount: 7843,
+      remainingAmount: 62745,
+      startDate: '2026-06-08',
+      endDate: '2027-08-08',
+      includeInNetWorth: false,
+      type: 'Personal Loan',
+      interestRate: 25.25,
+      tenureMonths: 15,
+      paidMonths: 7,
+      paidScheduleIndices: [1, 2, 3, 4, 5, 6, 7],
+      dueDay: 8,
+      description: '1.5lakh loan(1 Lakh Akka ku, 50k enaku) split panitom',
+      status: 'active',
+      repaymentSource: 'bank',
+      amortizationBreakdown: kbTwoThirdsBd,
+      gstPercent: 0,
+      isForSomeoneElse: true,
+      borrowerName: 'Nethaji',
+      receivedScheduleIndices: [1, 2, 3, 4, 5, 6, 7],
+      partialReceivedMap: {}
+    },
+    {
+      id: `${CLEAN_SEED_ID_PREFIX}kb-amma-50k`,
+      name: 'Personal Loan (Amma)',
+      loanNumber: 'KB260428RJFDB',
+      lender: 'KreditBee',
+      principal: 50000,
+      emiAmount: 3922,
+      remainingAmount: 31373,
+      startDate: '2026-06-08',
+      endDate: '2027-08-08',
+      includeInNetWorth: true,
+      type: 'Personal Loan',
+      interestRate: 25.25,
+      tenureMonths: 15,
+      paidMonths: 7,
+      paidScheduleIndices: [1, 2, 3, 4, 5, 6, 7],
+      dueDay: 8,
+      description: "I gave the money to my mother for the baby's function.",
+      status: 'active',
+      repaymentSource: 'bank',
+      amortizationBreakdown: kbOneThirdBd,
+      gstPercent: 0,
+      isForSomeoneElse: false,
+      receivedScheduleIndices: [],
+      partialReceivedMap: {}
+    }
+  ];
+};
+
+const toSyncPayload = (loans: LoanModel[]) =>
+  loans.map(l => ({
+    id: l.id,
+    name: l.name,
+    loanNumber: l.loanNumber,
+    lender: l.lender,
+    principal: l.principal,
+    emiAmount: l.emiAmount,
+    remainingAmount: l.remainingAmount,
+    startDate: l.startDate,
+    endDate: l.endDate,
+    includeInNetWorth: l.includeInNetWorth,
+    type: l.type,
+    interestRate: l.interestRate,
+    tenureMonths: l.tenureMonths,
+    paidMonths: l.paidMonths,
+    paidScheduleIndicesJson: l.paidScheduleIndices ? JSON.stringify(l.paidScheduleIndices) : null,
+    dueDay: l.dueDay,
+    description: l.description,
+    status: l.status,
+    repaymentSource: l.repaymentSource,
+    linkedCardId: l.linkedCardId,
+    linkedCardName: l.linkedCardName,
+    creditCardLoanType: l.creditCardLoanType || null,
+    amortizationBreakdownJson: l.amortizationBreakdown ? JSON.stringify(l.amortizationBreakdown) : null,
+    pdfScheduleFileName: l.pdfScheduleFileName || null,
+    gstPercent: typeof l.gstPercent === 'number' ? l.gstPercent : 0,
+    isForSomeoneElse: Boolean(l.isForSomeoneElse),
+    borrowerName: l.borrowerName || null,
+    borrowerPhone: l.borrowerPhone || null,
+    borrowerNotes: l.borrowerNotes || null,
+    receivedScheduleIndicesJson: l.receivedScheduleIndices ? JSON.stringify(l.receivedScheduleIndices) : null,
+    partialReceivedMapJson: l.partialReceivedMap ? JSON.stringify(l.partialReceivedMap) : null
+  }));
+
 export const loanService = {
   getLoans(email?: string): LoanModel[] {
     const key = getUserStorageKey('fintrack_loans_list', email);
@@ -964,6 +1151,30 @@ export const loanService = {
           };
         });
 
+        const emailLower = (email || '').trim().toLowerCase();
+        const hasCleanSeedOnServer = serverLoans.some(sl => (sl.id || '').startsWith(CLEAN_SEED_ID_PREFIX));
+
+        // One-time clean reset for badhrinarayanan79@gmail.com to wipe stale/duplicate DB rows
+        // and seed ONLY the 5 PDF-verified loans straight into MySQL DB (cross-device single source of truth).
+        // Once any `seed-v1-*` row exists on the server, this NEVER runs again.
+        if (emailLower === CLEAN_SEED_EMAIL && !hasCleanSeedOnServer) {
+          const cleanLoans = buildCleanSeedLoansV1();
+          const key = getUserStorageKey('fintrack_loans_list', email);
+          const backupKey = getUserStorageKey('fintrack_loans_backup', email);
+          try {
+            const prevRaw = localStorage.getItem(key);
+            if (prevRaw) localStorage.setItem(backupKey, prevRaw);
+            localStorage.setItem(key, JSON.stringify(cleanLoans));
+          } catch {}
+          window.dispatchEvent(new CustomEvent('fintrack-loans-changed', { detail: cleanLoans }));
+          try {
+            await api.post('/loans/sync', toSyncPayload(cleanLoans));
+          } catch (syncErr: any) {
+            console.error('Failed to sync clean seed loans to backend DB:', syncErr?.response?.status, syncErr?.response?.data || syncErr?.message);
+          }
+          return cleanLoans;
+        }
+
         let didNormalize = false;
         const normalizedServerLoans = serverLoans.map(sl => {
           const resNorm = normalizeLoanRecord(sl);
@@ -971,12 +1182,17 @@ export const loanService = {
           return resNorm.loan;
         });
 
+        const key = getUserStorageKey('fintrack_loans_list', email);
+        const backupKey = getUserStorageKey('fintrack_loans_backup', email);
         const local = this.getLoans(email);
         if (normalizedServerLoans.length > 0) {
+          try {
+            const prevRaw = localStorage.getItem(key);
+            if (prevRaw) localStorage.setItem(backupKey, prevRaw);
+          } catch {}
           if (didNormalize) {
             this.saveLoans(normalizedServerLoans, email);
           } else {
-            const key = getUserStorageKey('fintrack_loans_list', email);
             localStorage.setItem(key, JSON.stringify(normalizedServerLoans));
             window.dispatchEvent(new CustomEvent('fintrack-loans-changed', { detail: normalizedServerLoans }));
           }
