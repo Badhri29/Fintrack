@@ -100,6 +100,15 @@ export const AiChatWidget: React.FC = () => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // Preload browser speech voices so Chrome selects the natural Google Tamil voice on the first reply
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.getVoices();
+    const onVoices = () => window.speechSynthesis.getVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', onVoices);
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', onVoices);
+  }, []);
+
   const speakTamil = (text: string) => {
     if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
@@ -108,10 +117,15 @@ export const AiChatWidget: React.FC = () => {
       if (!clean) return;
       const utter = new SpeechSynthesisUtterance(clean);
       utter.lang = 'ta-IN';
-      utter.rate = 0.98;
+      utter.rate = 1.24; // Snappy, fluent conversational pace (not slow/robotic)
+      utter.pitch = 1.03;
       const voices = window.speechSynthesis.getVoices();
-      const tamilVoice = voices.find(v => v.lang.toLowerCase().startsWith('ta'));
-      if (tamilVoice) utter.voice = tamilVoice;
+      const tamilVoices = voices.filter(v => v.lang.toLowerCase().startsWith('ta'));
+      // Prefer Google / Natural / Neural Tamil voice if available for fluent speech
+      const bestVoice =
+        tamilVoices.find(v => /google|natural|neural|online/i.test(v.name)) ||
+        tamilVoices[0];
+      if (bestVoice) utter.voice = bestVoice;
       window.speechSynthesis.speak(utter);
     } catch {}
   };
