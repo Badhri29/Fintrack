@@ -3268,7 +3268,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               padding: '8px 12px',
                               display: 'flex',
                               flexDirection: 'column',
-                              gap: 6
+                              gap: 6,
+                              maxHeight: 240,
+                              overflowY: 'auto',
+                              overscrollBehavior: 'contain'
                             }}
                           >
                             {breakdown.length === 0 ? (
