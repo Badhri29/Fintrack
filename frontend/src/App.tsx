@@ -18,6 +18,7 @@ import { TempPasswordResetModal } from './components/TempPasswordResetModal';
 import { CurrencyOnboardingModal } from './components/CurrencyOnboardingModal';
 import { InactivityTracker } from './components/InactivityTracker';
 import { ToastNotification, showToast } from './components/ToastNotification';
+import { AiChatWidget } from './components/AiChatWidget';
 import { GlobalDueTicker } from './components/GlobalDueTicker';
 import { AccountLockedScreen } from './components/AccountLockedScreen';
 import { AppTourModal } from './components/AppTourModal';
@@ -709,6 +710,7 @@ function AppContent() {
       />
       <InactivityTracker />
       <ToastNotification />
+      <AiChatWidget />
     </div>
   );
 }

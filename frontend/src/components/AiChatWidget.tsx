@@ -1,0 +1,625 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Bot, Send, X, Trash2, CheckCircle2, Sparkles } from 'lucide-react';
+import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { categoryService } from '../services/categoryService';
+import { loanService, calculateLoanEMIs, generateEmiSchedule } from '../services/loanService';
+import { cardService } from '../services/cardService';
+import { bankAccountService } from '../services/bankAccountService';
+import { currencyService } from '../services/currencyService';
+
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'model';
+  text: string;
+  badge?: string;
+  isError?: boolean;
+}
+
+const getTodayLocalIso = () => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const QUICK_PROMPTS = [
+  'This month spending?',
+  'My active loans?',
+  'Spent 250 on lunch via UPI'
+];
+
+export const AiChatWidget: React.FC = () => {
+  const { user } = useAuth();
+  const isViewOnly = Boolean((user as any)?.isViewOnly || (user as any)?.accessLevel === 'view_only');
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, busy, open]);
+
+  useEffect(() => {
+    if (open) {
+      setTimeout(() => inputRef.current?.focus(), 100);
+    }
+  }, [open]);
+
+  const buildLiveContext = async () => {
+    const today = getTodayLocalIso();
+    const now = new Date();
+    const curYear = now.getFullYear();
+    const curMonth = now.getMonth() + 1;
+
+    let txs: any[] = [];
+    try {
+      const res = await api.get('/transactions');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        txs = res.data.data;
+      }
+    } catch {}
+
+    let monthIncome = 0;
+    let monthExpense = 0;
+    let monthSavings = 0;
+    const monthExpenseByCategory: Record<string, number> = {};
+
+    txs.forEach(t => {
+      const d = String(t.date || '').slice(0, 10);
+      const [y, m] = d.split('-').map(Number);
+      const amt = Number(t.amount) || 0;
+      if (y === curYear && m === curMonth) {
+        if (t.type === 'income') monthIncome += amt;
+        else if (t.type === 'savings') monthSavings += amt;
+        else {
+          monthExpense += amt;
+          const cat = String(t.category || 'Other');
+          monthExpenseByCategory[cat] = (monthExpenseByCategory[cat] || 0) + amt;
+        }
+      }
+    });
+
+    const recentTransactions = [...txs]
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+      .slice(0, 25)
+      .map(t => ({
+        date: String(t.date || '').slice(0, 10),
+        type: t.type,
+        category: t.category,
+        subcategory: t.subcategory,
+        amount: Number(t.amount) || 0,
+        paymentMode: t.paymentMode,
+        card: t.card || undefined,
+        description: t.description || ''
+      }));
+
+    const categories = categoryService.getCachedCategoriesByType(user?.email);
+    const loans = loanService.getLoans(user?.email)
+      .filter(l => l.status !== 'closed')
+      .map(l => {
+        const m = calculateLoanEMIs(l);
+        const sch = generateEmiSchedule(l, m);
+        const next = sch.find(s => s.status !== 'paid');
+        return {
+          id: l.id,
+          name: l.name,
+          lender: l.lender,
+          isMyLoan: l.includeInNetWorth !== false,
+          repaymentSource: l.repaymentSource || 'bank',
+          linkedCardName: l.linkedCardName || null,
+          dueDay: l.dueDay || 5,
+          nextEmi: next ? (next.emiAmount || m.emi) : m.emi,
+          nextEmiIndex: next?.index ?? null,
+          remainingAmount: m.remaining,
+          remainingEmis: m.remainingEmis
+        };
+      });
+
+    const cards = cardService.getCards(user?.email).map(c => ({
+      id: c.id,
+      name: c.name,
+      bank: c.bank,
+      limit: c.limit,
+      dueDay: c.dueDay,
+      billingDay: c.billingDay,
+      last4: c.last4
+    }));
+
+    return {
+      today,
+      currentMonthSummary: {
+        year: curYear,
+        month: curMonth,
+        income: Math.round(monthIncome),
+        expense: Math.round(monthExpense),
+        savings: Math.round(monthSavings),
+        expenseByCategory: monthExpenseByCategory
+      },
+      categories,
+      loans,
+      cards,
+      recentTransactions
+    };
+  };
+
+  const executeAction = async (action: any): Promise<string | undefined> => {
+    if (!action || typeof action !== 'object') return undefined;
+    if (isViewOnly) {
+      return 'View-only mode: action not saved.';
+    }
+
+    const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+    if (action.type === 'add_transaction') {
+      const amount = Number(action.amount) || 0;
+      if (amount <= 0) return undefined;
+
+      const txType: 'expense' | 'income' | 'savings' =
+        action.txType === 'income' || action.txType === 'savings' ? action.txType : 'expense';
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(String(action.date || '')) ? String(action.date) : getTodayLocalIso();
+      const paymentMode = String(action.paymentMode || 'upi').toLowerCase();
+      const category = String(action.category || 'Other').trim();
+      const subcategory = String(action.subcategory || 'General').trim();
+      const description = String(action.description || `${category} - ${subcategory}`).trim();
+
+      const payload = {
+        date,
+        type: txType,
+        category,
+        subcategory,
+        amount: Math.round(amount * 100) / 100,
+        paymentMode,
+        card: paymentMode === 'credit' ? (action.card || null) : null,
+        description
+      };
+
+      const res = await api.post('/transactions', payload);
+      if (res.data?.success) {
+        bankAccountService.applyTransactionImpact(payload, false, user?.email);
+        cardService.applyTransactionImpact(payload, false, user?.email);
+        window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
+        return `Saved ${txType.toUpperCase()}: ${currencyService.format(payload.amount)} • ${category} (${subcategory})`;
+      }
+    }
+
+    if (action.type === 'pay_loan_emi') {
+      const allLoans = loanService.getLoans(user?.email);
+      const loan =
+        allLoans.find(l => l.id === action.loanId) ||
+        allLoans.find(l => action.loanName && norm(l.name) === norm(String(action.loanName)));
+      if (!loan) return 'Matching loan not found.';
+
+      const metrics = calculateLoanEMIs(loan);
+      const schedule = generateEmiSchedule(loan, metrics);
+      const next = schedule.find(s => s.status !== 'paid');
+      const amount = Number(action.amount) > 0 ? Number(action.amount) : (next?.emiAmount || metrics.emi);
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(String(action.date || '')) ? String(action.date) : getTodayLocalIso();
+      const rawPm = String(action.paymentMode || 'upi').toLowerCase();
+      const paymentMode = rawPm === 'credit' || rawPm === 'credit_card' ? 'upi' : rawPm;
+
+      // Resolve "Loan & Emi" category (case-insensitive) and lender subcategory
+      const expenseCats = categoryService.getCachedCategoriesByType(user?.email)?.expense || {};
+      let resolvedCategory = Object.keys(expenseCats).find(k => {
+        const nk = norm(k);
+        return nk === 'loan & emi' || nk === 'loan and emi' || nk === 'loans & emis' || nk === 'loans & emi' || nk === 'loan & emis';
+      });
+      if (!resolvedCategory) {
+        resolvedCategory = 'Loan & Emi';
+        try {
+          await categoryService.addCategory(resolvedCategory, 'expense', user?.email);
+        } catch {}
+      }
+
+      const lenderName = (loan.lender || loan.name || 'Loan EMI').trim();
+      const existingSubs = expenseCats[resolvedCategory] || [];
+      let resolvedSubcategory = existingSubs.find(s => norm(s) === norm(lenderName));
+      if (!resolvedSubcategory) {
+        resolvedSubcategory = lenderName;
+        try {
+          await categoryService.addSubcategory(undefined, resolvedCategory, resolvedSubcategory, 'expense', user?.email);
+        } catch {}
+      }
+
+      const payload = {
+        date,
+        type: 'expense',
+        category: resolvedCategory,
+        subcategory: resolvedSubcategory,
+        amount: Math.round(amount * 100) / 100,
+        paymentMode,
+        description: `EMI payment for ${loan.name} (${loan.lender})`
+      };
+
+      const res = await api.post('/transactions', payload);
+      if (res.data?.success) {
+        bankAccountService.applyTransactionImpact(payload, false, user?.email);
+        loanService.markNextEmiPaid(loan.id, user?.email);
+        window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
+        return `EMI Paid: ${loan.name} • ${currencyService.format(payload.amount)} (${resolvedCategory} → ${resolvedSubcategory})`;
+      }
+    }
+
+    return undefined;
+  };
+
+  const handleSend = async (rawText?: string) => {
+    const text = (rawText ?? input).trim();
+    if (!text || busy) return;
+
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text
+    };
+    const prevHistory = messages.slice(-8).map(m => ({ role: m.role, text: m.text }));
+    setMessages(prev => [...prev, userMsg]);
+    setInput('');
+    setBusy(true);
+
+    try {
+      const context = await buildLiveContext();
+      const res = await api.post('/ai/chat', {
+        message: text,
+        history: prevHistory,
+        context
+      }, { timeout: 30000 });
+
+      const data = res.data?.data;
+      const reply = String(data?.reply || 'Done!').trim();
+      let badge: string | undefined;
+
+      if (data?.action) {
+        badge = await executeAction(data.action);
+      }
+
+      setMessages(prev => [
+        ...prev,
+        { id: `m-${Date.now()}`, role: 'model', text: reply, badge }
+      ]);
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'AI chat failed. Please try again.';
+      setMessages(prev => [
+        ...prev,
+        { id: `e-${Date.now()}`, role: 'model', text: msg, isError: true }
+      ]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!user) return null;
+
+  return (
+    <>
+      {/* Chat Panel */}
+      {open && (
+        <div
+          style={{
+            position: 'fixed',
+            right: 22,
+            bottom: 88,
+            width: 370,
+            maxWidth: 'calc(100vw - 24px)',
+            height: 495,
+            maxHeight: 'calc(100vh - 115px)',
+            borderRadius: 20,
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border-color)',
+            boxShadow: '0 22px 60px rgba(0, 0, 0, 0.38)',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            zIndex: 960
+          }}
+        >
+          {/* Header */}
+          <div
+            style={{
+              padding: '12px 14px',
+              background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+              color: '#FFFFFF',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexShrink: 0
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <div
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: '50%',
+                  background: 'rgba(255, 255, 255, 0.2)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <Bot size={19} />
+              </div>
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 800, lineHeight: 1.1 }}>FinTrack AI</div>
+                <div style={{ fontSize: 10.5, opacity: 0.9, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#34D399' }} />
+                  Live • Gemini Assistant
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setMessages([])}
+                  title="Clear chat"
+                  style={{
+                    background: 'rgba(255,255,255,0.16)',
+                    border: 'none',
+                    color: '#FFF',
+                    width: 28,
+                    height: 28,
+                    borderRadius: 8,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                title="Close"
+                style={{
+                  background: 'rgba(255,255,255,0.16)',
+                  border: 'none',
+                  color: '#FFF',
+                  width: 28,
+                  height: 28,
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </div>
+
+          {/* Messages Body */}
+          <div
+            ref={scrollRef}
+            style={{
+              flex: 1,
+              overflowY: 'auto',
+              padding: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+              background: 'var(--bg-primary)'
+            }}
+          >
+            {messages.length === 0 ? (
+              <div style={{ margin: 'auto 0', textAlign: 'center', padding: '12px 8px' }}>
+                <div
+                  style={{
+                    width: 50,
+                    height: 50,
+                    borderRadius: '50%',
+                    background: 'rgba(99, 102, 241, 0.14)',
+                    color: '#6366F1',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: 10
+                  }}
+                >
+                  <Sparkles size={22} />
+                </div>
+                <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)', marginBottom: 4 }}>
+                  Ask or Record in Tamil / English
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 14, lineHeight: 1.45 }}>
+                  “Innaiku lunch ku 250 spend pannen”, “KreditBee EMI paid”, or “This month spending?”
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
+                  {QUICK_PROMPTS.map(p => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => handleSend(p)}
+                      style={{
+                        padding: '5px 10px',
+                        borderRadius: 999,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        background: 'var(--bg-secondary)',
+                        border: '1px solid var(--border-color)',
+                        color: 'var(--text-primary)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              messages.map(m => (
+                <div
+                  key={m.id}
+                  style={{
+                    alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
+                    maxWidth: '86%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: '9px 12px',
+                      borderRadius: m.role === 'user' ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+                      background: m.role === 'user'
+                        ? 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)'
+                        : m.isError
+                        ? 'rgba(239, 68, 68, 0.12)'
+                        : 'var(--bg-card)',
+                      color: m.role === 'user' ? '#FFFFFF' : m.isError ? '#EF4444' : 'var(--text-primary)',
+                      border: m.role === 'user'
+                        ? 'none'
+                        : m.isError
+                        ? '1px solid rgba(239, 68, 68, 0.35)'
+                        : '1px solid var(--border-color)',
+                      fontSize: 12.5,
+                      lineHeight: 1.45,
+                      whiteSpace: 'pre-wrap'
+                    }}
+                  >
+                    {m.text}
+                  </div>
+                  {m.badge && (
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '4px 8px',
+                        borderRadius: 8,
+                        background: 'rgba(16, 185, 129, 0.12)',
+                        border: '1px solid rgba(16, 185, 129, 0.3)',
+                        color: '#10B981',
+                        fontSize: 10.5,
+                        fontWeight: 700
+                      }}
+                    >
+                      <CheckCircle2 size={12} />
+                      <span>{m.badge}</span>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+            {busy && (
+              <div
+                style={{
+                  alignSelf: 'flex-start',
+                  padding: '8px 12px',
+                  borderRadius: '14px 14px 14px 4px',
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--border-color)',
+                  color: 'var(--text-muted)',
+                  fontSize: 11.5,
+                  fontWeight: 600
+                }}
+              >
+                Thinking...
+              </div>
+            )}
+          </div>
+
+          {/* Input Footer */}
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              handleSend();
+            }}
+            style={{
+              padding: '10px 12px',
+              borderTop: '1px solid var(--border-color)',
+              background: 'var(--bg-card)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              flexShrink: 0
+            }}
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              placeholder="Message FinTrack AI..."
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              disabled={busy}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                padding: '9px 12px',
+                borderRadius: 999,
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-secondary)',
+                color: 'var(--text-primary)',
+                fontSize: 12.5,
+                outline: 'none'
+              }}
+            />
+            <button
+              type="submit"
+              disabled={busy || !input.trim()}
+              title="Send"
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: '50%',
+                border: 'none',
+                background: busy || !input.trim()
+                  ? 'var(--bg-secondary)'
+                  : 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+                color: busy || !input.trim() ? 'var(--text-muted)' : '#FFFFFF',
+                cursor: busy || !input.trim() ? 'not-allowed' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}
+            >
+              <Send size={15} />
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Floating Circular Robot Button */}
+      <button
+        type="button"
+        onClick={() => setOpen(prev => !prev)}
+        title="FinTrack AI Assistant"
+        aria-label="Open FinTrack AI chat"
+        style={{
+          position: 'fixed',
+          right: 22,
+          bottom: 22,
+          width: 56,
+          height: 56,
+          borderRadius: '50%',
+          border: '2px solid rgba(255, 255, 255, 0.25)',
+          background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+          color: '#FFFFFF',
+          boxShadow: '0 10px 28px rgba(79, 70, 229, 0.45)',
+          cursor: 'pointer',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 960,
+          transition: 'transform 0.18s ease, box-shadow 0.18s ease'
+        }}
+        onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.07)'; }}
+        onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; }}
+      >
+        {open ? <X size={24} /> : <Bot size={26} />}
+      </button>
+    </>
+  );
+};
