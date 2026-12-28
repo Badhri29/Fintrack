@@ -106,17 +106,29 @@ export const AiChatWidget: React.FC = () => {
       .map(l => {
         const m = calculateLoanEMIs(l);
         const sch = generateEmiSchedule(l, m);
-        const next = sch.find(s => s.status !== 'paid');
+        const cur = sch.find(s => s.isCurrentMonth);
+        const nextUnpaid = sch.find(s => s.status !== 'paid');
+        const nextDueMonth = nextUnpaid ? `${nextUnpaid.monthName} ${nextUnpaid.year}` : null;
         return {
           id: l.id,
           name: l.name,
           lender: l.lender,
           isMyLoan: l.includeInNetWorth !== false,
+          isForSomeoneElse: Boolean(l.isForSomeoneElse),
+          borrowerName: l.borrowerName || null,
           repaymentSource: l.repaymentSource || 'bank',
           linkedCardName: l.linkedCardName || null,
           dueDay: l.dueDay || 5,
-          nextEmi: next ? (next.emiAmount || m.emi) : m.emi,
-          nextEmiIndex: next?.index ?? null,
+          currentMonthLabel: cur ? `${cur.monthName} ${cur.year}` : null,
+          currentMonthEmiStatus: cur ? cur.status : 'none',
+          currentMonthEmiAmount: cur ? (cur.emiAmount || m.emi) : 0,
+          currentMonthReceivedStatus: cur?.receivedStatus || null,
+          nextUnpaidDate: nextUnpaid?.dateStr || null,
+          nextUnpaidMonth: nextDueMonth,
+          nextEmi: nextUnpaid ? (nextUnpaid.emiAmount || m.emi) : 0,
+          nextEmiIndex: nextUnpaid?.index ?? null,
+          completedEmis: m.completedEmis,
+          totalEmis: m.totalEmis,
           remainingAmount: m.remaining,
           remainingEmis: m.remainingEmis
         };

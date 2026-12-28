@@ -83,6 +83,9 @@ public class GeminiVisionService {
                 + "    \"date\": \"YYYY-MM-DD\" (default to context.today),\n"
                 + "    \"paymentMode\": \"upi\" | \"cash\" | \"bank_transfer\" | \"debit\" (NEVER credit)\n"
                 + "  }\n"
+                + "- When the user asks about THIS month's paid or unpaid loan EMIs, STRICTLY check loan.currentMonthEmiStatus ('paid' vs 'pending'). "
+                + "NEVER report a loan whose currentMonthEmiStatus is 'paid' as unpaid for this month! "
+                + "Always use loan.nextUnpaidMonth and loan.nextUnpaidDate when stating when the next unpaid EMI is due.\n"
                 + "- If an amount is missing for a transaction action, ask for the amount instead and set \"action\": null.\n"
                 + "- Keep \"reply\" concise (1 to 4 short lines).";
 
