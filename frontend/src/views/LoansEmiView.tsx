@@ -123,18 +123,6 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   }, [initialLoanId, onClearInitialLoanId]);
 
   // Sorting state for active loan cards
-  
-  // Format Toolbar Helpers for Rich Description
-  const insertFormatting = (
-    currentText: string,
-    setText: (s: string) => void,
-    tagOpen: string,
-    tagClose: string,
-    sampleText: string = 'text'
-  ) => {
-    setText(currentText ? `${currentText} ${tagOpen}${sampleText}${tagClose}` : `${tagOpen}${sampleText}${tagClose}`);
-  };
-
   const [loanSortOption, setLoanSortOption] = useState<string>('latest');
   const [loanTitleLenderFilter, setLoanTitleLenderFilter] = useState<string>('');
   const [loanLenderSelect, setLoanLenderSelect] = useState<string>('all');
@@ -5920,65 +5908,19 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 </span>
               </div>
 
-              {/* Row 5: Description with Bold & Colors Toolbar */}
+              {/* Row 5: Simple Description Field */}
               <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    DESCRIPTION / PURPOSE (SUPPORTS BOLD & COLORS)
-                  </label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <button
-                      type="button"
-                      onClick={() => insertFormatting(editDescription, setEditDescription, '<b>', '</b>', 'Important')}
-                      title="Insert Bold Text"
-                      style={{ padding: '2px 8px', borderRadius: 4, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontWeight: 800, fontSize: 11, cursor: 'pointer' }}
-                    >
-                      B
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => insertFormatting(editDescription, setEditDescription, '<span style="color: #38BDF8">', '</span>', 'Blue')}
-                      title="Insert Sky Blue Text"
-                      style={{ width: 18, height: 18, borderRadius: '50%', background: '#38BDF8', border: 'none', cursor: 'pointer' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => insertFormatting(editDescription, setEditDescription, '<span style="color: #34D399">', '</span>', 'Green')}
-                      title="Insert Emerald Green Text"
-                      style={{ width: 18, height: 18, borderRadius: '50%', background: '#34D399', border: 'none', cursor: 'pointer' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => insertFormatting(editDescription, setEditDescription, '<span style="color: #FBBF24">', '</span>', 'Amber')}
-                      title="Insert Amber Gold Text"
-                      style={{ width: 18, height: 18, borderRadius: '50%', background: '#FBBF24', border: 'none', cursor: 'pointer' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => insertFormatting(editDescription, setEditDescription, '<span style="color: #F87171">', '</span>', 'Red')}
-                      title="Insert Rose Red Text"
-                      style={{ width: 18, height: 18, borderRadius: '50%', background: '#F87171', border: 'none', cursor: 'pointer' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => insertFormatting(editDescription, setEditDescription, '<span style="color: #A78BFA">', '</span>', 'Purple')}
-                      title="Insert Purple Text"
-                      style={{ width: 18, height: 18, borderRadius: '50%', background: '#A78BFA', border: 'none', cursor: 'pointer' }}
-                    />
-                  </div>
-                </div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  DESCRIPTION / PURPOSE
+                </label>
                 <textarea
                   rows={2}
+                  placeholder="Enter description or purpose..."
                   value={editDescription}
                   onChange={e => setEditDescription(e.target.value)}
                   className="modal-input"
                   style={{ resize: 'vertical' }}
                 />
-                {editDescription && (
-                  <div style={{ marginTop: 4, padding: '4px 8px', background: 'rgba(255,255,255,0.03)', borderRadius: 6, fontSize: 11, color: 'var(--text-muted)' }}>
-                    Preview: {renderFormattedDescription(editDescription)}
-                  </div>
-                )}
               </div>
 
               {/* Repayment Source in Edit Modal */}
