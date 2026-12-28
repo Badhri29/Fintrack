@@ -448,10 +448,11 @@ const computeDuesForMonth = (
       }
     });
 
-    // Include any active linked loan EMIs on this credit card for this viewed month
+  // Include any active linked "My Loan" EMIs on this credit card for this viewed month
     let linkedLoanEmisInMonth = 0;
     loanSchedules.forEach(({ loan, scheduleMap }) => {
       if (loan.repaymentSource !== 'credit_card') return;
+      if (loan.includeInNetWorth === false) return;
       const matchesCard = loan.linkedCardId === card.id ||
         (loan.linkedCardName && loan.linkedCardName.toLowerCase().trim() === cleanCardName) ||
         (loan.lender && cleanCardName.includes(loan.lender.toLowerCase().trim()));
@@ -476,13 +477,9 @@ const computeDuesForMonth = (
       cardDueAmount = monthSpend + linkedLoanEmisInMonth;
     }
 
-    // STRICT USER REQUIREMENT: Only display if credit card due > 0
-    if (cardDueAmount <= 0) {
-      return;
-    }
-
-    const isOverdue = isPastMonth || (isViewingCurrentMonth && dueDay < todayD);
-    const isDueToday = isViewingCurrentMonth && dueDay === todayD;
+    // Show every credit card due date & amount — including ₹0 when nothing is due
+    const isOverdue = cardDueAmount > 0 && (isPastMonth || (isViewingCurrentMonth && dueDay < todayD));
+    const isDueToday = cardDueAmount > 0 && isViewingCurrentMonth && dueDay === todayD;
     const isUpcoming = isFutureMonth || (isViewingCurrentMonth && dueDay > todayD);
 
     const dueItem: DueItem = {
@@ -504,13 +501,12 @@ const computeDuesForMonth = (
     duesByDay[dueDay].push(dueItem);
   });
 
-  // 2. Loans dues (Strictly EXCLUDE credit_card repayment loans & hide paid amounts)
+  // 2. Loans dues (hide paid amounts; when showAllLoansInCalendar is true, show all stored loans)
   loanSchedules.forEach(({ loan, dueDay, scheduleMap }) => {
     const monthItem = scheduleMap.get(`${year}-${month}`);
     if (!monthItem) return;
 
     const isPaid = monthItem.status === 'paid';
-    // STRICT USER REQUIREMENT: Only show the Due amount, and the Paid amount is not displayed!
     if (isPaid || monthItem.emiAmount <= 0) return;
 
     const isOverdue = isPastMonth || (isViewingCurrentMonth && dueDay < todayD);
@@ -705,6 +701,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   // Top 4 Category Filters: Income, Expense, Savings, Credit Card & Loan EMI (all enabled by default)
   const [filterIncome, setFilterIncome] = useState<boolean>(true);
+  const [showAllLoansInCalendar, setShowAllLoansInCalendar] = useState<boolean>(false);
   const [filterExpense, setFilterExpense] = useState<boolean>(true);
   const [filterSavings, setFilterSavings] = useState<boolean>(true);
   const [filterDues, setFilterDues] = useState<boolean>(true);
@@ -907,9 +904,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   };
 
   // Precomputed Loan EMI schedules for zero-overhead dues calculation
+  // Toggle ON -> ALL stored active loans (My Loan + Not My Loan, bank + credit card)
+  // Toggle OFF (default) -> ONLY My Loans (includeInNetWorth !== false) excluding credit_card (shown inside CC bill)
   const precomputedLoanSchedules = useMemo<PrecomputedLoanSchedule[]>(() => {
     return loans
-      .filter(loan => loan.status !== 'closed' && loan.repaymentSource !== 'credit_card')
+      .filter(loan => {
+        if (loan.status === 'closed') return false;
+        if (showAllLoansInCalendar) return true;
+        return loan.includeInNetWorth !== false && loan.repaymentSource !== 'credit_card';
+      })
       .map(loan => {
         const dueDay = Number(loan.dueDay) || 5;
         const metrics = calculateLoanEMIs(loan);
@@ -924,7 +927,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         });
         return { loan, dueDay, scheduleMap };
       });
-  }, [loans]);
+  }, [loans, showAllLoansInCalendar]);
 
   // Cached planned/expected budget items for all selected years
   const plannedItemsCache = useMemo(() => {
@@ -1626,6 +1629,27 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             >
               <CalendarDays size={12} />
               <span>Today</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAllLoansInCalendar(prev => !prev)}
+              title={showAllLoansInCalendar ? 'Showing all stored loans on calendar (click for My Loans only)' : 'Showing My Loans only (click to show all stored loans)'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '3px 9px',
+                borderRadius: 7,
+                border: showAllLoansInCalendar ? '1.5px solid rgba(16, 185, 129, 0.5)' : '1px solid var(--border-color)',
+                background: showAllLoansInCalendar ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-secondary)',
+                color: showAllLoansInCalendar ? '#10B981' : 'var(--text-secondary)',
+                fontSize: 11,
+                fontWeight: 700,
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <span>{showAllLoansInCalendar ? 'All Loans: ON' : 'My Loans Only'}</span>
             </button>
           </div>
         </div>
