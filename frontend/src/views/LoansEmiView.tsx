@@ -4716,7 +4716,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       </div>
 
       {/* Full-Width Loan Details Summary Table at bottom */}
-      <LoanDurationTimeline loans={sortedLoans} section="details" />
+      <LoanDurationTimeline loans={loans} section="details" />
 
       {/* Modal: Add New Loan (Requirements 2 & 8: Name, Loan Number, Lender, Due Day, Principal, EMI, Remaining, Start Date, End Date, Description, Net Worth) */}
       {isAddLoanOpen && (
