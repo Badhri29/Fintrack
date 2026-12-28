@@ -123,6 +123,20 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   }, [initialLoanId, onClearInitialLoanId]);
 
   // Sorting state for active loan cards
+  const scrollToInspectorMonth = (scope: 'combined' | 'single', target: 'current' | 'next') => {
+    const el = document.querySelector<HTMLElement>(`[data-schedule-anchor="${scope}-${target}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const prevOutline = el.style.outline;
+    const prevShadow = el.style.boxShadow;
+    el.style.outline = '2px solid #6366F1';
+    el.style.boxShadow = '0 0 0 4px rgba(99, 102, 241, 0.22)';
+    window.setTimeout(() => {
+      el.style.outline = prevOutline;
+      el.style.boxShadow = prevShadow;
+    }, 1200);
+  };
+
   const [loanSortOption, setLoanSortOption] = useState<string>('latest');
   const [loanTitleLenderFilter, setLoanTitleLenderFilter] = useState<string>('');
   const [loanLenderSelect, setLoanLenderSelect] = useState<string>('all');
@@ -2831,7 +2845,14 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                           Current &amp; Next Month Status
                         </div>
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                          <div style={{ minWidth: 0, padding: '8px 10px', borderRadius: 10, background: isCurPaid ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)', border: isCurPaid ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(245, 158, 11, 0.25)' }}>
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => curRow && scrollToInspectorMonth('combined', 'current')}
+                            onKeyDown={e => { if (curRow && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); scrollToInspectorMonth('combined', 'current'); } }}
+                            title={curRow ? `Jump to ${curShort} in schedule` : undefined}
+                            style={{ minWidth: 0, padding: '8px 10px', borderRadius: 10, background: isCurPaid ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)', border: isCurPaid ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(245, 158, 11, 0.25)', cursor: curRow ? 'pointer' : 'default', transition: 'transform 0.12s ease' }}
+                          >
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                               <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-primary)' }}>{curShort}</span>
                               <span style={{ fontSize: 9.5, fontWeight: 800, color: isCurPaid ? '#10B981' : '#F59E0B' }}>
@@ -2842,7 +2863,14 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               <strong style={{ fontSize: 11, color: '#6366F1' }}>{currencyService.format(curRow?.emiAmount ?? combinedInspectorData.emi)}</strong>
                             </div>
                           </div>
-                          <div style={{ minWidth: 0, padding: '8px 10px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => nextRow && scrollToInspectorMonth('combined', 'next')}
+                            onKeyDown={e => { if (nextRow && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); scrollToInspectorMonth('combined', 'next'); } }}
+                            title={nextRow ? `Jump to ${nextShort} in schedule` : undefined}
+                            style={{ minWidth: 0, padding: '8px 10px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', cursor: nextRow ? 'pointer' : 'default', transition: 'transform 0.12s ease' }}
+                          >
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                               <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-secondary)' }}>{nextShort}</span>
                               <span style={{ fontSize: 9.5, fontWeight: 700, color: '#6366F1' }}>Upcoming</span>
@@ -2867,6 +2895,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       {combinedInspectorData.schedule.map(s => (
                         <div
                           key={s.monthKey}
+                          data-schedule-anchor={s.isCurrentMonth ? 'combined-current' : s.isNextMonth ? 'combined-next' : undefined}
                           style={{
                             display: 'flex',
                             alignItems: 'center',
@@ -2876,7 +2905,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                             borderRadius: 8,
                             background: s.isCurrentMonth ? 'rgba(99, 102, 241, 0.1)' : 'var(--bg-secondary)',
                             border: s.isCurrentMonth ? '1px solid rgba(99, 102, 241, 0.3)' : '1px solid var(--border-color)',
-                            fontSize: 11
+                            fontSize: 11,
+                            transition: 'outline 0.2s ease, box-shadow 0.2s ease'
                           }}
                         >
                           <div style={{ minWidth: 0, flex: 1 }}>
@@ -3162,12 +3192,20 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     const diffDays = dueDay - now.getDate();
 
                     const currentItem = selectedLoanSchedule.find(s => s.isCurrentMonth);
+                    const nextItem = selectedLoanSchedule.find(s => s.isNextMonth);
                     const isCurrentPaid = currentItem ? currentItem.status === 'paid' : selectedLoanMetrics.isClosed;
 
                     return (
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                         {/* Current Month Box (Left) */}
-                        <div style={{ minWidth: 0, padding: '8px 10px', borderRadius: 10, background: isCurrentPaid ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)', border: isCurrentPaid ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(245, 158, 11, 0.25)' }}>
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => currentItem && scrollToInspectorMonth('single', 'current')}
+                          onKeyDown={e => { if (currentItem && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); scrollToInspectorMonth('single', 'current'); } }}
+                          title={currentItem ? `Jump to ${currentMonthShort} in schedule` : undefined}
+                          style={{ minWidth: 0, padding: '8px 10px', borderRadius: 10, background: isCurrentPaid ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)', border: isCurrentPaid ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(245, 158, 11, 0.25)', cursor: currentItem ? 'pointer' : 'default', transition: 'transform 0.12s ease' }}
+                        >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                             <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {currentMonthShort}
@@ -3189,7 +3227,14 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         </div>
 
                         {/* Next Month Box (Right) */}
-                        <div style={{ minWidth: 0, padding: '8px 10px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => nextItem && scrollToInspectorMonth('single', 'next')}
+                          onKeyDown={e => { if (nextItem && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); scrollToInspectorMonth('single', 'next'); } }}
+                          title={nextItem ? `Jump to ${nextMonthShort} in schedule` : undefined}
+                          style={{ minWidth: 0, padding: '8px 10px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', cursor: nextItem ? 'pointer' : 'default', transition: 'transform 0.12s ease' }}
+                        >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                             <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {nextMonthShort}
@@ -3341,6 +3386,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                         return (
                           <div
                             key={s.index}
+                            data-schedule-anchor={s.isCurrentMonth ? 'single-current' : s.isNextMonth ? 'single-next' : undefined}
                             style={{
                               display: 'flex',
                               flexDirection: 'column',
@@ -3353,7 +3399,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               border: s.isCurrentMonth
                                 ? '1px solid rgba(99, 102, 241, 0.35)'
                                 : '1px solid var(--border-color)',
-                              fontSize: 12
+                              fontSize: 12,
+                              transition: 'outline 0.2s ease, box-shadow 0.2s ease'
                             }}
                           >
                             {/* Row Header: Date on left & Overall Net Status Pill on same line right */}
@@ -3562,6 +3609,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                       return (
                         <div
                           key={s.index}
+                          data-schedule-anchor={s.isCurrentMonth ? 'single-current' : s.isNextMonth ? 'single-next' : undefined}
                           style={{
                             display: 'flex',
                             justifyContent: 'space-between',
@@ -3575,7 +3623,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                               : '1px solid var(--border-color)',
                             fontSize: 11,
                             gap: 6,
-                            padding: '6px 8px'
+                            padding: '6px 8px',
+                            transition: 'outline 0.2s ease, box-shadow 0.2s ease'
                           }}
                         >
                           <div style={{ minWidth: 0, flex: 1 }}>
