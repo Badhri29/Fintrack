@@ -2012,31 +2012,46 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     <option value="due_day_desc">Due: Late</option>
                   </select>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoanTitleLenderFilter('');
-                      setLoanLenderSelect('all');
-                      setLoanNetWorthFilter('all');
-                      setLoanStatusFilter('active');
-                      setLoanSortOption('latest');
-                    }}
-                    style={{
-                      background: 'rgba(239, 68, 68, 0.12)',
-                      border: '1px solid rgba(239, 68, 68, 0.3)',
-                      color: '#F87171',
-                      borderRadius: 8,
-                      padding: '5px 8px',
-                      fontSize: 11,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                      flexShrink: 0
-                    }}
-                    title="Clear filters and show all active loans"
-                  >
-                    Clear
-                  </button>
+                  {(() => {
+                    const hasActiveLoanFilters =
+                      loanTitleLenderFilter.trim() !== '' ||
+                      loanLenderSelect !== 'all' ||
+                      loanNetWorthFilter !== 'all' ||
+                      loanStatusFilter !== 'active' ||
+                      loanSortOption !== 'latest';
+
+                    return (
+                      <button
+                        type="button"
+                        disabled={!hasActiveLoanFilters}
+                        onClick={() => {
+                          if (!hasActiveLoanFilters) return;
+                          setLoanTitleLenderFilter('');
+                          setLoanLenderSelect('all');
+                          setLoanNetWorthFilter('all');
+                          setLoanStatusFilter('active');
+                          setLoanSortOption('latest');
+                        }}
+                        style={{
+                          background: hasActiveLoanFilters ? 'rgba(239, 68, 68, 0.12)' : 'rgba(148, 163, 184, 0.12)',
+                          border: hasActiveLoanFilters ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid var(--border-color)',
+                          color: hasActiveLoanFilters ? '#F87171' : 'var(--text-muted)',
+                          borderRadius: 8,
+                          padding: '5px 8px',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: hasActiveLoanFilters ? 'pointer' : 'not-allowed',
+                          opacity: hasActiveLoanFilters ? 1 : 0.7,
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                          transition: 'all 0.15s ease'
+                        }}
+                        title={hasActiveLoanFilters ? 'Clear filters and show all active loans' : 'No filters to clear'}
+                      >
+                        Clear
+                      </button>
+                    );
+                  })()}
 
                   <div className="loans-count-label" style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
                     <strong style={{ color: 'var(--text-primary)' }}>{sortedLoans.length}</strong> loans
