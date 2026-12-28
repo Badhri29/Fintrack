@@ -435,8 +435,11 @@ export const CreditCardsView: React.FC = () => {
   const [editPhotoInfo, setEditPhotoInfo] = useState<string | null>(null);
   const [editPhotoBusy, setEditPhotoBusy] = useState<'front' | 'back' | null>(null);
 
-  // Smart analyze, trim uniform margins & crop uploaded credit card photo to ISO ID-1 (1.586:1)
-  const processAndCropCardPhoto = async (file: File): Promise<{ dataUrl: string; trimmed: boolean; width: number; height: number }> => {
+  // Smart analyze via Gemini Vision AI (exact card detection, background removal & upright rotation),
+  // with graceful local canvas fallback if AI key isn't configured on the server.
+  const processAndCropCardPhoto = async (
+    file: File
+  ): Promise<{ dataUrl: string; trimmed: boolean; width: number; height: number; usedAi: boolean; rotateDegrees: number; detectedSide?: string }> => {
     const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
     if (!allowedTypes.includes(file.type)) {
       throw new Error('Only JPG, PNG, or WebP images are accepted.');
@@ -462,6 +465,101 @@ export const CreditCardsView: React.FC = () => {
     if (Math.min(rawW, rawH) < 120) {
       throw new Error(`Image resolution too low (${rawW}×${rawH}). Please use a clearer card photo.`);
     }
+
+    const targetRatio = 1.586;
+    const outW = 800;
+    const outH = Math.round(outW / targetRatio); // 504px
+
+    // 1. Try Gemini Vision AI endpoint for exact physical card bounding box & upright rotation
+    try {
+      const sendMax = 1280;
+      const sendScale = Math.min(1, sendMax / Math.max(rawW, rawH));
+      const sendCanvas = document.createElement('canvas');
+      sendCanvas.width = Math.max(1, Math.round(rawW * sendScale));
+      sendCanvas.height = Math.max(1, Math.round(rawH * sendScale));
+      const sendCtx = sendCanvas.getContext('2d');
+      if (sendCtx) {
+        sendCtx.drawImage(img, 0, 0, sendCanvas.width, sendCanvas.height);
+        const sendDataUrl = sendCanvas.toDataURL('image/jpeg', 0.82);
+        const aiRes = await api.post('/ai/analyze-card-photo', {
+          imageBase64: sendDataUrl,
+          mimeType: 'image/jpeg'
+        }, { timeout: 28000 });
+
+        const analysis = aiRes.data?.data;
+        if (aiRes.data?.success && analysis?.found && Array.isArray(analysis.box) && analysis.box.length === 4) {
+          const [ymin, xmin, ymax, xmax] = analysis.box.map((v: number) => Math.max(0, Math.min(1000, Number(v) || 0)));
+          const rot = ((Math.round((Number(analysis.rotateDegrees) || 0) / 90) * 90) % 360 + 360) % 360;
+
+          // Map normalized 0..1000 box back to original high-res pixels
+          let bx = Math.floor((xmin / 1000) * rawW);
+          let by = Math.floor((ymin / 1000) * rawH);
+          let bw = Math.max(1, Math.ceil(((xmax - xmin) / 1000) * rawW));
+          let bh = Math.max(1, Math.ceil(((ymax - ymin) / 1000) * rawH));
+          bx = Math.max(0, Math.min(rawW - 1, bx));
+          by = Math.max(0, Math.min(rawH - 1, by));
+          bw = Math.min(rawW - bx, bw);
+          bh = Math.min(rawH - by, bh);
+
+          // Step A: Crop strictly to the detected card rectangle (removes bedsheet/table/background!)
+          const cropCanvas = document.createElement('canvas');
+          cropCanvas.width = bw;
+          cropCanvas.height = bh;
+          const cctx = cropCanvas.getContext('2d');
+          if (!cctx) throw new Error('Canvas not supported.');
+          cctx.drawImage(img, bx, by, bw, bh, 0, 0, bw, bh);
+
+          // Step B: Rotate cropped card so text is perfectly upright & horizontal
+          const swap = rot === 90 || rot === 270;
+          const rotCanvas = document.createElement('canvas');
+          rotCanvas.width = swap ? bh : bw;
+          rotCanvas.height = swap ? bw : bh;
+          const rctx = rotCanvas.getContext('2d');
+          if (!rctx) throw new Error('Canvas not supported.');
+          rctx.translate(rotCanvas.width / 2, rotCanvas.height / 2);
+          rctx.rotate((rot * Math.PI) / 180);
+          rctx.drawImage(cropCanvas, -bw / 2, -bh / 2);
+
+          // Step C: Fit cleanly to standard credit card aspect ratio (800 x 504)
+          const rw = rotCanvas.width;
+          const rh = rotCanvas.height;
+          let fx = 0, fy = 0, fw = rw, fh = rh;
+          const curR = rw / rh;
+          if (curR > targetRatio) {
+            fw = Math.round(rh * targetRatio);
+            fx = Math.round((rw - fw) / 2);
+          } else if (curR < targetRatio) {
+            fh = Math.round(rw / targetRatio);
+            fy = Math.round((rh - fh) / 2);
+          }
+
+          const outCanvas = document.createElement('canvas');
+          outCanvas.width = outW;
+          outCanvas.height = outH;
+          const octx = outCanvas.getContext('2d');
+          if (!octx) throw new Error('Could not initialize crop canvas.');
+          octx.drawImage(rotCanvas, fx, fy, fw, fh, 0, 0, outW, outH);
+
+          let dataUrl = outCanvas.toDataURL('image/webp', 0.86);
+          if (!dataUrl.startsWith('data:image/webp')) {
+            dataUrl = outCanvas.toDataURL('image/jpeg', 0.86);
+          }
+          return {
+            dataUrl,
+            trimmed: true,
+            width: outW,
+            height: outH,
+            usedAi: true,
+            rotateDegrees: rot,
+            detectedSide: analysis.side && analysis.side !== 'unknown' ? analysis.side : undefined
+          };
+        }
+      }
+    } catch (aiErr: any) {
+      console.debug('Gemini card photo analysis unavailable, falling back to local crop:', aiErr?.response?.data?.message || aiErr?.message);
+    }
+
+    // 2. Fallback: Local canvas auto-rotate & uniform border trim
 
     // Accept ANY orientation (portrait, square, or landscape) — auto-rotate portrait photos to landscape
     const autoRotated = rawH > rawW * 1.15;
@@ -558,7 +656,6 @@ export const CreditCardsView: React.FC = () => {
     let cropH = Math.max(1, Math.floor((bottom - top + 1) / sampleScale));
 
     // Fit tightly to ISO ID-1 credit card aspect ratio (1.586 : 1)
-    const targetRatio = 1.586;
     const curRatio = cropW / cropH;
     if (curRatio > targetRatio) {
       const nextW = Math.round(cropH * targetRatio);
@@ -570,8 +667,6 @@ export const CreditCardsView: React.FC = () => {
       cropH = nextH;
     }
 
-    const outW = 800;
-    const outH = Math.round(outW / targetRatio); // 504px
     const outCanvas = document.createElement('canvas');
     outCanvas.width = outW;
     outCanvas.height = outH;
@@ -583,7 +678,7 @@ export const CreditCardsView: React.FC = () => {
     if (!dataUrl.startsWith('data:image/webp')) {
       dataUrl = outCanvas.toDataURL('image/jpeg', 0.85);
     }
-    return { dataUrl, trimmed, width: outW, height: outH };
+    return { dataUrl, trimmed, width: outW, height: outH, usedAi: false, rotateDegrees: autoRotated ? 90 : 0 };
   };
 
   const handleCardPhotoUpload = async (side: 'front' | 'back', file?: File | null) => {
@@ -595,9 +690,18 @@ export const CreditCardsView: React.FC = () => {
       const res = await processAndCropCardPhoto(file);
       if (side === 'front') setEditFrontImage(res.dataUrl);
       else setEditBackImage(res.dataUrl);
-      setEditPhotoInfo(
-        `${side === 'front' ? 'Front' : 'Back'} photo ready (${res.width}×${res.height})${res.trimmed ? ' — unwanted borders auto-removed & cropped to 1.586:1' : ' — cropped to 1.586:1 card ratio'}. Click Save Changes to apply.`
-      );
+      const label = side === 'front' ? 'Front' : 'Back';
+      if (res.usedAi) {
+        const rotNote = res.rotateDegrees ? `, rotated ${res.rotateDegrees}°` : '';
+        const sideNote = res.detectedSide ? ` (AI saw: ${res.detectedSide})` : '';
+        setEditPhotoInfo(
+          `✨ AI cropped ${label} photo${sideNote} — background removed${rotNote} & fitted to 1.586:1 (${res.width}×${res.height}). Click Save Changes to apply.`
+        );
+      } else {
+        setEditPhotoInfo(
+          `${label} photo ready (${res.width}×${res.height})${res.trimmed ? ' — margins trimmed & cropped to 1.586:1' : ' — cropped to 1.586:1 card ratio'}. Click Save Changes to apply.`
+        );
+      }
     } catch (err: any) {
       setEditPhotoError(err?.message || 'Could not process card photo.');
     } finally {
