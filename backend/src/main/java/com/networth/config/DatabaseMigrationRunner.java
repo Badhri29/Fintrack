@@ -170,6 +170,10 @@ public class DatabaseMigrationRunner implements CommandLineRunner {
                     repaymentSource VARCHAR(50) DEFAULT 'bank',
                     linkedCardId VARCHAR(100),
                     linkedCardName VARCHAR(255),
+                    creditCardLoanType VARCHAR(100),
+                    amortizationBreakdownJson LONGTEXT,
+                    pdfScheduleFileName VARCHAR(255),
+                    gstPercent DOUBLE DEFAULT 0.0,
                     isForSomeoneElse BOOLEAN DEFAULT FALSE,
                     borrowerName VARCHAR(255),
                     borrowerPhone VARCHAR(50),
@@ -201,6 +205,33 @@ public class DatabaseMigrationRunner implements CommandLineRunner {
         try {
             jdbcTemplate.execute("ALTER TABLE loans ADD COLUMN receivedScheduleIndicesJson TEXT NULL");
         } catch (Exception ignored) {}
+        try {
+            jdbcTemplate.execute("ALTER TABLE loans ADD COLUMN creditCardLoanType VARCHAR(100) NULL");
+            logger.info("DatabaseMigrationRunner: Added creditCardLoanType column to loans table");
+        } catch (Exception e) {
+            logger.debug("DatabaseMigrationRunner: creditCardLoanType column check: {}", e.getMessage());
+        }
+        try {
+            jdbcTemplate.execute("ALTER TABLE loans ADD COLUMN amortizationBreakdownJson LONGTEXT NULL");
+            logger.info("DatabaseMigrationRunner: Added amortizationBreakdownJson column to loans table");
+        } catch (Exception e) {
+            logger.debug("DatabaseMigrationRunner: amortizationBreakdownJson column check: {}", e.getMessage());
+        }
+        try {
+            jdbcTemplate.execute("ALTER TABLE loans MODIFY COLUMN amortizationBreakdownJson LONGTEXT NULL");
+        } catch (Exception ignored) {}
+        try {
+            jdbcTemplate.execute("ALTER TABLE loans ADD COLUMN pdfScheduleFileName VARCHAR(255) NULL");
+            logger.info("DatabaseMigrationRunner: Added pdfScheduleFileName column to loans table");
+        } catch (Exception e) {
+            logger.debug("DatabaseMigrationRunner: pdfScheduleFileName column check: {}", e.getMessage());
+        }
+        try {
+            jdbcTemplate.execute("ALTER TABLE loans ADD COLUMN gstPercent DOUBLE DEFAULT 0.0");
+            logger.info("DatabaseMigrationRunner: Added gstPercent column to loans table");
+        } catch (Exception e) {
+            logger.debug("DatabaseMigrationRunner: gstPercent column check: {}", e.getMessage());
+        }
 
         // 6. Budgets table
         try {
