@@ -439,7 +439,7 @@ export const CreditCardsView: React.FC = () => {
   // with graceful local canvas fallback if AI key isn't configured on the server.
   const processAndCropCardPhoto = async (
     file: File
-  ): Promise<{ dataUrl: string; trimmed: boolean; width: number; height: number; usedAi: boolean; rotateDegrees: number; detectedSide?: string }> => {
+  ): Promise<{ dataUrl: string; trimmed: boolean; width: number; height: number; usedAi: boolean; rotateDegrees: number; detectedSide?: string; aiError?: string }> => {
     const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
     if (!allowedTypes.includes(file.type)) {
       throw new Error('Only JPG, PNG, or WebP images are accepted.');
@@ -471,6 +471,7 @@ export const CreditCardsView: React.FC = () => {
     const outH = Math.round(outW / targetRatio); // 504px
 
     // 1. Try Gemini Vision AI endpoint for exact physical card bounding box & upright rotation
+    let aiError: string | undefined;
     try {
       const sendMax = 1280;
       const sendScale = Math.min(1, sendMax / Math.max(rawW, rawH));
@@ -553,10 +554,14 @@ export const CreditCardsView: React.FC = () => {
             rotateDegrees: rot,
             detectedSide: analysis.side && analysis.side !== 'unknown' ? analysis.side : undefined
           };
+        } else {
+          aiError = aiRes.data?.message || (analysis && !analysis.found ? 'Card not detected in image' : 'Invalid AI response');
         }
       }
     } catch (aiErr: any) {
-      console.debug('Gemini card photo analysis unavailable, falling back to local crop:', aiErr?.response?.data?.message || aiErr?.message);
+      const status = aiErr?.response?.status;
+      aiError = aiErr?.response?.data?.message || (status ? `HTTP ${status}` : aiErr?.message) || 'AI request failed';
+      console.debug('Gemini card photo analysis unavailable, falling back to local crop:', aiError);
     }
 
     // 2. Fallback: Local canvas auto-rotate & uniform border trim
@@ -678,7 +683,7 @@ export const CreditCardsView: React.FC = () => {
     if (!dataUrl.startsWith('data:image/webp')) {
       dataUrl = outCanvas.toDataURL('image/jpeg', 0.85);
     }
-    return { dataUrl, trimmed, width: outW, height: outH, usedAi: false, rotateDegrees: autoRotated ? 90 : 0 };
+    return { dataUrl, trimmed, width: outW, height: outH, usedAi: false, rotateDegrees: autoRotated ? 90 : 0, aiError };
   };
 
   const handleCardPhotoUpload = async (side: 'front' | 'back', file?: File | null) => {
@@ -699,7 +704,7 @@ export const CreditCardsView: React.FC = () => {
         );
       } else {
         setEditPhotoInfo(
-          `${label} photo ready (${res.width}×${res.height})${res.trimmed ? ' — margins trimmed & cropped to 1.586:1' : ' — cropped to 1.586:1 card ratio'}. Click Save Changes to apply.`
+          `${label} photo ready (${res.width}×${res.height}) — local fallback used${res.aiError ? ` (AI: ${res.aiError})` : ''}. Click Save Changes to apply.`
         );
       }
     } catch (err: any) {
