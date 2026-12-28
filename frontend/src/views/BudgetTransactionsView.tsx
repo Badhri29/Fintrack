@@ -14,7 +14,6 @@ import {
   TrendingUp,
   ArrowUpRight,
   ArrowDownRight,
-  CreditCard,
   Search,
   Filter,
   X,
@@ -819,16 +818,28 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   const formatPaymentModeName = (pm?: string) => {
     if (!pm) return 'UPI';
     const clean = pm.trim();
-    const opt = paymentModeOptions.find((p) => p.value.toLowerCase() === clean.toLowerCase());
-    if (opt) return opt.label;
-    if (clean.toLowerCase() === 'cash') return '💵 Cash';
-    if (clean.toLowerCase() === 'upi') return '📱 UPI';
+    const lower = clean.toLowerCase();
+    // Simplify all UPI variants (UPI / GPay / PhonePe / Paytm) to plain "UPI"
+    if (lower.includes('upi') || lower.includes('gpay') || lower.includes('phonepe') || lower.includes('paytm')) {
+      return 'UPI';
+    }
+    const stripIcons = (s: string) => s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/\s+/g, ' ').trim();
+    const opt = paymentModeOptions.find((p) => p.value.toLowerCase() === lower);
+    if (opt) {
+      const cleaned = stripIcons(opt.label);
+      const cl = cleaned.toLowerCase();
+      if (cl.includes('upi') || cl.includes('gpay') || cl.includes('phonepe') || cl.includes('paytm')) {
+        return 'UPI';
+      }
+      return cleaned;
+    }
+    if (lower === 'cash') return 'Cash';
     if (clean.startsWith('bank_')) {
       const parts = clean.slice(5).split('_');
       const last = parts.pop();
-      return `🏦 ${parts.join(' ').toUpperCase()} (•••• ${last})`;
+      return `${parts.join(' ').toUpperCase()} (•••• ${last})`;
     }
-    return clean.replace(/_/g, ' ').toUpperCase();
+    return stripIcons(clean.replace(/_/g, ' ').toUpperCase());
   };
 
   // Sync global search query from Navbar
@@ -5449,8 +5460,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                             }}
                             title={`${formatPaymentModeName(t.paymentMode)}${t.card ? ` (${t.card})` : ''}`}
                           >
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#94A3B8', fontSize: 11.5, maxWidth: '100%', overflow: 'hidden' }}>
-                              <CreditCard size={12} style={{ flexShrink: 0 }} />
+                            <span style={{ display: 'inline-flex', alignItems: 'center', color: '#94A3B8', fontSize: 11.5, maxWidth: '100%', overflow: 'hidden' }}>
                               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {formatPaymentModeName(t.paymentMode)}
                                 {t.card ? ` (${t.card})` : ''}
@@ -7338,14 +7348,12 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
-                                gap: 5,
                                 color: 'var(--text-secondary)',
                                 fontSize: 12,
                                 maxWidth: '100%',
                                 overflow: 'hidden'
                               }}
                             >
-                              <CreditCard size={13} style={{ flexShrink: 0 }} />
                               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {formatPaymentModeName(t.paymentMode)}
                                 {t.card ? ` (${t.card})` : ''}
