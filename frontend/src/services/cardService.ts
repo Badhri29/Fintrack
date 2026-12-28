@@ -22,6 +22,8 @@ export interface CardModel {
   isAddon?: boolean;
   primaryCardId?: string;
   holderName?: string;
+  frontImage?: string;
+  backImage?: string;
 }
 
 export const DEFAULT_CARDS: CardModel[] = [
@@ -158,8 +160,9 @@ export const cardService = {
       console.error('Error saving cards to storage:', err);
     }
 
-    // Persist to backend API asynchronously
-    api.post('/credit-cards/sync', cards).catch((err) => {
+    // Persist to backend API asynchronously (strip base64 images so sync payload stays lightweight)
+    const syncPayload = cards.map(({ frontImage: _f, backImage: _b, ...rest }) => rest);
+    api.post('/credit-cards/sync', syncPayload).catch((err) => {
       console.debug('Async credit cards sync notice:', err?.message);
     });
   },
@@ -168,29 +171,41 @@ export const cardService = {
     try {
       const res = await api.get('/credit-cards');
       if (res.data?.success && Array.isArray(res.data.data)) {
-        const serverCards: CardModel[] = res.data.data.map((c: any) => ({
-          id: c.id,
-          name: c.name,
-          bank: c.bank,
-          network: c.network,
-          cardNumber: c.cardNumber,
-          last4: c.last4 || '0000',
-          expiryMonth: c.expiryMonth,
-          expiryYear: c.expiryYear,
-          cvv: c.cvv,
-          limit: c.limit || 0,
-          availableBalance: c.availableBalance !== undefined && c.availableBalance !== null ? Number(c.availableBalance) : null,
-          billingDay: c.billingDay || 1,
-          dueDay: c.dueDay || 1,
-          gradient: c.gradient,
-          accent: c.accent,
-          isActive: c.isActive !== false,
-          isAddon: Boolean(c.isAddon),
-          primaryCardId: c.primaryCardId,
-          holderName: c.holderName
-        }));
-
         const local = this.getCards(email);
+        const localPhotoMap = new Map<string, { frontImage?: string; backImage?: string }>();
+        local.forEach(lc => {
+          if (lc.frontImage || lc.backImage) {
+            localPhotoMap.set(lc.id, { frontImage: lc.frontImage, backImage: lc.backImage });
+          }
+        });
+
+        const serverCards: CardModel[] = res.data.data.map((c: any) => {
+          const cachedPhotos = localPhotoMap.get(c.id);
+          return {
+            id: c.id,
+            name: c.name,
+            bank: c.bank,
+            network: c.network,
+            cardNumber: c.cardNumber,
+            last4: c.last4 || '0000',
+            expiryMonth: c.expiryMonth,
+            expiryYear: c.expiryYear,
+            cvv: c.cvv,
+            limit: c.limit || 0,
+            availableBalance: c.availableBalance !== undefined && c.availableBalance !== null ? Number(c.availableBalance) : null,
+            billingDay: c.billingDay || 1,
+            dueDay: c.dueDay || 1,
+            gradient: c.gradient,
+            accent: c.accent,
+            isActive: c.isActive !== false,
+            isAddon: Boolean(c.isAddon),
+            primaryCardId: c.primaryCardId,
+            holderName: c.holderName,
+            frontImage: c.frontImage || cachedPhotos?.frontImage,
+            backImage: c.backImage || cachedPhotos?.backImage
+          };
+        });
+
         if (serverCards.length > 0) {
           const userEmail = getActiveUserEmail(email);
           localStorage.setItem(getStorageKey(userEmail), JSON.stringify(serverCards));

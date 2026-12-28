@@ -1,4 +1,4 @@
-import { YearWheelPicker } from '../components/YearWheelPicker';
+﻿import { YearWheelPicker } from '../components/YearWheelPicker';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   CreditCard,
@@ -429,6 +429,166 @@ export const CreditCardsView: React.FC = () => {
   const [editDueDay, setEditDueDay] = useState<number>(5);
   const [editGradient, setEditGradient] = useState<string>(CARD_GRADIENTS[0].gradient);
   const [editAccent, setEditAccent] = useState<string>(CARD_GRADIENTS[0].accent);
+  const [editFrontImage, setEditFrontImage] = useState<string>('');
+  const [editBackImage, setEditBackImage] = useState<string>('');
+  const [editPhotoError, setEditPhotoError] = useState<string | null>(null);
+  const [editPhotoInfo, setEditPhotoInfo] = useState<string | null>(null);
+  const [editPhotoBusy, setEditPhotoBusy] = useState<'front' | 'back' | null>(null);
+
+  // Smart analyze, trim uniform margins & crop uploaded credit card photo to ISO ID-1 (1.586:1)
+  const processAndCropCardPhoto = async (file: File): Promise<{ dataUrl: string; trimmed: boolean; width: number; height: number }> => {
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      throw new Error('Only JPG, PNG, or WebP images are accepted.');
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error('Image size must be 5 MB or smaller.');
+    }
+
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Could not read image file.'));
+        el.src = String(reader.result);
+      };
+      reader.onerror = () => reject(new Error('Failed to load file.'));
+      reader.readAsDataURL(file);
+    });
+
+    const srcW = img.naturalWidth;
+    const srcH = img.naturalHeight;
+    if (srcW < 320 || srcH < 200) {
+      throw new Error(`Image resolution too low (${srcW}×${srcH}). Minimum required is 320×200 px.`);
+    }
+    if (srcH > srcW * 1.15) {
+      throw new Error('Please upload a landscape (horizontal) photo of the card.');
+    }
+
+    // Draw onto analysis canvas to auto-detect & trim uniform background margins around the card
+    const maxSampleW = 400;
+    const sampleScale = Math.min(1, maxSampleW / srcW);
+    const sw = Math.max(1, Math.round(srcW * sampleScale));
+    const sh = Math.max(1, Math.round(srcH * sampleScale));
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = sw;
+    sampleCanvas.height = sh;
+    const sctx = sampleCanvas.getContext('2d');
+    if (!sctx) throw new Error('Canvas not supported in this browser.');
+    sctx.drawImage(img, 0, 0, sw, sh);
+    const { data } = sctx.getImageData(0, 0, sw, sh);
+
+    const getPixel = (x: number, y: number) => {
+      const i = (y * sw + x) * 4;
+      return [data[i], data[i + 1], data[i + 2], data[i + 3]] as const;
+    };
+
+    const corners = [
+      getPixel(0, 0),
+      getPixel(sw - 1, 0),
+      getPixel(0, sh - 1),
+      getPixel(sw - 1, sh - 1)
+    ];
+    const bgR = corners.reduce((s, c) => s + c[0], 0) / 4;
+    const bgG = corners.reduce((s, c) => s + c[1], 0) / 4;
+    const bgB = corners.reduce((s, c) => s + c[2], 0) / 4;
+    const bgA = corners.reduce((s, c) => s + c[3], 0) / 4;
+
+    const isBorderPixel = (x: number, y: number) => {
+      const [r, g, b, a] = getPixel(x, y);
+      if (a < 20 && bgA < 20) return true;
+      const dist = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+      return dist < 52;
+    };
+
+    const isRowBorder = (y: number) => {
+      let borderHits = 0;
+      const step = Math.max(1, Math.floor(sw / 40));
+      let total = 0;
+      for (let x = 0; x < sw; x += step) {
+        total++;
+        if (isBorderPixel(x, y)) borderHits++;
+      }
+      return borderHits / total > 0.92;
+    };
+
+    const isColBorder = (x: number) => {
+      let borderHits = 0;
+      const step = Math.max(1, Math.floor(sh / 30));
+      let total = 0;
+      for (let y = 0; y < sh; y += step) {
+        total++;
+        if (isBorderPixel(x, y)) borderHits++;
+      }
+      return borderHits / total > 0.92;
+    };
+
+    let top = 0;
+    let bottom = sh - 1;
+    let left = 0;
+    let right = sw - 1;
+    const maxTrimY = Math.floor(sh * 0.35);
+    const maxTrimX = Math.floor(sw * 0.35);
+
+    while (top < maxTrimY && isRowBorder(top)) top++;
+    while (bottom > sh - 1 - maxTrimY && isRowBorder(bottom)) bottom--;
+    while (left < maxTrimX && isColBorder(left)) left++;
+    while (right > sw - 1 - maxTrimX && isColBorder(right)) right--;
+
+    const trimmed = top > 2 || left > 2 || bottom < sh - 3 || right < sw - 3;
+    let cropX = Math.floor(left / sampleScale);
+    let cropY = Math.floor(top / sampleScale);
+    let cropW = Math.max(1, Math.floor((right - left + 1) / sampleScale));
+    let cropH = Math.max(1, Math.floor((bottom - top + 1) / sampleScale));
+
+    // Fit tightly to ISO ID-1 credit card aspect ratio (1.586 : 1)
+    const targetRatio = 1.586;
+    const curRatio = cropW / cropH;
+    if (curRatio > targetRatio) {
+      const nextW = Math.round(cropH * targetRatio);
+      cropX += Math.round((cropW - nextW) / 2);
+      cropW = nextW;
+    } else if (curRatio < targetRatio) {
+      const nextH = Math.round(cropW / targetRatio);
+      cropY += Math.round((cropH - nextH) / 2);
+      cropH = nextH;
+    }
+
+    const outW = 800;
+    const outH = Math.round(outW / targetRatio); // 504px
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = outW;
+    outCanvas.height = outH;
+    const octx = outCanvas.getContext('2d');
+    if (!octx) throw new Error('Could not initialize crop canvas.');
+    octx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+
+    let dataUrl = outCanvas.toDataURL('image/webp', 0.85);
+    if (!dataUrl.startsWith('data:image/webp')) {
+      dataUrl = outCanvas.toDataURL('image/jpeg', 0.85);
+    }
+    return { dataUrl, trimmed, width: outW, height: outH };
+  };
+
+  const handleCardPhotoUpload = async (side: 'front' | 'back', file?: File | null) => {
+    if (!file) return;
+    setEditPhotoError(null);
+    setEditPhotoInfo(null);
+    setEditPhotoBusy(side);
+    try {
+      const res = await processAndCropCardPhoto(file);
+      if (side === 'front') setEditFrontImage(res.dataUrl);
+      else setEditBackImage(res.dataUrl);
+      setEditPhotoInfo(
+        `${side === 'front' ? 'Front' : 'Back'} photo ready (${res.width}×${res.height})${res.trimmed ? ' — unwanted borders auto-removed & cropped to 1.586:1' : ' — cropped to 1.586:1 card ratio'}. Click Save Changes to apply.`
+      );
+    } catch (err: any) {
+      setEditPhotoError(err?.message || 'Could not process card photo.');
+    } finally {
+      setEditPhotoBusy(null);
+    }
+  };
   const [editAvailableBalance, setEditAvailableBalance] = useState<string>('');
 
   // Share / Print Card Details Modal State
@@ -1107,6 +1267,10 @@ export const CreditCardsView: React.FC = () => {
     setEditDueDay(card.dueDay || 5);
     setEditGradient(card.gradient);
     setEditAccent(card.accent);
+    setEditFrontImage(card.frontImage || '');
+    setEditBackImage(card.backImage || '');
+    setEditPhotoError(null);
+    setEditPhotoInfo(null);
     setEditAvailableBalance(card.availableBalance !== undefined && card.availableBalance !== null ? String(card.availableBalance) : '');
   };
 
@@ -1134,7 +1298,9 @@ export const CreditCardsView: React.FC = () => {
       billingDay: Number(editBillingDay) || 15,
       dueDay: Number(editDueDay) || 5,
       gradient: editGradient,
-      accent: editAccent
+      accent: editAccent,
+      frontImage: editFrontImage || undefined,
+      backImage: editBackImage || undefined
     };
 
     const updated = cardService.updateCard(editingCard.id, updates, user?.email);
@@ -2081,9 +2247,65 @@ export const CreditCardsView: React.FC = () => {
                     </button>
                   </div>
                 )}
-                {/* Physical Card Front Frame (with 3D Pick-Up & Flip Back for IDFC FIRST SWYP) */}
-                {cardArtwork.hasCustomFlip && cardArtwork.frontImage ? (
+                {/* Physical Card Front Frame (with 3D Pick-Up & Flip Back for IDFC FIRST SWYP or custom uploaded card photos) */}
+                {(Boolean(c.backImage) || (cardArtwork.hasCustomFlip && cardArtwork.frontImage)) ? (
                   <div className="cc-flip-scene">
+                    {/* Fixed non-flipping action icons overlay — stays visible & clickable even on hover/flip */}
+                    <div
+                      className="cc-front-actions"
+                      style={{
+                        position: 'absolute',
+                        top: 14,
+                        right: 16,
+                        zIndex: 12,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        pointerEvents: 'auto'
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={(e) => toggleCardVisibility(c.id, e)}
+                        title={isRevealed ? 'Hide sensitive card details' : 'Reveal card number, CVV & expiry'}
+                        className="cc-action-btn"
+                        style={{ background: 'rgba(15, 23, 42, 0.55)', border: '1px solid rgba(255, 255, 255, 0.35)', color: isRevealed ? '#FDE047' : '#FFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
+                      >
+                        {isRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setShareCopied(false); setShareCard(c); }}
+                        title="Share or print card details"
+                        className="cc-action-btn"
+                        style={{ background: 'rgba(15, 23, 42, 0.55)', border: '1px solid rgba(255, 255, 255, 0.35)', color: '#FFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
+                      >
+                        <Share2 size={13} />
+                      </button>
+                      {!isViewOnly && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleOpenEditCard(c, e)}
+                          title="Edit card details"
+                          className="cc-action-btn"
+                          style={{ background: 'rgba(15, 23, 42, 0.55)', border: '1px solid rgba(255, 255, 255, 0.35)', color: '#FFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
+                        >
+                          <Edit3 size={13} />
+                        </button>
+                      )}
+                      {!isViewOnly && (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); setCardToDelete(c); }}
+                          title="Delete card"
+                          className="cc-action-btn"
+                          style={{ background: 'rgba(15, 23, 42, 0.5)', border: '1px solid rgba(255, 255, 255, 0.2)', color: 'rgba(255,255,255,0.9)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </div>
+
                     <div className="cc-flip-inner">
                       {/* FRONT FACE */}
                       <div
@@ -2093,7 +2315,7 @@ export const CreditCardsView: React.FC = () => {
                           setExpandedCardId(prev => (prev === c.id ? null : c.id));
                         }}
                         style={{
-                          backgroundImage: `linear-gradient(180deg, rgba(15, 23, 42, 0.10) 0%, rgba(15, 23, 42, 0.04) 48%, rgba(15, 23, 42, 0.62) 100%), url('${cardArtwork.frontImage}')`,
+                          backgroundImage: `linear-gradient(180deg, rgba(15, 23, 42, 0.10) 0%, rgba(15, 23, 42, 0.04) 48%, rgba(15, 23, 42, 0.62) 100%), url('${c.frontImage || cardArtwork.frontImage}')`,
                           backgroundSize: 'cover',
                           backgroundPosition: 'center 35%',
                           color: '#FFFFFF',
@@ -2102,8 +2324,8 @@ export const CreditCardsView: React.FC = () => {
                           boxSizing: 'border-box'
                         }}
                       >
-                        {/* Top row: IDFC F logo mark + Mastercard circles + action icons */}
-                        <div className="cc-front-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        {/* Top row: IDFC F logo mark + Mastercard circles (action icons sit in non-flipping overlay above) */}
+                        <div className="cc-front-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingRight: 118 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <div style={{ width: 26, height: 26, border: '2px solid #1E293B', borderRadius: 3, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.22)', backdropFilter: 'blur(2px)', color: '#1E293B', fontWeight: 900, fontSize: 15, lineHeight: 1 }}>
                               F
@@ -2114,52 +2336,9 @@ export const CreditCardsView: React.FC = () => {
                             </div>
                           </div>
 
-                          <div className="cc-front-actions" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                            {/* Mastercard Overlapping Circles */}
-                            <div style={{ display: 'inline-flex', alignItems: 'center', marginRight: 2 }} title={c.network}>
-                              <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#EB001B', display: 'inline-block' }} />
-                              <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#F79E1B', display: 'inline-block', marginLeft: -7, opacity: 0.9 }} />
-                            </div>
-                            <button
-                              type="button"
-                              onClick={(e) => toggleCardVisibility(c.id, e)}
-                              title={isRevealed ? 'Hide sensitive card details' : 'Reveal card number, CVV & expiry'}
-                              className="cc-action-btn"
-                              style={{ background: 'rgba(15, 23, 42, 0.45)', border: '1px solid rgba(255, 255, 255, 0.3)', color: isRevealed ? '#FDE047' : '#FFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
-                            >
-                              {isRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); setShareCopied(false); setShareCard(c); }}
-                              title="Share or print card details"
-                              className="cc-action-btn"
-                              style={{ background: 'rgba(15, 23, 42, 0.45)', border: '1px solid rgba(255, 255, 255, 0.3)', color: '#FFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
-                            >
-                              <Share2 size={13} />
-                            </button>
-                            {!isViewOnly && (
-                              <button
-                                type="button"
-                                onClick={(e) => handleOpenEditCard(c, e)}
-                                title="Edit card details"
-                                className="cc-action-btn"
-                                style={{ background: 'rgba(15, 23, 42, 0.45)', border: '1px solid rgba(255, 255, 255, 0.3)', color: '#FFF', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
-                              >
-                                <Edit3 size={13} />
-                              </button>
-                            )}
-                            {!isViewOnly && (
-                              <button
-                                type="button"
-                                onClick={(e) => { e.stopPropagation(); setCardToDelete(c); }}
-                                title="Delete card"
-                                className="cc-action-btn"
-                                style={{ background: 'rgba(15, 23, 42, 0.35)', border: 'none', color: 'rgba(255,255,255,0.85)', cursor: 'pointer' }}
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            )}
+                          <div style={{ display: 'inline-flex', alignItems: 'center', marginTop: 2 }} title={c.network}>
+                            <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#EB001B', display: 'inline-block' }} />
+                            <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#F79E1B', display: 'inline-block', marginLeft: -7, opacity: 0.9 }} />
                           </div>
                         </div>
 
@@ -2236,15 +2415,27 @@ export const CreditCardsView: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* BACK FACE (Matte Teal Simply EMIfy! design with dynamic masked/revealed details) */}
+                      {/* BACK FACE (Matte Teal Simply EMIfy! design OR uploaded custom back photo) */}
                       <div
                         className="cc-flip-face cc-flip-back"
                         onClick={() => {
                           setSelectedCardId(isSelected ? 'all' : c.id);
                           setExpandedCardId(prev => (prev === c.id ? null : c.id));
                         }}
-                        style={{ borderRadius: 16 }}
+                        style={
+                          c.backImage
+                            ? {
+                                borderRadius: 16,
+                                backgroundImage: `url('${c.backImage}')`,
+                                backgroundSize: 'cover',
+                                backgroundPosition: 'center',
+                                padding: 0
+                              }
+                            : { borderRadius: 16 }
+                        }
                       >
+                        {!c.backImage && (
+                        <>
                         <div className="cc-flip-magstripe" />
                         <div style={{ position: 'absolute', left: 20, top: 3, fontSize: 7.5, letterSpacing: '0.06em', color: 'rgba(255,255,255,0.72)' }}>
                           We are all ears • 1800 10 888
@@ -2269,15 +2460,6 @@ export const CreditCardsView: React.FC = () => {
                           </div>
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
                             <div className="cc-flip-hologram" />
-                            <button
-                              type="button"
-                              onClick={(e) => toggleCardVisibility(c.id, e)}
-                              title={isRevealed ? 'Hide details' : 'Reveal details'}
-                              style={{ background: 'rgba(0,0,0,0.25)', border: '1px solid rgba(255,255,255,0.3)', color: isRevealed ? '#FDE047' : '#FFF', borderRadius: 6, padding: '3px 6px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 9, fontWeight: 700 }}
-                            >
-                              {isRevealed ? <EyeOff size={11} /> : <Eye size={11} />}
-                              {isRevealed ? 'Hide' : 'Show'}
-                            </button>
                           </div>
                         </div>
 
@@ -2304,6 +2486,8 @@ export const CreditCardsView: React.FC = () => {
                             world • Credit
                           </span>
                         </div>
+                        </>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -4529,6 +4713,109 @@ export const CreditCardsView: React.FC = () => {
                       {editGradient === g.gradient && <Check size={14} />}
                     </button>
                   ))}
+                </div>
+              </div>
+
+              {/* Section 5: Card Front & Back Photo Upload with Auto-Crop */}
+              <div style={{ padding: '12px 14px', background: 'rgba(99, 102, 241, 0.06)', borderRadius: 12, border: '1px solid rgba(99, 102, 241, 0.22)' }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>
+                  Card Photos (Front &amp; Back) — Auto Analyze &amp; Crop
+                </div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.45 }}>
+                  <strong>Acceptance Criteria:</strong> JPG / PNG / WebP • Max 5 MB • Min 320×200 px • Landscape orientation. Unwanted outer margins are automatically trimmed &amp; cropped to standard card ratio (<strong>1.586:1</strong>).
+                </div>
+
+                {editPhotoError && (
+                  <div style={{ marginBottom: 8, padding: '7px 10px', borderRadius: 8, background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#EF4444', fontSize: 11, fontWeight: 600 }}>
+                    {editPhotoError}
+                  </div>
+                )}
+                {editPhotoInfo && (
+                  <div style={{ marginBottom: 8, padding: '7px 10px', borderRadius: 8, background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', color: '#10B981', fontSize: 11, fontWeight: 600 }}>
+                    {editPhotoInfo}
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  {(['front', 'back'] as const).map(side => {
+                    const imgVal = side === 'front' ? editFrontImage : editBackImage;
+                    const busy = editPhotoBusy === side;
+                    return (
+                      <div key={side} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
+                          {side === 'front' ? 'Front Photo' : 'Back Photo'}
+                        </div>
+                        <div
+                          style={{
+                            width: '100%',
+                            aspectRatio: '1.586 / 1',
+                            borderRadius: 10,
+                            border: imgVal ? '1px solid rgba(99, 102, 241, 0.4)' : '1px dashed var(--border-color)',
+                            background: imgVal ? `url('${imgVal}') center / cover no-repeat` : 'var(--bg-secondary)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 10.5,
+                            color: 'var(--text-muted)',
+                            overflow: 'hidden'
+                          }}
+                        >
+                          {!imgVal && (busy ? 'Analyzing & cropping...' : `No ${side} photo`)}
+                        </div>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <label
+                            style={{
+                              flex: 1,
+                              textAlign: 'center',
+                              padding: '5px 8px',
+                              borderRadius: 7,
+                              background: 'rgba(99, 102, 241, 0.14)',
+                              border: '1px solid rgba(99, 102, 241, 0.35)',
+                              color: '#6366F1',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              cursor: busy ? 'wait' : 'pointer'
+                            }}
+                          >
+                            {busy ? 'Processing...' : imgVal ? 'Replace' : 'Upload'}
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              style={{ display: 'none' }}
+                              disabled={Boolean(editPhotoBusy)}
+                              onChange={e => {
+                                const f = e.target.files?.[0];
+                                e.target.value = '';
+                                handleCardPhotoUpload(side, f);
+                              }}
+                            />
+                          </label>
+                          {imgVal && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (side === 'front') setEditFrontImage('');
+                                else setEditBackImage('');
+                                setEditPhotoInfo(`${side === 'front' ? 'Front' : 'Back'} photo removed. Click Save Changes to apply.`);
+                              }}
+                              style={{
+                                padding: '5px 8px',
+                                borderRadius: 7,
+                                background: 'rgba(239, 68, 68, 0.1)',
+                                border: '1px solid rgba(239, 68, 68, 0.25)',
+                                color: '#EF4444',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
