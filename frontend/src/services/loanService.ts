@@ -1307,19 +1307,32 @@ export const loanService = {
   },
 
   /**
-   * Settle linked loan EMIs when a credit card bill is paid.
-   * This updates the loan schedule without creating any duplicate debit transactions.
+   * Settle linked "My Loan" EMIs when a credit card bill is paid.
+   * Returns totalNonPrincipalAmount (Interest + GST for transaction_emi, full EMI for instant loans)
+   * so card available balance ONLY tops up by repaid Principal + regular spend.
    */
-  settleCardLoansOnBillPayment(cardId: string, cardName?: string, email?: string): { settledCount: number; settledLoans: string[]; totalSettledAmount: number } {
+  settleCardLoansOnBillPayment(
+    cardId: string,
+    cardName?: string,
+    email?: string
+  ): {
+    settledCount: number;
+    settledLoans: string[];
+    totalSettledAmount: number;
+    totalNonPrincipalAmount: number;
+  } {
     const allLoans = this.getLoans(email);
     const cleanCardName = (cardName || '').trim().toLowerCase();
 
     let settledCount = 0;
     const settledLoans: string[] = [];
     let totalSettledAmount = 0;
+    let totalNonPrincipalAmount = 0;
 
     const updatedLoans = allLoans.map(l => {
       if (l.status === 'closed') return l;
+      // Only My Loans (includeInNetWorth !== false) interact with card bill settlement
+      if (l.includeInNetWorth === false) return l;
 
       const isCardRepayment = l.repaymentSource === 'credit_card';
       const matchesId = l.linkedCardId === cardId;
@@ -1336,6 +1349,18 @@ export const loanService = {
       const nextPending = schedule.find(s => s.status !== 'paid');
       if (!nextPending) return l;
 
+      const inferredType = l.creditCardLoanType || (l.name.toLowerCase().includes('instant') ? 'instant' : 'transaction_emi');
+      const emiAmt = nextPending.emiAmount || metrics.emi;
+      if (inferredType === 'instant') {
+        // Instant loan EMI never affects available credit limit (no block, no top-up)
+        totalNonPrincipalAmount += emiAmt;
+      } else {
+        // Transaction EMI only frees up Principal — Interest & GST do NOT increase available balance
+        const intPart = Number(nextPending.interestAmount) || 0;
+        const gstPart = Number(nextPending.gstAmount) || 0;
+        totalNonPrincipalAmount += intPart + gstPart;
+      }
+
       // Mark this index as paid
       let currentIndices: number[] = Array.isArray(l.paidScheduleIndices) ? [...l.paidScheduleIndices] : [];
       if (!currentIndices.includes(nextPending.index)) {
@@ -1346,12 +1371,12 @@ export const loanService = {
       const currentRemaining = typeof l.remainingAmount === 'number' && !isNaN(l.remainingAmount)
         ? l.remainingAmount
         : l.principal;
-      const newRemaining = Math.max(0, currentRemaining - metrics.emi);
+      const newRemaining = Math.max(0, currentRemaining - emiAmt);
       const isNowClosed = newRemaining <= 0 || currentIndices.length >= metrics.totalEmis;
 
       settledCount++;
       settledLoans.push(l.name);
-      totalSettledAmount += metrics.emi;
+      totalSettledAmount += emiAmt;
 
       return {
         ...l,
@@ -1369,7 +1394,45 @@ export const loanService = {
     return {
       settledCount,
       settledLoans,
-      totalSettledAmount
+      totalSettledAmount,
+      totalNonPrincipalAmount: Math.round(totalNonPrincipalAmount)
     };
+  },
+
+  /**
+   * Mark a specific loan's next pending EMI as paid (e.g., when paid via Add Transaction modal).
+   */
+  markNextEmiPaid(loanId: string, email?: string): boolean {
+    const allLoans = this.getLoans(email);
+    const idx = allLoans.findIndex(l => l.id === loanId);
+    if (idx === -1) return false;
+    const l = allLoans[idx];
+    const metrics = calculateLoanEMIs(l);
+    if (metrics.isClosed) return false;
+    const schedule = generateEmiSchedule(l, metrics);
+    const nextPending = schedule.find(s => s.status !== 'paid');
+    if (!nextPending) return false;
+
+    const currentIndices: number[] = Array.isArray(l.paidScheduleIndices) ? [...l.paidScheduleIndices] : [];
+    if (!currentIndices.includes(nextPending.index)) {
+      currentIndices.push(nextPending.index);
+      currentIndices.sort((a, b) => a - b);
+    }
+    const emiAmt = nextPending.emiAmount || metrics.emi;
+    const currentRemaining = typeof l.remainingAmount === 'number' && !isNaN(l.remainingAmount)
+      ? l.remainingAmount
+      : l.principal;
+    const newRemaining = Math.max(0, currentRemaining - emiAmt);
+    const isNowClosed = newRemaining <= 0 || currentIndices.length >= metrics.totalEmis;
+
+    allLoans[idx] = {
+      ...l,
+      paidMonths: currentIndices.length,
+      paidScheduleIndices: currentIndices,
+      remainingAmount: newRemaining,
+      status: isNowClosed ? ('closed' as const) : l.status
+    };
+    this.saveLoans(allLoans, email);
+    return true;
   }
 };

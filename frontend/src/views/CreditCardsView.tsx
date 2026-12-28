@@ -701,6 +701,8 @@ export const CreditCardsView: React.FC = () => {
     const list: any[] = [];
     allLoans.forEach(l => {
       if (l.repaymentSource !== 'credit_card') return;
+      // Only My Loans (includeInNetWorth !== false) post EMIs to credit card transactions
+      if (l.includeInNetWorth === false) return;
       const cleanCardName = (l.linkedCardName || '').trim().toLowerCase();
       const linkedCard = cards.find(c => c.id === l.linkedCardId) ||
                          cards.find(c => cleanCardName && c.name.toLowerCase() === cleanCardName) ||
@@ -843,6 +845,8 @@ export const CreditCardsView: React.FC = () => {
       const cleanCardName = (c.name || '').trim().toLowerCase();
       const linked = allLoans.filter(l => {
         if (l.status === 'closed') return false;
+        // Only My Loans (includeInNetWorth !== false) affect card bill & credit limit
+        if (l.includeInNetWorth === false) return false;
         const isCard = l.repaymentSource === 'credit_card';
         const matchesId = l.linkedCardId === c.id;
         const matchesName = l.linkedCardName && l.linkedCardName.trim().toLowerCase() === cleanCardName;
@@ -1312,17 +1316,29 @@ export const CreditCardsView: React.FC = () => {
       const res = await api.post('/transactions', billPayload);
 
       if (res.data && res.data.success) {
+        // Deduct FULL bill payment from bank account (includes Interest + GST)
         bankAccountService.applyTransactionImpact(billPayload, false, user?.email);
-        cardService.applyTransactionImpact(billPayload, false, user?.email);
-        setCards(cardService.getCards(user?.email));
-        // Automatically settle linked loan EMI with ZERO duplicate debit
+
+        // Settle linked My Loan EMIs first to get non-principal portion (Interest + GST, or full EMI for instant loans)
         const cardObj = cards.find(c => c.name === payCardName);
         const cardIdToSettle = cardObj ? cardObj.id : selectedCardId;
         const settleRes = loanService.settleCardLoansOnBillPayment(cardIdToSettle, payCardName, user?.email);
 
-        let bannerText = `Bill payment of ${currencyService.format(baseAmount)} for ${payCardName} recorded! Outstanding balance reduced.`;
+        // Top up card available balance ONLY by repaid Principal + regular spend (exclude Interest, GST & Instant loan EMI)
+        const effectiveAvailRestore = Math.max(0, baseAmount - (settleRes.totalNonPrincipalAmount || 0));
+        if (effectiveAvailRestore > 0) {
+          cardService.applyTransactionImpact({ ...billPayload, amount: effectiveAvailRestore }, false, user?.email);
+        }
+        setCards(cardService.getCards(user?.email));
+
+        let bannerText = `Bill payment of ${currencyService.format(baseAmount)} for ${payCardName} recorded!`;
         if (settleRes.settledCount > 0) {
-          bannerText += ` Linked loan EMI for "${settleRes.settledLoans.join(', ')}" was automatically marked as Paid with ZERO duplicate debit!`;
+          bannerText += ` Linked My Loan EMI (${settleRes.settledLoans.join(', ')}) marked Paid.`;
+          if (settleRes.totalNonPrincipalAmount > 0) {
+            bannerText += ` Available limit restored by ${currencyService.format(effectiveAvailRestore)} (excluded ${currencyService.format(settleRes.totalNonPrincipalAmount)} Interest/GST/Instant EMI).`;
+          }
+        } else {
+          bannerText += ` Outstanding balance reduced.`;
         }
 
         setBannerMsg({

@@ -23,6 +23,7 @@ import {
 } from '../services/categoryService';
 import { cardService, type CardModel } from '../services/cardService';
 import { bankAccountService } from '../services/bankAccountService';
+import { loanService, calculateLoanEMIs, generateEmiSchedule, type LoanModel } from '../services/loanService';
 import { playNotificationChime } from '../services/soundService';
 import { showToast } from './ToastNotification';
 
@@ -379,6 +380,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   }, [user?.email, isOpen]);
   const [isCustomSubcategory, setIsCustomSubcategory] = useState<boolean>(false);
   const [customSubcategoryText, setCustomSubcategoryText] = useState<string>('');
+  const [selectedLoanId, setSelectedLoanId] = useState<string>('');
+
+  const activeMyLoans = useMemo<LoanModel[]>(() => {
+    if (!isOpen) return [];
+    return loanService.getLoans(user?.email).filter(l => l.status !== 'closed' && l.includeInNetWorth !== false);
+  }, [isOpen, user?.email]);
   const [paymentMode, setPaymentMode] = useState<'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit'>('upi');
   const [selectedDebitCard, setSelectedDebitCard] = useState<string>('');
   const [upiApp, setUpiApp] = useState<string>('upi_gpay');
@@ -645,6 +652,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
     setSubmitting(true);
     setError(null);
+    const linkedLoanToMarkPaid = !isEditing ? selectedLoanId : '';
 
     const resolvedPaymentMode =
       paymentMode === 'upi'
@@ -697,6 +705,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       }
       bankAccountService.applyTransactionImpact(payload, false, user?.email);
       cardService.applyTransactionImpact(payload, false, user?.email);
+      if (linkedLoanToMarkPaid) {
+        loanService.markNextEmiPaid(linkedLoanToMarkPaid, user?.email);
+        setSelectedLoanId('');
+      }
       playNotificationChime();
       showToast({
         title: isEditing ? 'Transaction Updated' : 'Transaction Recorded',
@@ -1134,6 +1146,64 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               </select>
             </div>
           </div>
+
+          {/* Quick-Pick Active My Loans (Auto-fills Subcategory, Amount, Card & marks EMI Paid on save) */}
+          {type === 'expense' && activeMyLoans.length > 0 && /debt|loan|emi/i.test(category) && (
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(99, 102, 241, 0.25)' }}>
+              <div style={{ fontSize: 10.5, fontWeight: 700, color: '#818CF8', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
+                Quick-Pick Active My Loan ({activeMyLoans.length})
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {activeMyLoans.map(l => {
+                  const m = calculateLoanEMIs(l);
+                  const sch = generateEmiSchedule(l, m);
+                  const next = sch.find(s => s.status !== 'paid');
+                  const nextAmt = next ? (next.emiAmount || m.emi) : m.emi;
+                  const isPicked = selectedLoanId === l.id;
+                  return (
+                    <button
+                      key={l.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedLoanId(isPicked ? '' : l.id);
+                        if (!isPicked) {
+                          setAmount(String(Math.round(nextAmt)));
+                          if (l.repaymentSource === 'credit_card') {
+                            setPaymentMode('credit');
+                            if (l.linkedCardName) setCard(l.linkedCardName);
+                          } else {
+                            setPaymentMode('bank_transfer');
+                          }
+                          setSubcategory('Other');
+                          setIsCustomSubcategory(true);
+                          setCustomSubcategoryText(l.name);
+                          setDescription(`${l.name}${next ? ` (EMI ${next.index}/${m.totalEmis})` : ''}`);
+                        }
+                      }}
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: 999,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        background: isPicked ? '#6366F1' : 'rgba(255, 255, 255, 0.06)',
+                        color: isPicked ? '#FFFFFF' : 'var(--text-primary)',
+                        border: isPicked ? '1px solid #6366F1' : '1px solid rgba(99, 102, 241, 0.3)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5
+                      }}
+                    >
+                      <span>{l.name}</span>
+                      <span style={{ opacity: 0.85, fontSize: 10 }}>
+                        {currencyService.format(nextAmt)}{l.repaymentSource === 'credit_card' ? ' • CC' : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Custom Subcategory Text Input */}
           {isCustomSubcategory && (
