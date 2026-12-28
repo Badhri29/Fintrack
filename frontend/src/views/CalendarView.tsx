@@ -501,8 +501,9 @@ const computeDuesForMonth = (
     duesByDay[dueDay].push(dueItem);
   });
 
-  // 2. Loans dues (hide paid amounts; when showAllLoansInCalendar is true, show all stored loans)
+  // 2. Loans dues (NEVER list credit_card repayment loans standalone — they roll into the Credit Card's bill due date!)
   loanSchedules.forEach(({ loan, dueDay, scheduleMap }) => {
+    if (loan.repaymentSource === 'credit_card') return;
     const monthItem = scheduleMap.get(`${year}-${month}`);
     if (!monthItem) return;
 
@@ -904,14 +905,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   };
 
   // Precomputed Loan EMI schedules for zero-overhead dues calculation
-  // Toggle ON -> ALL stored active loans (My Loan + Not My Loan, bank + credit card)
-  // Toggle OFF (default) -> ONLY My Loans (includeInNetWorth !== false) excluding credit_card (shown inside CC bill)
+  // Toggle ON -> ALL stored active loans (My Loan + Not My Loan)
+  // Toggle OFF (default) -> ONLY My Loans (includeInNetWorth !== false)
+  // Note: credit_card loans are NEVER shown standalone — they roll into the linked card's bill due date.
   const precomputedLoanSchedules = useMemo<PrecomputedLoanSchedule[]>(() => {
     return loans
       .filter(loan => {
         if (loan.status === 'closed') return false;
         if (showAllLoansInCalendar) return true;
-        return loan.includeInNetWorth !== false && loan.repaymentSource !== 'credit_card';
+        return loan.includeInNetWorth !== false;
       })
       .map(loan => {
         const dueDay = Number(loan.dueDay) || 5;
