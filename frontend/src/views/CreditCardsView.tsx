@@ -2246,7 +2246,7 @@ export const CreditCardsView: React.FC = () => {
                         style={{ borderRadius: 16 }}
                       >
                         <div className="cc-flip-magstripe" />
-                        <div style={{ position: 'absolute', right: 3, top: 20, writingMode: 'vertical-rl', fontSize: 7.5, letterSpacing: '0.06em', color: 'rgba(255,255,255,0.72)' }}>
+                        <div style={{ position: 'absolute', left: 20, top: 3, fontSize: 7.5, letterSpacing: '0.06em', color: 'rgba(255,255,255,0.72)' }}>
                           We are all ears • 1800 10 888
                         </div>
 

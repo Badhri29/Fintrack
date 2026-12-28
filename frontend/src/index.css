@@ -3135,6 +3135,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   opacity: 0;
   background: var(--bg-secondary);
   border-top: 1px solid transparent;
+  border-radius: 0 0 20px 20px;
   pointer-events: none;
   transition: max-height 0.48s cubic-bezier(0.2, 0.8, 0.2, 1),
               opacity 0.28s ease,
@@ -4842,7 +4843,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 16px 46px 14px 20px;
+  padding: 46px 20px 14px 20px;
   border-radius: 16px;
   background:
     radial-gradient(circle at 22% 28%, rgba(255, 255, 255, 0.14) 0%, transparent 45%),
@@ -4853,11 +4854,11 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 .cc-flip-magstripe {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 16px;
-  width: 24px;
-  background: linear-gradient(90deg, #0D1117 0%, #1E242D 50%, #0D1117 100%);
+  top: 14px;
+  left: 0;
+  right: 0;
+  height: 24px;
+  background: linear-gradient(180deg, #0D1117 0%, #1E242D 50%, #0D1117 100%);
 }
 
 .cc-flip-hologram {
