@@ -798,6 +798,7 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
             <div>Start Date: <strong style={{ color: 'var(--text-primary)' }}>{formatFullDate(hoveredItem.start)}</strong></div>
             <div>End Date: <strong style={{ color: 'var(--text-primary)' }}>{formatFullDate(hoveredItem.end)}</strong></div>
             <div>Duration: <strong style={{ color: hoveredItem.color }}>{hoveredItem.durationText}</strong></div>
+            <div>Loan Amount: <strong style={{ color: 'var(--text-primary)' }}>{currencyService.format(Number(hoveredItem.loan.principal) || 0)}</strong></div>
             <div>Monthly EMI: <strong style={{ color: 'var(--text-primary)' }}>{currencyService.format(hoveredItem.emi)}</strong></div>
             <div>Status: <strong style={{ color: hoveredItem.isClosed ? '#64748B' : '#10B981' }}>{hoveredItem.isClosed ? 'Closed' : 'Active'}</strong></div>
           </div>
