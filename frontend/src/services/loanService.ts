@@ -830,6 +830,50 @@ const normalizeLoanRecord = (l: LoanModel): { loan: LoanModel; changed: boolean 
 
 const CLEAN_SEED_EMAIL = 'badhrinarayanan79@gmail.com';
 const CLEAN_SEED_ID_PREFIX = 'seed-v1-';
+const CHIT_FUND_SEED_ID = `${CLEAN_SEED_ID_PREFIX}chit-fund`;
+
+const buildChitFundExactBreakdown = (): { index: number; emi: number; principal: number; interest: number }[] => {
+  const rows: { index: number; emi: number; principal: number; interest: number }[] = [];
+  // Indices 1..5: May 2025 - Sep 2025 (Interest-only ₹3,000/month)
+  for (let i = 1; i <= 5; i++) {
+    rows.push({ index: i, emi: 3000, principal: 0, interest: 3000 });
+  }
+  // Index 6: Oct 2025 (Short principal payment ₹3,000)
+  rows.push({ index: 6, emi: 3000, principal: 3000, interest: 0 });
+  // Index 7: Nov 2025 (Catch-up principal payment ₹12,000)
+  rows.push({ index: 7, emi: 12000, principal: 12000, interest: 0 });
+  // Indices 8..29: Dec 2025 - Sep 2027 (Regular principal ₹7,500/month)
+  for (let i = 8; i <= 29; i++) {
+    rows.push({ index: i, emi: 7500, principal: 7500, interest: 0 });
+  }
+  return rows;
+};
+
+const buildChitFundLoan = (): LoanModel => ({
+  id: CHIT_FUND_SEED_ID,
+  name: 'Chit Fund',
+  lender: 'Chit Fund',
+  principal: 180000,
+  emiAmount: 7500,
+  remainingAmount: 67500,
+  startDate: '2025-05-03',
+  endDate: '2027-09-03',
+  includeInNetWorth: true,
+  type: 'Other',
+  interestRate: 0,
+  tenureMonths: 29,
+  paidMonths: 20,
+  paidScheduleIndices: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+  dueDay: 3,
+  description: 'May-Sep 2025: ₹3,000/mo interest only (₹15,000 total). Oct 2025: ₹3,000 + Nov 2025: ₹12,000 catch-up. From Dec 2025 to Sep 2027: ₹7,500/mo principal. Total principal: ₹1,80,000.',
+  status: 'active',
+  repaymentSource: 'bank',
+  amortizationBreakdown: buildChitFundExactBreakdown(),
+  gstPercent: 0,
+  isForSomeoneElse: false,
+  receivedScheduleIndices: [],
+  partialReceivedMap: {}
+});
 
 const buildCleanSeedLoansV1 = (): LoanModel[] => {
   const oneCardBd = buildOneCardDeepaExactBreakdown();
@@ -1095,7 +1139,7 @@ export const loanService = {
     try {
       const res = await api.get('/loans');
       if (res.data?.success && Array.isArray(res.data.data)) {
-        const serverLoans: LoanModel[] = res.data.data.map((l: any) => {
+        let serverLoans: LoanModel[] = res.data.data.map((l: any) => {
           let paidScheduleIndices: number[] = [];
           try {
             if (l.paidScheduleIndicesJson) paidScheduleIndices = JSON.parse(l.paidScheduleIndicesJson);
@@ -1158,7 +1202,7 @@ export const loanService = {
         // and seed ONLY the 5 PDF-verified loans straight into MySQL DB (cross-device single source of truth).
         // Once any `seed-v1-*` row exists on the server, this NEVER runs again.
         if (emailLower === CLEAN_SEED_EMAIL && !hasCleanSeedOnServer) {
-          const cleanLoans = buildCleanSeedLoansV1();
+          const cleanLoans = [...buildCleanSeedLoansV1(), buildChitFundLoan()];
           const key = getUserStorageKey('fintrack_loans_list', email);
           const backupKey = getUserStorageKey('fintrack_loans_backup', email);
           try {
@@ -1173,6 +1217,24 @@ export const loanService = {
             console.error('Failed to sync clean seed loans to backend DB:', syncErr?.response?.status, syncErr?.response?.data || syncErr?.message);
           }
           return cleanLoans;
+        }
+
+        // One-time additive seed for Chit Fund loan card (preserves all existing server loans untouched).
+        // Once `seed-v1-chit-fund` exists on the server, this NEVER runs again.
+        const hasChitFundOnServer = serverLoans.some(sl => sl.id === CHIT_FUND_SEED_ID);
+        if (emailLower === CLEAN_SEED_EMAIL && !hasChitFundOnServer && serverLoans.length > 0) {
+          const mergedLoans = [...serverLoans, buildChitFundLoan()];
+          const key = getUserStorageKey('fintrack_loans_list', email);
+          try {
+            localStorage.setItem(key, JSON.stringify(mergedLoans));
+          } catch {}
+          window.dispatchEvent(new CustomEvent('fintrack-loans-changed', { detail: mergedLoans }));
+          try {
+            await api.post('/loans/sync', toSyncPayload(mergedLoans));
+          } catch (syncErr: any) {
+            console.error('Failed to sync Chit Fund loan to backend DB:', syncErr?.response?.status, syncErr?.response?.data || syncErr?.message);
+          }
+          serverLoans = mergedLoans;
         }
 
         let didNormalize = false;
