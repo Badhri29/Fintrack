@@ -2263,8 +2263,8 @@ export const CreditCardsView: React.FC = () => {
                     </button>
                   </div>
                 )}
-                {/* Physical Card Front Frame (with 3D Pick-Up & Flip Back for IDFC FIRST SWYP or custom uploaded card photos) */}
-                {(Boolean(c.backImage) || (cardArtwork.hasCustomFlip && cardArtwork.frontImage)) ? (
+                {/* Physical Card Front Frame (with 3D Pick-Up & Flip Back for IDFC FIRST SWYP) */}
+                {(cardArtwork.hasCustomFlip && cardArtwork.frontImage) ? (
                   <div className="cc-flip-scene">
                     {/* Fixed non-flipping action icons overlay — stays visible & clickable even on hover/flip */}
                     <div
@@ -2770,21 +2770,33 @@ export const CreditCardsView: React.FC = () => {
                   </div>
                     </div>
 
-                    {/* BACK FACE: Full/Masked Card Number, Expiry & CVV shown on hover flip */}
+                    {/* BACK FACE: Uploaded custom back photo OR Full/Masked Card Number, Expiry & CVV shown on hover flip */}
                     <div
                       className="cc-flip-face cc-flip-back"
                       onClick={() => {
                         setSelectedCardId(isSelected ? 'all' : c.id);
                         setExpandedCardId(prev => (prev === c.id ? null : c.id));
                       }}
-                      style={{
-                        borderRadius: 16,
-                        background: cardArtwork.overlayPattern
-                          ? `${cardArtwork.overlayPattern}, ${cardArtwork.background}`
-                          : cardArtwork.background,
-                        backgroundSize: cardArtwork.overlayPattern ? 'cover, cover' : undefined
-                      }}
+                      style={
+                        c.backImage
+                          ? {
+                              borderRadius: 16,
+                              backgroundImage: `url('${c.backImage}')`,
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center',
+                              padding: 0
+                            }
+                          : {
+                              borderRadius: 16,
+                              background: cardArtwork.overlayPattern
+                                ? `${cardArtwork.overlayPattern}, ${cardArtwork.background}`
+                                : cardArtwork.background,
+                              backgroundSize: cardArtwork.overlayPattern ? 'cover, cover' : undefined
+                            }
+                      }
                     >
+                      {!c.backImage && (
+                      <>
                       <div className="cc-flip-magstripe" />
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                         <div>
@@ -2818,6 +2830,8 @@ export const CreditCardsView: React.FC = () => {
                           {c.network}
                         </span>
                       </div>
+                      </>
+                      )}
                     </div>
                   </div>
                 </div>
