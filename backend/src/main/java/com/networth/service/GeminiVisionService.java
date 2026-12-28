@@ -92,6 +92,7 @@ public class GeminiVisionService {
                 + "NEVER report a loan whose currentMonthEmiStatus is 'paid' as unpaid for this month! "
                 + "Always use loan.nextUnpaidMonth and loan.nextUnpaidDate when stating when the next unpaid EMI is due.\n"
                 + "- If an amount is missing for a transaction action, ask for the amount instead and set \"action\": null.\n"
+                + "- If context.replyInTamilVoice is true, ALWAYS write \"reply\" in natural, simple spoken Tamil script (short 1 to 2 friendly sentences suitable for voice playback; no markdown).\n"
                 + "- Keep \"reply\" concise (1 to 4 short lines).";
 
         try {

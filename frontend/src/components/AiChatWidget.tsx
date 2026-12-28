@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Send, X, Trash2, CheckCircle2, Sparkles } from 'lucide-react';
+import { Bot, Send, X, Trash2, CheckCircle2, Sparkles, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { categoryService } from '../services/categoryService';
@@ -37,8 +37,70 @@ export const AiChatWidget: React.FC = () => {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [listening, setListening] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const recognitionRef = useRef<any>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const speakTamil = (text: string) => {
+    if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const clean = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/[*_`#]/g, '').trim();
+      if (!clean) return;
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = 'ta-IN';
+      utter.rate = 0.98;
+      const voices = window.speechSynthesis.getVoices();
+      const tamilVoice = voices.find(v => v.lang.toLowerCase().startsWith('ta'));
+      if (tamilVoice) utter.voice = tamilVoice;
+      window.speechSynthesis.speak(utter);
+    } catch {}
+  };
+
+  const toggleVoiceInput = () => {
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setMessages(prev => [
+        ...prev,
+        { id: `e-${Date.now()}`, role: 'model', text: 'Voice input is supported in Chrome / Edge browsers.', isError: true }
+      ]);
+      return;
+    }
+
+    if (listening && recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch {}
+      setListening(false);
+      return;
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'ta-IN';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      recognitionRef.current = rec;
+      setListening(true);
+
+      rec.onresult = (event: any) => {
+        const transcript = event?.results?.[0]?.[0]?.transcript?.trim();
+        setListening(false);
+        if (transcript) {
+          handleSend(transcript, true);
+        }
+      };
+      rec.onerror = () => {
+        setListening(false);
+      };
+      rec.onend = () => {
+        setListening(false);
+      };
+      rec.start();
+    } catch {
+      setListening(false);
+    }
+  };
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -293,7 +355,7 @@ export const AiChatWidget: React.FC = () => {
     return undefined;
   };
 
-  const handleSend = async (rawText?: string) => {
+  const handleSend = async (rawText?: string, fromVoice = false) => {
     const text = (rawText ?? input).trim();
     if (!text || busy) return;
 
@@ -312,7 +374,7 @@ export const AiChatWidget: React.FC = () => {
       const res = await api.post('/ai/chat', {
         message: text,
         history: prevHistory,
-        context
+        context: { ...context, replyInTamilVoice: fromVoice }
       }, { timeout: 30000 });
 
       const data = res.data?.data;
@@ -327,6 +389,9 @@ export const AiChatWidget: React.FC = () => {
         ...prev,
         { id: `m-${Date.now()}`, role: 'model', text: reply, badge }
       ]);
+      if (fromVoice) {
+        speakTamil(reply);
+      }
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'AI chat failed. Please try again.';
       setMessages(prev => [
@@ -399,6 +464,30 @@ export const AiChatWidget: React.FC = () => {
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (voiceEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                  }
+                  setVoiceEnabled(prev => !prev);
+                }}
+                title={voiceEnabled ? 'Mute Tamil voice replies' : 'Enable Tamil voice replies'}
+                style={{
+                  background: 'rgba(255,255,255,0.16)',
+                  border: 'none',
+                  color: voiceEnabled ? '#A7F3D0' : '#FFF',
+                  width: 28,
+                  height: 28,
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                {voiceEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+              </button>
               {messages.length > 0 && (
                 <button
                   type="button"
@@ -593,7 +682,7 @@ export const AiChatWidget: React.FC = () => {
             <input
               ref={inputRef}
               type="text"
-              placeholder="Message FinTrack AI..."
+              placeholder={listening ? 'தமிழில் பேசுங்க... (Listening)' : 'Message or speak in Tamil...'}
               value={input}
               onChange={e => setInput(e.target.value)}
               disabled={busy}
@@ -602,13 +691,38 @@ export const AiChatWidget: React.FC = () => {
                 minWidth: 0,
                 padding: '9px 12px',
                 borderRadius: 999,
-                border: '1px solid var(--border-color)',
+                border: listening ? '1.5px solid #EF4444' : '1px solid var(--border-color)',
                 background: 'var(--bg-secondary)',
                 color: 'var(--text-primary)',
                 fontSize: 12.5,
                 outline: 'none'
               }}
             />
+            <button
+              type="button"
+              onClick={toggleVoiceInput}
+              disabled={busy}
+              title={listening ? 'Stop listening' : 'Speak in Tamil (Voice Chat)'}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: '50%',
+                border: 'none',
+                background: listening
+                  ? '#EF4444'
+                  : 'rgba(99, 102, 241, 0.16)',
+                color: listening ? '#FFFFFF' : '#6366F1',
+                cursor: busy ? 'not-allowed' : 'pointer',
+                boxShadow: listening ? '0 0 0 4px rgba(239, 68, 68, 0.25)' : 'none',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                transition: 'all 0.15s ease'
+              }}
+            >
+              {listening ? <MicOff size={15} /> : <Mic size={16} />}
+            </button>
             <button
               type="submit"
               disabled={busy || !input.trim()}
