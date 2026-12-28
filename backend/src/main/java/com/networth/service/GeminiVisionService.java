@@ -21,10 +21,70 @@ public class GeminiVisionService {
     @Value("${gemini.model:gemini-3.5-flash-lite}")
     private String model;
 
+    private static final int LIMIT_RPM = 15;
+    private static final int LIMIT_TPM = 250_000;
+    private static final int LIMIT_RPD = 500;
+
+    private final List<long[]> recentCalls = new ArrayList<>(); // [timestampMs, totalTokens]
+    private String usageDayKey = "";
+    private int dailyRequests = 0;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
+
+    private synchronized void recordUsage(int totalTokens) {
+        long now = System.currentTimeMillis();
+        String todayKey = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString();
+        if (!todayKey.equals(usageDayKey)) {
+            usageDayKey = todayKey;
+            dailyRequests = 0;
+        }
+        dailyRequests++;
+        recentCalls.add(new long[]{now, Math.max(0, totalTokens)});
+        pruneOldCalls(now);
+    }
+
+    private void pruneOldCalls(long now) {
+        long cutoff = now - 60_000L;
+        recentCalls.removeIf(entry -> entry[0] < cutoff);
+    }
+
+    public synchronized Map<String, Object> getUsageSnapshot() {
+        long now = System.currentTimeMillis();
+        String todayKey = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString();
+        if (!todayKey.equals(usageDayKey)) {
+            usageDayKey = todayKey;
+            dailyRequests = 0;
+        }
+        pruneOldCalls(now);
+
+        int rpmUsed = recentCalls.size();
+        long tpmUsed = 0;
+        for (long[] entry : recentCalls) {
+            tpmUsed += entry[1];
+        }
+        int rpdUsed = dailyRequests;
+
+        Map<String, Object> usage = new LinkedHashMap<>();
+        usage.put("rpm", Map.of(
+                "used", rpmUsed,
+                "limit", LIMIT_RPM,
+                "pct", Math.min(100, Math.round((rpmUsed * 100.0f) / LIMIT_RPM))
+        ));
+        usage.put("tpm", Map.of(
+                "used", tpmUsed,
+                "limit", LIMIT_TPM,
+                "pct", Math.min(100, Math.round((tpmUsed * 100.0f) / LIMIT_TPM))
+        ));
+        usage.put("rpd", Map.of(
+                "used", rpdUsed,
+                "limit", LIMIT_RPD,
+                "pct", Math.min(100, Math.round((rpdUsed * 100.0f) / LIMIT_RPD))
+        ));
+        return usage;
+    }
 
     public boolean isConfigured() {
         return apiKey != null && !apiKey.trim().isEmpty();
@@ -136,6 +196,12 @@ public class GeminiVisionService {
             }
 
             JsonNode root = objectMapper.readTree(response.body());
+            JsonNode meta = root.path("usageMetadata");
+            int totalTokens = meta.path("totalTokenCount").asInt(
+                    meta.path("promptTokenCount").asInt(0) + meta.path("candidatesTokenCount").asInt(0)
+            );
+            recordUsage(totalTokens);
+
             JsonNode textNode = root.path("candidates").path(0).path("content").path("parts").path(0).path("text");
             if (textNode.isMissingNode() || textNode.asText("").trim().isEmpty()) {
                 throw new RuntimeException("Gemini returned an empty response.");
@@ -161,6 +227,7 @@ public class GeminiVisionService {
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("reply", reply);
             result.put("action", actionObj);
+            result.put("usage", getUsageSnapshot());
             return result;
         } catch (IllegalStateException | IllegalArgumentException e) {
             throw e;

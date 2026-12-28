@@ -27,7 +27,8 @@ public class AiController {
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "configured", geminiVisionService.isConfigured(),
-                "model", geminiVisionService.getModel()
+                "model", geminiVisionService.getModel(),
+                "usage", geminiVisionService.getUsageSnapshot()
         ));
     }
 

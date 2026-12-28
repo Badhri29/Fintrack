@@ -17,6 +17,20 @@ interface ChatMessage {
   isError?: boolean;
 }
 
+interface QuotaMetric {
+  used: number;
+  limit: number;
+  pct: number;
+}
+
+interface AiUsage {
+  rpm: QuotaMetric;
+  tpm: QuotaMetric;
+  rpd: QuotaMetric;
+}
+
+const formatCompactNum = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}K` : String(n));
+
 const getTodayLocalIso = () => {
   const now = new Date();
   const y = now.getFullYear();
@@ -40,7 +54,17 @@ export const AiChatWidget: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [listening, setListening] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [usage, setUsage] = useState<AiUsage | null>(null);
   const chatStorageKey = user?.email ? getUserStorageKey('fintrack_ai_chat_history', user.email) : '';
+
+  const refreshUsage = async () => {
+    try {
+      const res = await api.get('/ai/status');
+      if (res.data?.success && res.data?.usage) {
+        setUsage(res.data.usage);
+      }
+    } catch {}
+  };
 
   // Load chat history scoped strictly to the logged-in account
   useEffect(() => {
@@ -143,6 +167,7 @@ export const AiChatWidget: React.FC = () => {
 
   useEffect(() => {
     if (open) {
+      refreshUsage();
       setTimeout(() => inputRef.current?.focus(), 100);
     }
   }, [open]);
@@ -411,6 +436,9 @@ export const AiChatWidget: React.FC = () => {
       }, { timeout: 30000 });
 
       const data = res.data?.data;
+      if (data?.usage) {
+        setUsage(data.usage);
+      }
       const reply = String(data?.reply || 'Done!').trim();
       let badge: string | undefined;
 
@@ -563,6 +591,43 @@ export const AiChatWidget: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* Live AI Rate Limit / Token Quota Bar (%) */}
+          {usage && (
+            <div
+              style={{
+                padding: '7px 12px',
+                borderBottom: '1px solid var(--border-color)',
+                background: 'var(--bg-secondary)',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: 8,
+                flexShrink: 0
+              }}
+            >
+              {([
+                { key: 'RPM', m: usage.rpm },
+                { key: 'TPM', m: usage.tpm },
+                { key: 'RPD', m: usage.rpd }
+              ] as const).map(({ key, m }) => {
+                const color = m.pct >= 85 ? '#EF4444' : m.pct >= 60 ? '#F59E0B' : '#10B981';
+                return (
+                  <div key={key} title={`${key}: ${m.used} / ${m.limit}`}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 9.5, fontWeight: 700, marginBottom: 3 }}>
+                      <span style={{ color: 'var(--text-muted)' }}>{key}</span>
+                      <span style={{ color }}>{m.pct}%</span>
+                    </div>
+                    <div style={{ width: '100%', height: 4, borderRadius: 999, background: 'rgba(148, 163, 184, 0.25)', overflow: 'hidden' }}>
+                      <div style={{ width: `${Math.min(100, Math.max(m.used > 0 ? 3 : 0, m.pct))}%`, height: '100%', borderRadius: 999, background: color, transition: 'width 0.25s ease' }} />
+                    </div>
+                    <div style={{ fontSize: 8.5, color: 'var(--text-muted)', marginTop: 2, textAlign: 'right' }}>
+                      {formatCompactNum(m.used)}/{formatCompactNum(m.limit)}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* Messages Body */}
           <div
