@@ -87,9 +87,10 @@ export const AiChatWidget: React.FC = () => {
     });
 
     const recentTransactions = [...txs]
-      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || Number(b.id || 0) - Number(a.id || 0))
       .slice(0, 25)
       .map(t => ({
+        id: t.id,
         date: String(t.date || '').slice(0, 10),
         type: t.type,
         category: t.category,
@@ -199,6 +200,37 @@ export const AiChatWidget: React.FC = () => {
         window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
         return `Saved ${txType.toUpperCase()}: ${currencyService.format(payload.amount)} • ${category} (${subcategory})`;
       }
+    }
+
+    if (action.type === 'delete_transactions') {
+      const ids: (number | string)[] = Array.isArray(action.ids) ? action.ids : [];
+      if (ids.length === 0) return 'No matching transaction IDs provided.';
+
+      let existingTxs: any[] = [];
+      try {
+        const res = await api.get('/transactions');
+        if (res.data?.success && Array.isArray(res.data.data)) existingTxs = res.data.data;
+      } catch {}
+
+      let deletedCount = 0;
+      for (const rawId of ids) {
+        const match = existingTxs.find(t => String(t.id) === String(rawId));
+        try {
+          await api.delete(`/transactions/${encodeURIComponent(String(rawId))}`);
+          if (match) {
+            bankAccountService.applyTransactionImpact(match, true, user?.email);
+            cardService.applyTransactionImpact(match, true, user?.email);
+          }
+          deletedCount++;
+        } catch (delErr) {
+          console.debug('Failed to delete transaction:', rawId, delErr);
+        }
+      }
+      if (deletedCount > 0) {
+        window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
+        return `Deleted ${deletedCount} transaction${deletedCount > 1 ? 's' : ''}`;
+      }
+      return 'Could not delete those transactions.';
     }
 
     if (action.type === 'pay_loan_emi') {
