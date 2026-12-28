@@ -2492,23 +2492,86 @@ export const CreditCardsView: React.FC = () => {
                     </div>
                   </div>
                 ) : (
-                <div
-                  className="credit-card-front-frame"
-                  onClick={() => {
-                    setSelectedCardId(isSelected ? 'all' : c.id);
-                    setExpandedCardId(prev => (prev === c.id ? null : c.id));
-                  }}
-                  style={{
-                    background: cardArtwork.overlayPattern
-                      ? `${cardArtwork.overlayPattern}, ${cardArtwork.background}`
-                      : cardArtwork.background,
-                    backgroundSize: cardArtwork.overlayPattern ? 'cover, cover' : undefined,
-                    color: '#FFFFFF',
-                    position: 'relative',
-                    cursor: 'pointer',
-                    boxSizing: 'border-box'
-                  }}
-                >
+                <div className="cc-flip-scene">
+                  {/* Fixed non-flipping action icons overlay — stays visible & clickable even on hover/flip */}
+                  <div
+                    className="cc-front-actions"
+                    style={{
+                      position: 'absolute',
+                      top: 14,
+                      right: 16,
+                      zIndex: 12,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      pointerEvents: 'auto'
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => toggleCardVisibility(c.id, e)}
+                      title={isRevealed ? 'Hide sensitive card details' : 'Reveal card number, CVV & expiry'}
+                      className="cc-action-btn"
+                      style={{ background: 'rgba(15, 23, 42, 0.45)', border: '1px solid rgba(255, 255, 255, 0.25)', color: isRevealed ? '#FDE047' : 'rgba(255, 255, 255, 0.85)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
+                    >
+                      {isRevealed ? <EyeOff size={13} /> : <Eye size={13} />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setShareCopied(false); setShareCard(c); }}
+                      title="Share or print card details"
+                      className="cc-action-btn"
+                      style={{ background: 'rgba(15, 23, 42, 0.45)', border: '1px solid rgba(255, 255, 255, 0.25)', color: 'rgba(255, 255, 255, 0.9)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
+                    >
+                      <Share2 size={13} />
+                    </button>
+                    {!isViewOnly && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleOpenEditCard(c, e)}
+                        title="Edit card details"
+                        className="cc-action-btn"
+                        style={{ background: 'rgba(15, 23, 42, 0.45)', border: '1px solid rgba(255, 255, 255, 0.25)', color: 'rgba(255, 255, 255, 0.9)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
+                      >
+                        <Edit3 size={13} />
+                      </button>
+                    )}
+                    {!isViewOnly && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setCardToDelete(c); }}
+                        title="Delete card"
+                        className="cc-action-btn"
+                        style={{ background: 'rgba(15, 23, 42, 0.4)', border: '1px solid rgba(255, 255, 255, 0.15)', color: 'rgba(255, 255, 255, 0.75)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="cc-flip-inner">
+                    <div
+                      className="credit-card-front-frame cc-flip-face cc-flip-front"
+                      onClick={() => {
+                        setSelectedCardId(isSelected ? 'all' : c.id);
+                        setExpandedCardId(prev => (prev === c.id ? null : c.id));
+                      }}
+                      style={{
+                        background: c.frontImage
+                          ? `linear-gradient(180deg, rgba(15, 23, 42, 0.18) 0%, rgba(15, 23, 42, 0.10) 48%, rgba(15, 23, 42, 0.68) 100%), url('${c.frontImage}') center / cover no-repeat`
+                          : cardArtwork.overlayPattern
+                          ? `${cardArtwork.overlayPattern}, ${cardArtwork.background}`
+                          : cardArtwork.background,
+                        backgroundSize: c.frontImage ? 'cover' : cardArtwork.overlayPattern ? 'cover, cover' : undefined,
+                        color: '#FFFFFF',
+                        position: 'relative',
+                        cursor: 'pointer',
+                        boxSizing: 'border-box',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between'
+                      }}
+                    >
                   {/* Authentic Card Top Accent Strip & Variant Watermark */}
                   {cardArtwork.accentBarGradient && (
                     <div
@@ -2567,8 +2630,8 @@ export const CreditCardsView: React.FC = () => {
                   <div style={{ position: 'absolute', top: -30, right: -30, width: 140, height: 140, borderRadius: '50%', background: 'rgba(255, 255, 255, 0.05)', pointerEvents: 'none' }} />
                   <div style={{ position: 'absolute', bottom: -40, right: 30, width: 120, height: 120, borderRadius: '50%', background: 'rgba(255, 255, 255, 0.03)', pointerEvents: 'none' }} />
 
-                  {/* 1. Card Top: Bank, Network & Action Icons */}
-                  <div className="cc-front-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  {/* 1. Card Top: Bank & Network (action icons sit in fixed non-flipping overlay above) */}
+                  <div className="cc-front-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingRight: 118 }}>
                     <div className="cc-front-brand">
                       {c.isAddon && (
                         <div style={{ marginBottom: 2 }}>
@@ -2586,133 +2649,26 @@ export const CreditCardsView: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="cc-front-actions" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span className="credit-card-network-logo">
-                        {c.network}
-                      </span>
-
-                      {/* Eye Icon */}
-                      <button
-                        type="button"
-                        onClick={(e) => toggleCardVisibility(c.id, e)}
-                        title={isRevealed ? 'Hide sensitive card details' : 'Reveal card number, CVV & expiry'}
-                        className="cc-action-btn"
-                        style={{
-                          background: 'rgba(255, 255, 255, 0.12)',
-                          border: '1px solid rgba(255, 255, 255, 0.2)',
-                          color: isRevealed ? '#FDE047' : 'rgba(255, 255, 255, 0.75)',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        {isRevealed ? <EyeOff size={14} /> : <Eye size={14} />}
-                      </button>
-
-                      {/* Share / Print Card Details Button */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setShareCopied(false);
-                          setShareCard(c);
-                        }}
-                        title="Share or print card details"
-                        className="cc-action-btn"
-                        style={{
-                          background: 'rgba(255, 255, 255, 0.12)',
-                          border: '1px solid rgba(255, 255, 255, 0.2)',
-                          color: 'rgba(255, 255, 255, 0.85)',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <Share2 size={14} />
-                      </button>
-
-                      {/* Edit Card Button */}
-                      {!isViewOnly && (
-                        <button
-                          type="button"
-                          onClick={(e) => handleOpenEditCard(c, e)}
-                          title="Edit card details"
-                          className="cc-action-btn"
-                          style={{
-                            background: 'rgba(255, 255, 255, 0.12)',
-                            border: '1px solid rgba(255, 255, 255, 0.2)',
-                            color: 'rgba(255, 255, 255, 0.75)',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                          }}
-                        >
-                          <Edit3 size={14} />
-                        </button>
-                      )}
-
-                      {/* Delete Card Button */}
-                      {!isViewOnly && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setCardToDelete(c);
-                          }}
-                          title="Delete card"
-                          className="cc-action-btn"
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            color: 'rgba(255, 255, 255, 0.45)',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </div>
+                    <span className="credit-card-network-logo" style={{ marginTop: 2 }}>
+                      {c.network}
+                    </span>
                   </div>
 
-                  {/* 2. Chip, Contactless Icon and 16-Digit Number */}
-                  <div className="cc-front-chip-number-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <div className="cc-sim-chip" style={{ borderRadius: 4, background: 'linear-gradient(135deg, #FDE68A 0%, #D97706 100%)', border: '1px solid #B45309', position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
-                        <div style={{ position: 'absolute', top: '25%', left: 0, right: 0, height: 1, background: 'rgba(0,0,0,0.3)' }} />
-                        <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, height: 1, background: 'rgba(0,0,0,0.3)' }} />
-                        <div style={{ position: 'absolute', top: '75%', left: 0, right: 0, height: 1, background: 'rgba(0,0,0,0.3)' }} />
+                      <div className="cc-front-holder-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <div className="cc-sim-chip" style={{ borderRadius: 4, background: 'linear-gradient(135deg, #FDE68A 0%, #D97706 100%)', border: '1px solid #B45309', position: 'relative', overflow: 'hidden', flexShrink: 0 }}>
+                            <div style={{ position: 'absolute', top: '25%', left: 0, right: 0, height: 1, background: 'rgba(0,0,0,0.3)' }} />
+                            <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, height: 1, background: 'rgba(0,0,0,0.3)' }} />
+                            <div style={{ position: 'absolute', top: '75%', left: 0, right: 0, height: 1, background: 'rgba(0,0,0,0.3)' }} />
+                          </div>
+                          <div className="cc-contactless-wave" style={{ color: 'rgba(255, 255, 255, 0.75)' }}>
+                            <span style={{ transform: 'rotate(90deg)', display: 'inline-block' }}>)))</span>
+                          </div>
+                        </div>
+                        <span style={{ fontSize: 12, fontFamily: 'monospace', fontWeight: 800, letterSpacing: '0.08em', color: '#FFFFFF', background: 'rgba(15,23,42,0.32)', padding: '3px 9px', borderRadius: 999, backdropFilter: 'blur(3px)' }}>
+                          ••••••••••••{c.last4}
+                        </span>
                       </div>
-                      <div className="cc-contactless-wave" style={{ color: 'rgba(255, 255, 255, 0.75)' }}>
-                        <span style={{ transform: 'rotate(90deg)', display: 'inline-block' }}>)))</span>
-                      </div>
-                    </div>
-
-                    <div className="cc-number-wrap">
-                      <span className="credit-card-number-full">{displayedNumber}</span>
-                    </div>
-                  </div>
-
-                  {/* 3. Cardholder, Expiry & CVV */}
-                  <div className="cc-front-holder-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-                    <div className="cc-holder-col">
-                      <span className="cc-micro-label">CARDHOLDER</span>
-                      <span className="cc-holder-name">{user?.name || 'CARDMEMBER'}</span>
-                    </div>
-
-                    <div className="cc-expiry-col" style={{ display: 'flex' }}>
-                      <div className="cc-exp-sub">
-                        <span className="cc-micro-label">EXPIRES</span>
-                        <span className="cc-mono-val">{displayedExpiry}</span>
-                      </div>
-                      <div className="cc-cvv-sub">
-                        <span className="cc-micro-label">CVV</span>
-                        <span className="cc-mono-val">{displayedCvv}</span>
-                      </div>
-                    </div>
-                  </div>
 
                   {/* 4 & 5. Front-of-Card Stats: Available Limit, Used Percentage & Progress Bar */}
                   <div className="cc-front-stats-wrap">
@@ -2777,8 +2733,11 @@ export const CreditCardsView: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* 6. Pay Bill Action (Bill Date, Due Date & EMI details moved to hover drawer) */}
-                  <div className="cc-front-due-row" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
+                  {/* 6. Pay Bill Action */}
+                  <div className="cc-front-due-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: '0.04em', color: 'rgba(255,255,255,0.88)', background: 'rgba(15,23,42,0.42)', padding: '2px 6px', borderRadius: 999, backdropFilter: 'blur(4px)', whiteSpace: 'nowrap' }}>
+                      Hover to flip ↻
+                    </span>
                     <button
                       type="button"
                       className="cc-pay-bill-btn"
@@ -2800,6 +2759,58 @@ export const CreditCardsView: React.FC = () => {
                     >
                       Pay Bill
                     </button>
+                  </div>
+                    </div>
+
+                    {/* BACK FACE: Full/Masked Card Number, Expiry & CVV shown on hover flip */}
+                    <div
+                      className="cc-flip-face cc-flip-back"
+                      onClick={() => {
+                        setSelectedCardId(isSelected ? 'all' : c.id);
+                        setExpandedCardId(prev => (prev === c.id ? null : c.id));
+                      }}
+                      style={{
+                        borderRadius: 16,
+                        background: cardArtwork.overlayPattern
+                          ? `${cardArtwork.overlayPattern}, ${cardArtwork.background}`
+                          : cardArtwork.background,
+                        backgroundSize: cardArtwork.overlayPattern ? 'cover, cover' : undefined
+                      }}
+                    >
+                      <div className="cc-flip-magstripe" />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                        <div>
+                          <div style={{ fontSize: 15, fontFamily: 'monospace', fontWeight: 800, letterSpacing: '0.1em', color: '#F8FAFC', textShadow: '0 1px 2px rgba(0,0,0,0.35)' }}>
+                            {displayedNumber}
+                          </div>
+                          <div style={{ display: 'flex', gap: 20, marginTop: 10 }}>
+                            <div>
+                              <div style={{ fontSize: 7.5, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.75)', fontWeight: 700 }}>VALID THRU</div>
+                              <div style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 800 }}>{displayedExpiry}</div>
+                            </div>
+                            <div>
+                              <div style={{ fontSize: 7.5, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.75)', fontWeight: 700 }}>CVC</div>
+                              <div style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 800 }}>{displayedCvv}</div>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="cc-flip-hologram" />
+                      </div>
+
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+                        <div>
+                          <div style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: '0.06em', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase' }}>
+                            {c.bank}
+                          </div>
+                          <div style={{ fontSize: 13, fontWeight: 800, color: '#FFFFFF' }}>
+                            {c.name}
+                          </div>
+                        </div>
+                        <span style={{ fontSize: 10, fontWeight: 800, color: 'rgba(255,255,255,0.88)', letterSpacing: '0.06em' }}>
+                          {c.network}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
                 )}

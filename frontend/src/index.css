@@ -4830,14 +4830,16 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   transform: rotateY(0deg);
   z-index: 2;
   padding: 16px 20px 14px !important;
+  height: 215px !important;
   min-height: 215px !important;
-  max-height: 235px;
+  max-height: 215px !important;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
 }
 
 .cc-flip-back {
   position: absolute;
   inset: 0;
+  height: 215px !important;
   transform: rotateY(180deg);
   overflow: hidden;
   display: flex;
