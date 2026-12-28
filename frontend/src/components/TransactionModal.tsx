@@ -1284,11 +1284,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   }
                 }}
                 options={[
-                  { value: 'upi', label: '📱 UPI' },
-                  { value: 'cash', label: '💵 Cash' },
-                  { value: 'bank_transfer', label: '🏦 Bank Transfer' },
-                  { value: 'debit', label: '💳 Debit Card' },
-                  { value: 'credit', label: '💳 Credit Card' },
+                  { value: 'upi', label: 'UPI' },
+                  { value: 'cash', label: 'Cash' },
+                  { value: 'bank_transfer', label: 'Bank Transfer' },
+                  { value: 'debit', label: 'Debit Card' },
+                  { value: 'credit', label: 'Credit Card' },
                 ]}
                 inputStyle={selectStyle}
                 activeBorderColor={activeConfig.borderColor}
@@ -1317,7 +1317,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     const allDebitCards = bankAccounts.flatMap(acc =>
                       (acc.debitCards || []).map(dc => ({
                         value: `debit_${dc.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${dc.last4}`,
-                        label: `💳 ${dc.name} ••${dc.last4} (${acc.bankName})`
+                        label: `${dc.name} ••${dc.last4} (${acc.bankName})`
                       }))
                     );
                     if (allDebitCards.length === 0) {

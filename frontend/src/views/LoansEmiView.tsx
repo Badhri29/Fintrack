@@ -350,6 +350,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [payEmiDate, setPayEmiDate] = useState<string>(() => getTodayLocalDate());
   const [recordTransaction, setRecordTransaction] = useState<boolean>(true);
   const [payEmiMode, setPayEmiMode] = useState<string>('upi');
+  const [payEmiSubMode, setPayEmiSubMode] = useState<string>('upi');
   const [paySaving, setPaySaving] = useState<boolean>(false);
 
   useEffect(() => {
@@ -1494,6 +1495,11 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           }
         }
 
+        const resolvedPaymentMode =
+          payEmiMode === 'cash'
+            ? 'cash'
+            : (payEmiSubMode || payEmiMode);
+
         const payload = {
           date: payEmiDate || getTodayLocalDate(),
           type: 'expense',
@@ -1501,7 +1507,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
           subcategory: resolvedSubcategory,
           description: `EMI payment for ${payingLoan.name} (${payingLoan.lender})`,
           amount: baseAmount,
-          paymentMode: payEmiMode
+          paymentMode: resolvedPaymentMode
         };
 
         const res = await api.post('/transactions', payload);
@@ -6566,36 +6572,121 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 </div>
               </div>
 
-              {/* Payment Mode (only when recording transaction) */}
-              {recordTransaction && (
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
-                    PAYMENT MODE
-                  </label>
-                  <select
-                    value={payEmiMode}
-                    onChange={e => setPayEmiMode(e.target.value)}
-                    className="modal-select"
-                  >
-                    {bankAccountService
-                      .getPaymentModeOptions(user?.email)
-                      .filter(opt => {
-                        const v = opt.value.toLowerCase();
-                        const l = opt.label.toLowerCase();
-                        // Never allow Credit Card to pay a Loan EMI
-                        return v !== 'credit' && v !== 'credit_card' && !l.includes('credit card');
-                      })
-                      .map(opt => {
-                        const cleanLabel = opt.label.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/\s+/g, ' ').trim();
-                        return (
-                          <option key={opt.value} value={opt.value}>
-                            {cleanLabel}
-                          </option>
-                        );
-                      })}
-                  </select>
-                </div>
-              )}
+              {/* Payment Mode & Contextual Sub-Selector (matches Add Transaction; excludes Credit Card) */}
+              {recordTransaction && (() => {
+                const emiBankAccounts = bankAccountService.getAccounts(user?.email);
+                const emiDebitCards = emiBankAccounts.flatMap(acc =>
+                  (acc.debitCards || []).map(dc => ({
+                    value: `debit_${dc.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${dc.last4}`,
+                    label: `${dc.name} ••${dc.last4} (${acc.bankName})`
+                  }))
+                );
+                const upiApps = [
+                  { value: 'upi', label: 'Other UPI' },
+                  { value: 'upi_gpay', label: 'GPay' },
+                  { value: 'upi_phonepe', label: 'PhonePe' },
+                  { value: 'upi_paytm', label: 'Paytm' }
+                ];
+                const hasSub = payEmiMode === 'upi' || payEmiMode === 'bank_transfer' || payEmiMode === 'debit';
+                return (
+                  <div style={{ display: 'grid', gridTemplateColumns: hasSub ? '1fr 1fr' : '1fr', gap: 12 }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                        PAYMENT MODE
+                      </label>
+                      <select
+                        value={payEmiMode}
+                        onChange={e => {
+                          const next = e.target.value;
+                          setPayEmiMode(next);
+                          if (next === 'upi') setPayEmiSubMode('upi');
+                          else if (next === 'cash') setPayEmiSubMode('cash');
+                          else if (next === 'bank_transfer') {
+                            const first = emiBankAccounts[0];
+                            setPayEmiSubMode(
+                              first
+                                ? `bank_${first.bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${first.accountNumberLast4}`
+                                : 'bank_transfer'
+                            );
+                          } else if (next === 'debit') {
+                            setPayEmiSubMode(emiDebitCards[0]?.value || 'debit_card');
+                          }
+                        }}
+                        className="modal-select"
+                      >
+                        <option value="upi">UPI</option>
+                        <option value="cash">Cash</option>
+                        <option value="bank_transfer">Bank Transfer</option>
+                        <option value="debit">Debit Card</option>
+                      </select>
+                    </div>
+
+                    {payEmiMode === 'upi' && (
+                      <div>
+                        <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                          SELECT UPI APP
+                        </label>
+                        <select
+                          value={payEmiSubMode}
+                          onChange={e => setPayEmiSubMode(e.target.value)}
+                          className="modal-select"
+                        >
+                          {upiApps.map(u => (
+                            <option key={u.value} value={u.value}>{u.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {payEmiMode === 'bank_transfer' && (
+                      <div>
+                        <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                          SELECT BANK ACCOUNT
+                        </label>
+                        <select
+                          value={payEmiSubMode}
+                          onChange={e => setPayEmiSubMode(e.target.value)}
+                          className="modal-select"
+                        >
+                          {emiBankAccounts.length > 0 ? (
+                            emiBankAccounts.map(acc => {
+                              const val = `bank_${acc.bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${acc.accountNumberLast4}`;
+                              return (
+                                <option key={val} value={val}>
+                                  {acc.bankName} ({acc.accountType} •••• {acc.accountNumberLast4})
+                                </option>
+                              );
+                            })
+                          ) : (
+                            <option value="bank_transfer">Bank Transfer (No banks added)</option>
+                          )}
+                        </select>
+                      </div>
+                    )}
+
+                    {payEmiMode === 'debit' && (
+                      <div>
+                        <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                          SELECT DEBIT CARD
+                        </label>
+                        <select
+                          value={payEmiSubMode}
+                          onChange={e => setPayEmiSubMode(e.target.value)}
+                          className="modal-select"
+                        >
+                          {emiDebitCards.length > 0 ? (
+                            emiDebitCards.map(dc => (
+                              <option key={dc.value} value={dc.value}>{dc.label}</option>
+                            ))
+                          ) : (
+                            <option value="debit_card">Debit Card (No cards linked)</option>
+                          )}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div
                 style={{
