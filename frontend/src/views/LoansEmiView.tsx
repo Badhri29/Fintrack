@@ -43,6 +43,7 @@ import {
 } from '../services/loanService';
 import { cardService, type CardModel } from '../services/cardService';
 import { bankAccountService } from '../services/bankAccountService';
+import { categoryService } from '../services/categoryService';
 
 export type { LoanModel, MonthEmiScheduleItem };
 export { calculateEMI, calculateLoanTenureMonths, calculateLoanInterestAmount, calculateLoanEMIs, generateEmiSchedule, DEFAULT_LOANS };
@@ -1463,11 +1464,41 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
       if (recordTransaction) {
         const baseAmount = currencyService.convertToBase(amt);
 
+        // Resolve "Loan & Emi" category (case-insensitive) and create if missing
+        const expenseCats = categoryService.getCachedCategoriesByType(user?.email)?.expense || {};
+        const catKeys = Object.keys(expenseCats);
+        const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+        let resolvedCategory = catKeys.find(k => {
+          const nk = norm(k);
+          return nk === 'loan & emi' || nk === 'loan and emi' || nk === 'loans & emis' || nk === 'loans & emi' || nk === 'loan & emis';
+        });
+        if (!resolvedCategory) {
+          resolvedCategory = 'Loan & Emi';
+          try {
+            await categoryService.addCategory(resolvedCategory, 'expense', user?.email);
+          } catch (catErr) {
+            console.debug('Category create notice:', catErr);
+          }
+        }
+
+        // Resolve subcategory from loan's lender (case-insensitive) and create if missing
+        const lenderName = (payingLoan.lender || payingLoan.name || 'Loan EMI').trim();
+        const existingSubs = expenseCats[resolvedCategory] || [];
+        let resolvedSubcategory = existingSubs.find(s => norm(s) === norm(lenderName));
+        if (!resolvedSubcategory) {
+          resolvedSubcategory = lenderName;
+          try {
+            await categoryService.addSubcategory(undefined, resolvedCategory, resolvedSubcategory, 'expense', user?.email);
+          } catch (subErr) {
+            console.debug('Subcategory create notice:', subErr);
+          }
+        }
+
         const payload = {
           date: payEmiDate || getTodayLocalDate(),
           type: 'expense',
-          category: 'Debt Repayment',
-          subcategory: `${payingLoan.type || 'Loan'} EMI`,
+          category: resolvedCategory,
+          subcategory: resolvedSubcategory,
           description: `EMI payment for ${payingLoan.name} (${payingLoan.lender})`,
           amount: baseAmount,
           paymentMode: payEmiMode
@@ -6546,10 +6577,22 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     onChange={e => setPayEmiMode(e.target.value)}
                     className="modal-select"
                   >
-                    <option value="bank_transfer">Bank Auto-Debit / ECS</option>
-                    <option value="netbanking">Net Banking</option>
-                    <option value="upi">UPI / GPay</option>
-                    <option value="debit">Debit Card</option>
+                    {bankAccountService
+                      .getPaymentModeOptions(user?.email)
+                      .filter(opt => {
+                        const v = opt.value.toLowerCase();
+                        const l = opt.label.toLowerCase();
+                        // Never allow Credit Card to pay a Loan EMI
+                        return v !== 'credit' && v !== 'credit_card' && !l.includes('credit card');
+                      })
+                      .map(opt => {
+                        const cleanLabel = opt.label.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/\s+/g, ' ').trim();
+                        return (
+                          <option key={opt.value} value={opt.value}>
+                            {cleanLabel}
+                          </option>
+                        );
+                      })}
                   </select>
                 </div>
               )}
