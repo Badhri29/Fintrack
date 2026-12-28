@@ -28,6 +28,14 @@ interface CalendarViewProps {
   onNavigateToLoan?: (loanId: string) => void;
 }
 
+interface DueBreakdownItem {
+  id: string;
+  label: string;
+  sublabel: string;
+  amount: number;
+  kind: 'emi' | 'spend' | 'payment';
+}
+
 interface DueItem {
   id: string;
   type: 'card' | 'loan';
@@ -42,6 +50,7 @@ interface DueItem {
   isDueToday: boolean;
   isUpcoming: boolean;
   isPaid: boolean;
+  breakdown?: DueBreakdownItem[];
 }
 
 export interface PlannedItem {
@@ -398,6 +407,7 @@ const computeDuesForMonth = (
       return;
     }
 
+    const cardBreakdown: DueBreakdownItem[] = [];
     let monthSpend = 0;
     let spendUpToMonth = 0;
     let paidUpToMonth = 0;
@@ -436,6 +446,21 @@ const computeDuesForMonth = (
       if (y === year && m === (month + 1)) {
         if (!isPayment && t.type !== 'income') {
           monthSpend += amt;
+          cardBreakdown.push({
+            id: `tx-${t.id || Math.random()}`,
+            label: (t.description || t.subcategory || t.category || 'Card Spend').trim(),
+            sublabel: String(t.date || '').slice(0, 10),
+            amount: amt,
+            kind: 'spend'
+          });
+        } else if (isPayment) {
+          cardBreakdown.push({
+            id: `pay-${t.id || Math.random()}`,
+            label: (t.description || 'Bill Payment').trim(),
+            sublabel: String(t.date || '').slice(0, 10),
+            amount: amt,
+            kind: 'payment'
+          });
         }
       }
 
@@ -460,6 +485,13 @@ const computeDuesForMonth = (
         const item = scheduleMap.get(`${year}-${month}`);
         if (item && item.status !== 'paid' && item.emiAmount > 0) {
           linkedLoanEmisInMonth += item.emiAmount;
+          cardBreakdown.push({
+            id: `emi-${loan.id}-${item.index}`,
+            label: loan.name,
+            sublabel: `EMI #${item.index} • ${loan.lender || 'Credit Card EMI'}`,
+            amount: item.emiAmount,
+            kind: 'emi'
+          });
         }
       }
     });
@@ -494,7 +526,8 @@ const computeDuesForMonth = (
       isOverdue,
       isDueToday,
       isUpcoming,
-      isPaid: false
+      isPaid: false,
+      breakdown: cardBreakdown
     };
 
     if (!duesByDay[dueDay]) duesByDay[dueDay] = [];
@@ -703,6 +736,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   // Top 4 Category Filters: Income, Expense, Savings, Credit Card & Loan EMI (all enabled by default)
   const [filterIncome, setFilterIncome] = useState<boolean>(true);
   const [showAllLoansInCalendar, setShowAllLoansInCalendar] = useState<boolean>(false);
+  const [expandedDueId, setExpandedDueId] = useState<string | null>(null);
   const [filterExpense, setFilterExpense] = useState<boolean>(true);
   const [filterSavings, setFilterSavings] = useState<boolean>(true);
   const [filterDues, setFilterDues] = useState<boolean>(true);
@@ -3119,86 +3153,173 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         : '1px solid rgba(245, 158, 11, 0.25)';
                     const badgeText = isPaid ? 'Paid' : isOverdue ? 'Overdue' : 'Due';
                     const statusText = isPaid ? '✓ paid' : isOverdue ? '⚠ overdue' : '⏱ due';
+                    const isCardDue = due.type === 'card';
+                    const isExpanded = isCardDue && expandedDueId === due.id;
+                    const breakdown = due.breakdown || [];
 
                     return (
                       <div
                         key={due.id}
-                        onClick={() => {
-                          if (due.type === 'loan' && due.loanId) onNavigateToLoan?.(due.loanId);
-                        }}
                         style={{
                           background: 'var(--bg-card)',
                           border: dueBorder,
                           borderRadius: 12,
-                          padding: '10px 12px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 10,
-                          cursor: due.type === 'loan' ? 'pointer' : 'default',
+                          overflow: 'hidden',
                           transition: 'all 0.15s ease'
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                          <div
-                            style={{
-                              width: 36,
-                              height: 36,
-                              borderRadius: 10,
-                              background: dueBg,
-                              color: dueColor,
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0
-                            }}
-                          >
-                            <CreditCard size={18} />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
+                        <div
+                          onClick={() => {
+                            if (due.type === 'loan' && due.loanId) {
+                              onNavigateToLoan?.(due.loanId);
+                            } else if (isCardDue) {
+                              setExpandedDueId(prev => (prev === due.id ? null : due.id));
+                            }
+                          }}
+                          style={{
+                            padding: '10px 12px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                             <div
                               style={{
-                                fontSize: 13,
-                                fontWeight: 700,
-                                color: 'var(--text-primary)',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis'
+                                width: 36,
+                                height: 36,
+                                borderRadius: 10,
+                                background: dueBg,
+                                color: dueColor,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0
                               }}
                             >
-                              {due.name}
+                              <CreditCard size={18} />
                             </div>
-                            <div style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {due.dueDate} • {due.subtext}
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 3 }}>
-                              <span
+                            <div style={{ minWidth: 0 }}>
+                              <div
                                 style={{
-                                  fontSize: 8.5,
-                                  fontWeight: 800,
-                                  padding: '1.5px 6px',
-                                  borderRadius: 4,
-                                  background: dueBg,
-                                  color: dueColor
+                                  fontSize: 13,
+                                  fontWeight: 700,
+                                  color: 'var(--text-primary)',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis'
                                 }}
                               >
-                                {badgeText}
-                              </span>
+                                {due.name}
+                              </div>
+                              <div style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {due.dueDate} • {due.subtext}
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 3 }}>
+                                <span
+                                  style={{
+                                    fontSize: 8.5,
+                                    fontWeight: 800,
+                                    padding: '1.5px 6px',
+                                    borderRadius: 4,
+                                    background: dueBg,
+                                    color: dueColor
+                                  }}
+                                >
+                                  {badgeText}
+                                </span>
+                                {isCardDue && breakdown.length > 0 && (
+                                  <span style={{ fontSize: 9.5, fontWeight: 700, color: '#6366F1' }}>
+                                    {breakdown.length} item{breakdown.length > 1 ? 's' : ''} • {isExpanded ? 'Hide' : 'Expand'}
+                                  </span>
+                                )}
+                              </div>
                             </div>
+                          </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                            <div style={{ textAlign: 'right' }}>
+                              <div style={{ fontSize: 13, fontWeight: 900, color: dueColor }}>
+                                -{currencyService.format(due.amount)}
+                              </div>
+                              <div style={{ fontSize: 9.5, color: dueColor, display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end', marginTop: 2 }}>
+                                {statusText}
+                              </div>
+                            </div>
+                            <ChevronRight
+                              size={14}
+                              style={{
+                                color: '#475569',
+                                marginLeft: 2,
+                                transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
+                                transition: 'transform 0.18s ease'
+                              }}
+                            />
                           </div>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                          <div style={{ textAlign: 'right' }}>
-                            <div style={{ fontSize: 13, fontWeight: 900, color: dueColor }}>
-                              -{currencyService.format(due.amount)}
-                            </div>
-                            <div style={{ fontSize: 9.5, color: dueColor, display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end', marginTop: 2 }}>
-                              {statusText}
-                            </div>
+                        {isExpanded && (
+                          <div
+                            style={{
+                              borderTop: '1px dashed var(--border-color)',
+                              background: 'var(--bg-secondary)',
+                              padding: '8px 12px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 6
+                            }}
+                          >
+                            {breakdown.length === 0 ? (
+                              <div style={{ fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic', padding: '4px 0' }}>
+                                No transactions or EMIs for this cycle.
+                              </div>
+                            ) : (
+                              breakdown.map(item => (
+                                <div
+                                  key={item.id}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: 8,
+                                    padding: '5px 8px',
+                                    borderRadius: 8,
+                                    background: 'var(--bg-card)',
+                                    border: '1px solid var(--border-color)',
+                                    fontSize: 11
+                                  }}
+                                >
+                                  <div style={{ minWidth: 0, flex: 1 }}>
+                                    <div style={{ fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                      {item.label}
+                                    </div>
+                                    <div style={{ fontSize: 9.5, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                                      <span
+                                        style={{
+                                          fontWeight: 800,
+                                          fontSize: 8.5,
+                                          padding: '1px 5px',
+                                          borderRadius: 4,
+                                          textTransform: 'uppercase',
+                                          background: item.kind === 'emi' ? 'rgba(245, 158, 11, 0.15)' : item.kind === 'payment' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                                          color: item.kind === 'emi' ? '#F59E0B' : item.kind === 'payment' ? '#10B981' : '#EF4444'
+                                        }}
+                                      >
+                                        {item.kind === 'emi' ? 'EMI' : item.kind === 'payment' ? 'Paid' : 'Spend'}
+                                      </span>
+                                      <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.sublabel}</span>
+                                    </div>
+                                  </div>
+                                  <strong style={{ fontSize: 11.5, whiteSpace: 'nowrap', color: item.kind === 'payment' ? '#10B981' : 'var(--text-primary)' }}>
+                                    {item.kind === 'payment' ? '+' : '-'}{currencyService.format(item.amount)}
+                                  </strong>
+                                </div>
+                              ))
+                            )}
                           </div>
-                          <ChevronRight size={14} style={{ color: '#475569', marginLeft: 2 }} />
-                        </div>
+                        )}
                       </div>
                     );
                   })}
