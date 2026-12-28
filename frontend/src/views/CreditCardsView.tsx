@@ -2169,6 +2169,7 @@ export const CreditCardsView: React.FC = () => {
             return (
               <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div
+                data-credit-card-id={c.id}
                 className={`credit-card-container ${isExpanded ? 'is-hovered' : ''}`}
                 onClick={() => {
                   setSelectedCardId(prev => (prev === c.id ? 'all' : c.id));
@@ -2633,14 +2634,6 @@ export const CreditCardsView: React.FC = () => {
                   {/* 1. Card Top: Bank & Network (action icons sit in fixed non-flipping overlay above) */}
                   <div className="cc-front-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingRight: 118 }}>
                     <div className="cc-front-brand">
-                      {c.isAddon && (
-                        <div style={{ marginBottom: 2 }}>
-                          <span className="credit-card-addon-badge">
-                            <span className="hide-on-mobile">🔗 ADD-ON CARD {c.holderName ? `(${c.holderName})` : ''} • SHARED LIMIT</span>
-                            <span className="hide-on-desktop">🔗 Add-on</span>
-                          </span>
-                        </div>
-                      )}
                       <span className="credit-card-bank-label">
                         {c.bank}
                       </span>
@@ -3051,12 +3044,50 @@ export const CreditCardsView: React.FC = () => {
                     </svg>
                   </div>
 
-                  <div className="cc-addon-linked-label">
-                    <span>{linkedAddons.length} Add-on Card{linkedAddons.length > 1 ? 's' : ''} Linked</span>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+                    {linkedAddons.map(addon => {
+                      const isAddonSelected = selectedCardId === addon.id;
+                      return (
+                        <button
+                          key={addon.id}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedCardId(addon.id);
+                            setExpandedCardId(addon.id);
+                            const el = document.querySelector<HTMLElement>(`[data-credit-card-id="${addon.id}"]`);
+                            if (el) {
+                              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                              const prevShadow = el.style.boxShadow;
+                              el.style.boxShadow = '0 0 0 3px #6366F1, 0 12px 32px rgba(99, 102, 241, 0.35)';
+                              window.setTimeout(() => {
+                                el.style.boxShadow = prevShadow;
+                              }, 1400);
+                            }
+                          }}
+                          title={`Jump to ${addon.name} (${addon.network})`}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            padding: '3px 9px',
+                            borderRadius: 999,
+                            background: isAddonSelected ? 'rgba(99, 102, 241, 0.24)' : 'rgba(99, 102, 241, 0.12)',
+                            border: isAddonSelected ? '1px solid #6366F1' : '1px solid rgba(99, 102, 241, 0.3)',
+                            color: 'var(--text-primary)',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          <span>{addon.name}</span>
+                          <span style={{ color: '#6366F1', fontWeight: 800, fontSize: 10 }}>{addon.network}</span>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <span className="cc-addon-linked-badge">
-                    Shared Limit
-                  </span>
                 </div>
               )}
               </div>
