@@ -7,6 +7,7 @@ import { loanService, calculateLoanEMIs, generateEmiSchedule } from '../services
 import { cardService } from '../services/cardService';
 import { bankAccountService } from '../services/bankAccountService';
 import { currencyService } from '../services/currencyService';
+import { getUserStorageKey } from '../services/storageHelper';
 
 interface ChatMessage {
   id: string;
@@ -39,6 +40,38 @@ export const AiChatWidget: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [listening, setListening] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const chatStorageKey = user?.email ? getUserStorageKey('fintrack_ai_chat_history', user.email) : '';
+
+  // Load chat history scoped strictly to the logged-in account
+  useEffect(() => {
+    if (!chatStorageKey) {
+      setMessages([]);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(chatStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setMessages(parsed.slice(-100));
+          return;
+        }
+      }
+    } catch {}
+    setMessages([]);
+  }, [chatStorageKey]);
+
+  // Persist chat history whenever messages change (capped at latest 100)
+  useEffect(() => {
+    if (!chatStorageKey) return;
+    try {
+      if (messages.length === 0) {
+        localStorage.removeItem(chatStorageKey);
+      } else {
+        localStorage.setItem(chatStorageKey, JSON.stringify(messages.slice(-100)));
+      }
+    } catch {}
+  }, [messages, chatStorageKey]);
   const recognitionRef = useRef<any>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
