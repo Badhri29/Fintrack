@@ -48,17 +48,24 @@ public class GeminiVisionService {
             cleanBase64 = cleanBase64.substring(cleanBase64.indexOf(',') + 1);
         }
 
-        String prompt = "You are a precise credit/debit card detector. "
-                + "Locate the single physical payment card in this image, tightly excluding ALL background (bedsheet, table, hands, shadows, margins). "
+        String prompt = "You are a credit/debit card visual design analyzer. "
+                + "Look ONLY at the physical payment card inside this image (ignore bedsheet, table, hands, shadows, background). "
+                + "Do NOT transcribe any card numbers, CVV, expiry, or cardholder name. "
+                + "Instead extract its visual graphic color theme and style so our app can generate a clean digital vector-style card artwork. "
                 + "Return ONLY valid JSON with these exact keys:\n"
                 + "{\n"
                 + "  \"found\": true or false,\n"
-                + "  \"box\": [ymin, xmin, ymax, xmax] (integers 0 to 1000 relative to the ORIGINAL image dimensions, tightly enclosing the card edges),\n"
-                + "  \"rotateDegrees\": 0 or 90 or 180 or 270 (clockwise rotation needed AFTER cropping so that the card is horizontal/landscape and all text is upright and readable),\n"
+                + "  \"box\": [ymin, xmin, ymax, xmax] (integers 0 to 1000 tightly enclosing the card),\n"
+                + "  \"rotateDegrees\": 0 or 90 or 180 or 270,\n"
                 + "  \"side\": \"front\" or \"back\" or \"unknown\",\n"
                 + "  \"bank\": string or null,\n"
                 + "  \"cardName\": string or null,\n"
-                + "  \"network\": \"Visa\" or \"Mastercard\" or \"RuPay\" or \"Amex\" or null\n"
+                + "  \"network\": \"Visa\" or \"Mastercard\" or \"RuPay\" or \"Amex\" or null,\n"
+                + "  \"primaryColor\": \"#RRGGBB\" (dominant base color of the card),\n"
+                + "  \"secondaryColor\": \"#RRGGBB\" (second main gradient color of the card),\n"
+                + "  \"accentColor\": \"#RRGGBB\" (highlight/brand stripe/glow color on the card),\n"
+                + "  \"gradientAngle\": integer 0 to 360,\n"
+                + "  \"pattern\": \"sleek\" or \"wave\" or \"geometric\" or \"radial\" or \"striped\" or \"minimal\"\n"
                 + "}";
 
         try {
@@ -128,12 +135,25 @@ public class GeminiVisionService {
             result.put("bank", parsed.path("bank").isNull() ? null : parsed.path("bank").asText(null));
             result.put("cardName", parsed.path("cardName").isNull() ? null : parsed.path("cardName").asText(null));
             result.put("network", parsed.path("network").isNull() ? null : parsed.path("network").asText(null));
+            result.put("primaryColor", safeHex(parsed.path("primaryColor").asText(null), "#111827"));
+            result.put("secondaryColor", safeHex(parsed.path("secondaryColor").asText(null), "#1E293B"));
+            result.put("accentColor", safeHex(parsed.path("accentColor").asText(null), "#6366F1"));
+            int angle = parsed.path("gradientAngle").asInt(135);
+            result.put("gradientAngle", ((angle % 360) + 360) % 360);
+            result.put("pattern", parsed.path("pattern").asText("sleek"));
             return result;
         } catch (IllegalStateException | IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
             throw new RuntimeException("Failed to analyze card photo with Gemini AI: " + e.getMessage(), e);
         }
+    }
+
+    private String safeHex(String val, String fallback) {
+        if (val != null && val.trim().matches("^#[0-9a-fA-F]{6}$")) {
+            return val.trim();
+        }
+        return fallback;
     }
 
     private String truncate(String s, int max) {

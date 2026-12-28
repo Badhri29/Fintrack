@@ -435,11 +435,153 @@ export const CreditCardsView: React.FC = () => {
   const [editPhotoInfo, setEditPhotoInfo] = useState<string | null>(null);
   const [editPhotoBusy, setEditPhotoBusy] = useState<'front' | 'back' | null>(null);
 
-  // Smart analyze via Gemini Vision AI (exact card detection, background removal & upright rotation),
-  // with graceful local canvas fallback if AI key isn't configured on the server.
+  // Generate a clean, crisp digital vector-style card graphic from Gemini AI's extracted colors & pattern
+  // (Zero raw camera photo, zero bedsheet/shadows, zero printed card numbers/CVV/name!)
+  const renderStyledCardArtwork = (design: {
+    primaryColor?: string;
+    secondaryColor?: string;
+    accentColor?: string;
+    gradientAngle?: number;
+    pattern?: string;
+  }, outW = 800, outH = 504): string => {
+    const primary = /^#[0-9a-fA-F]{6}$/.test(design.primaryColor || '') ? design.primaryColor! : '#111827';
+    const secondary = /^#[0-9a-fA-F]{6}$/.test(design.secondaryColor || '') ? design.secondaryColor! : '#1E293B';
+    const accent = /^#[0-9a-fA-F]{6}$/.test(design.accentColor || '') ? design.accentColor! : '#6366F1';
+    const angleDeg = typeof design.gradientAngle === 'number' ? design.gradientAngle : 135;
+    const pattern = (design.pattern || 'sleek').toLowerCase();
+
+    const canvas = document.createElement('canvas');
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '';
+
+    // Base directional gradient
+    const rad = ((angleDeg - 90) * Math.PI) / 180;
+    const cx = outW / 2;
+    const cy = outH / 2;
+    const len = Math.max(outW, outH) * 0.72;
+    const grad = ctx.createLinearGradient(
+      cx - Math.cos(rad) * len,
+      cy - Math.sin(rad) * len,
+      cx + Math.cos(rad) * len,
+      cy + Math.sin(rad) * len
+    );
+    grad.addColorStop(0, primary);
+    grad.addColorStop(0.62, secondary);
+    grad.addColorStop(1, primary);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, outW, outH);
+
+    // Subtle accent radial glow
+    const glow = ctx.createRadialGradient(outW * 0.82, outH * 0.22, 10, outW * 0.82, outH * 0.22, outW * 0.65);
+    glow.addColorStop(0, `${accent}66`);
+    glow.addColorStop(0.55, `${accent}18`);
+    glow.addColorStop(1, 'transparent');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, outW, outH);
+
+    // Secondary soft bottom-left glow
+    const glow2 = ctx.createRadialGradient(outW * 0.14, outH * 0.88, 10, outW * 0.14, outH * 0.88, outW * 0.55);
+    glow2.addColorStop(0, `${accent}44`);
+    glow2.addColorStop(1, 'transparent');
+    ctx.fillStyle = glow2;
+    ctx.fillRect(0, 0, outW, outH);
+
+    // Vector graphic pattern matching the card's design vibe
+    ctx.save();
+    if (pattern === 'wave' || pattern === 'sleek') {
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        const baseY = outH * (0.28 + i * 0.18);
+        ctx.moveTo(-20, baseY);
+        ctx.bezierCurveTo(
+          outW * 0.28, baseY - 70 + i * 18,
+          outW * 0.62, baseY + 85 - i * 16,
+          outW + 20, baseY - 24
+        );
+        ctx.lineTo(outW + 20, outH + 20);
+        ctx.lineTo(-20, outH + 20);
+        ctx.closePath();
+        ctx.fillStyle = i % 2 === 0 ? `${accent}1A` : 'rgba(255,255,255,0.035)';
+        ctx.fill();
+      }
+      // Crisp metallic sweeping arc
+      ctx.beginPath();
+      ctx.moveTo(outW * 0.18, outH * 0.88);
+      ctx.bezierCurveTo(outW * 0.42, outH * 0.22, outW * 0.72, outH * 0.78, outW * 0.96, outH * 0.16);
+      ctx.strokeStyle = `${accent}66`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (pattern === 'geometric') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+      ctx.lineWidth = 1.5;
+      for (let i = -outH; i < outW + outH; i += 64) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + outH * 0.6, outH);
+        ctx.stroke();
+      }
+      ctx.fillStyle = `${accent}26`;
+      ctx.beginPath();
+      ctx.moveTo(outW * 0.62, 0);
+      ctx.lineTo(outW, 0);
+      ctx.lineTo(outW, outH * 0.78);
+      ctx.closePath();
+      ctx.fill();
+    } else if (pattern === 'radial') {
+      for (let r = 80; r <= 520; r += 75) {
+        ctx.beginPath();
+        ctx.arc(outW * 0.78, outH * 0.5, r, 0, Math.PI * 2);
+        ctx.strokeStyle = r % 150 === 0 ? `${accent}33` : 'rgba(255,255,255,0.06)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    } else if (pattern === 'striped') {
+      ctx.fillStyle = `${accent}28`;
+      for (let x = outW * 0.45; x < outW; x += 48) {
+        ctx.save();
+        ctx.translate(x, 0);
+        ctx.rotate(0.32);
+        ctx.fillRect(0, -40, 18, outH + 120);
+        ctx.restore();
+      }
+    } else {
+      // Minimal brushed metallic sheen
+      const sheen = ctx.createLinearGradient(0, 0, outW, outH);
+      sheen.addColorStop(0, 'rgba(255,255,255,0.10)');
+      sheen.addColorStop(0.45, 'rgba(255,255,255,0.02)');
+      sheen.addColorStop(0.55, 'rgba(255,255,255,0.09)');
+      sheen.addColorStop(1, 'transparent');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, outW, outH);
+    }
+    ctx.restore();
+
+    // Subtle glass specular highlight across top-left corner
+    const spec = ctx.createLinearGradient(0, 0, outW * 0.6, outH * 0.55);
+    spec.addColorStop(0, 'rgba(255,255,255,0.14)');
+    spec.addColorStop(0.45, 'rgba(255,255,255,0.03)');
+    spec.addColorStop(1, 'transparent');
+    ctx.fillStyle = spec;
+    ctx.fillRect(0, 0, outW, outH);
+
+    // Subtle brand accent stripe along top edge
+    ctx.fillStyle = `${accent}CC`;
+    ctx.fillRect(0, 0, outW, 6);
+
+    let dataUrl = canvas.toDataURL('image/webp', 0.9);
+    if (!dataUrl.startsWith('data:image/webp')) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    }
+    return dataUrl;
+  };
+
+  // Smart analyze via Gemini Vision AI: extract ONLY the card's graphic design theme (colors & pattern)
+  // and generate a crisp digital card artwork — never pasting the raw camera photo or printed numbers!
   const processAndCropCardPhoto = async (
     file: File
-  ): Promise<{ dataUrl: string; trimmed: boolean; width: number; height: number; usedAi: boolean; rotateDegrees: number; detectedSide?: string; aiError?: string }> => {
+  ): Promise<{ dataUrl: string; trimmed: boolean; width: number; height: number; usedAi: boolean; rotateDegrees: number; detectedSide?: string; aiError?: string; gradient?: string; accent?: string; pattern?: string }> => {
     const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
     if (!allowedTypes.includes(file.type)) {
       throw new Error('Only JPG, PNG, or WebP images are accepted.');
@@ -488,71 +630,32 @@ export const CreditCardsView: React.FC = () => {
         }, { timeout: 28000 });
 
         const analysis = aiRes.data?.data;
-        if (aiRes.data?.success && analysis?.found && Array.isArray(analysis.box) && analysis.box.length === 4) {
-          const [ymin, xmin, ymax, xmax] = analysis.box.map((v: number) => Math.max(0, Math.min(1000, Number(v) || 0)));
-          const rot = ((Math.round((Number(analysis.rotateDegrees) || 0) / 90) * 90) % 360 + 360) % 360;
+        if (aiRes.data?.success && analysis?.found) {
+          const primaryColor = /^#[0-9a-fA-F]{6}$/.test(analysis.primaryColor || '') ? analysis.primaryColor : '#111827';
+          const secondaryColor = /^#[0-9a-fA-F]{6}$/.test(analysis.secondaryColor || '') ? analysis.secondaryColor : '#1E293B';
+          const accentColor = /^#[0-9a-fA-F]{6}$/.test(analysis.accentColor || '') ? analysis.accentColor : '#6366F1';
+          const gradientAngle = typeof analysis.gradientAngle === 'number' ? analysis.gradientAngle : 135;
+          const pattern = analysis.pattern || 'sleek';
 
-          // Map normalized 0..1000 box back to original high-res pixels
-          let bx = Math.floor((xmin / 1000) * rawW);
-          let by = Math.floor((ymin / 1000) * rawH);
-          let bw = Math.max(1, Math.ceil(((xmax - xmin) / 1000) * rawW));
-          let bh = Math.max(1, Math.ceil(((ymax - ymin) / 1000) * rawH));
-          bx = Math.max(0, Math.min(rawW - 1, bx));
-          by = Math.max(0, Math.min(rawH - 1, by));
-          bw = Math.min(rawW - bx, bw);
-          bh = Math.min(rawH - by, bh);
+          const dataUrl = renderStyledCardArtwork({
+            primaryColor,
+            secondaryColor,
+            accentColor,
+            gradientAngle,
+            pattern
+          }, outW, outH);
 
-          // Step A: Crop strictly to the detected card rectangle (removes bedsheet/table/background!)
-          const cropCanvas = document.createElement('canvas');
-          cropCanvas.width = bw;
-          cropCanvas.height = bh;
-          const cctx = cropCanvas.getContext('2d');
-          if (!cctx) throw new Error('Canvas not supported.');
-          cctx.drawImage(img, bx, by, bw, bh, 0, 0, bw, bh);
-
-          // Step B: Rotate cropped card so text is perfectly upright & horizontal
-          const swap = rot === 90 || rot === 270;
-          const rotCanvas = document.createElement('canvas');
-          rotCanvas.width = swap ? bh : bw;
-          rotCanvas.height = swap ? bw : bh;
-          const rctx = rotCanvas.getContext('2d');
-          if (!rctx) throw new Error('Canvas not supported.');
-          rctx.translate(rotCanvas.width / 2, rotCanvas.height / 2);
-          rctx.rotate((rot * Math.PI) / 180);
-          rctx.drawImage(cropCanvas, -bw / 2, -bh / 2);
-
-          // Step C: Fit cleanly to standard credit card aspect ratio (800 x 504)
-          const rw = rotCanvas.width;
-          const rh = rotCanvas.height;
-          let fx = 0, fy = 0, fw = rw, fh = rh;
-          const curR = rw / rh;
-          if (curR > targetRatio) {
-            fw = Math.round(rh * targetRatio);
-            fx = Math.round((rw - fw) / 2);
-          } else if (curR < targetRatio) {
-            fh = Math.round(rw / targetRatio);
-            fy = Math.round((rh - fh) / 2);
-          }
-
-          const outCanvas = document.createElement('canvas');
-          outCanvas.width = outW;
-          outCanvas.height = outH;
-          const octx = outCanvas.getContext('2d');
-          if (!octx) throw new Error('Could not initialize crop canvas.');
-          octx.drawImage(rotCanvas, fx, fy, fw, fh, 0, 0, outW, outH);
-
-          let dataUrl = outCanvas.toDataURL('image/webp', 0.86);
-          if (!dataUrl.startsWith('data:image/webp')) {
-            dataUrl = outCanvas.toDataURL('image/jpeg', 0.86);
-          }
           return {
             dataUrl,
             trimmed: true,
             width: outW,
             height: outH,
             usedAi: true,
-            rotateDegrees: rot,
-            detectedSide: analysis.side && analysis.side !== 'unknown' ? analysis.side : undefined
+            rotateDegrees: 0,
+            detectedSide: analysis.side && analysis.side !== 'unknown' ? analysis.side : undefined,
+            gradient: `linear-gradient(${gradientAngle}deg, ${primaryColor} 0%, ${secondaryColor} 65%, ${primaryColor} 100%)`,
+            accent: accentColor,
+            pattern
           };
         } else {
           aiError = aiRes.data?.message || (analysis && !analysis.found ? 'Card not detected in image' : 'Invalid AI response');
@@ -695,12 +798,12 @@ export const CreditCardsView: React.FC = () => {
       const res = await processAndCropCardPhoto(file);
       if (side === 'front') setEditFrontImage(res.dataUrl);
       else setEditBackImage(res.dataUrl);
+      if (res.gradient) setEditGradient(res.gradient);
+      if (res.accent) setEditAccent(res.accent);
       const label = side === 'front' ? 'Front' : 'Back';
       if (res.usedAi) {
-        const rotNote = res.rotateDegrees ? `, rotated ${res.rotateDegrees}°` : '';
-        const sideNote = res.detectedSide ? ` (AI saw: ${res.detectedSide})` : '';
         setEditPhotoInfo(
-          `✨ AI cropped ${label} photo${sideNote} — background removed${rotNote} & fitted to 1.586:1 (${res.width}×${res.height}). Click Save Changes to apply.`
+          `✨ AI designed clean ${label} artwork (${res.pattern || 'sleek'} theme) inspired by your photo — no raw photo or card numbers copied! Your entered details will be shown on it. Click Save Changes to apply.`
         );
       } else {
         setEditPhotoInfo(
@@ -2879,33 +2982,23 @@ export const CreditCardsView: React.FC = () => {
                   </div>
                     </div>
 
-                    {/* BACK FACE: Uploaded custom back photo OR Full/Masked Card Number, Expiry & CVV shown on hover flip */}
+                    {/* BACK FACE: Clean AI-generated graphic artwork + dynamic card details entered by you */}
                     <div
                       className="cc-flip-face cc-flip-back"
                       onClick={() => {
                         setSelectedCardId(isSelected ? 'all' : c.id);
                         setExpandedCardId(prev => (prev === c.id ? null : c.id));
                       }}
-                      style={
-                        c.backImage
-                          ? {
-                              borderRadius: 16,
-                              backgroundImage: `url('${c.backImage}')`,
-                              backgroundSize: 'cover',
-                              backgroundPosition: 'center',
-                              padding: 0
-                            }
-                          : {
-                              borderRadius: 16,
-                              background: cardArtwork.overlayPattern
-                                ? `${cardArtwork.overlayPattern}, ${cardArtwork.background}`
-                                : cardArtwork.background,
-                              backgroundSize: cardArtwork.overlayPattern ? 'cover, cover' : undefined
-                            }
-                      }
+                      style={{
+                        borderRadius: 16,
+                        background: c.backImage
+                          ? `url('${c.backImage}') center / cover no-repeat`
+                          : cardArtwork.overlayPattern
+                          ? `${cardArtwork.overlayPattern}, ${cardArtwork.background}`
+                          : cardArtwork.background,
+                        backgroundSize: c.backImage ? 'cover' : cardArtwork.overlayPattern ? 'cover, cover' : undefined
+                      }}
                     >
-                      {!c.backImage && (
-                      <>
                       <div className="cc-flip-magstripe" />
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                         <div>
@@ -2939,8 +3032,6 @@ export const CreditCardsView: React.FC = () => {
                           {c.network}
                         </span>
                       </div>
-                      </>
-                      )}
                     </div>
                   </div>
                 </div>
