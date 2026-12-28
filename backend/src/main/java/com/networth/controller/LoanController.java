@@ -232,6 +232,23 @@ public class LoanController {
         return ResponseEntity.ok(Map.of("success", true, "message", "Loan deleted successfully"));
     }
 
+    private Double parseDoubleSafe(Object value, Double fallback) {
+        if (value == null) return fallback;
+        String str = value.toString().trim();
+        if (str.isEmpty() || "null".equalsIgnoreCase(str) || "undefined".equalsIgnoreCase(str)) return fallback;
+        try {
+            double v = Double.parseDouble(str);
+            return Double.isFinite(v) ? v : fallback;
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private Integer parseIntSafe(Object value, Integer fallback) {
+        Double d = parseDoubleSafe(value, null);
+        return d != null ? (int) Math.round(d) : fallback;
+    }
+
     @PostMapping("/sync")
     @Transactional
     public ResponseEntity<Map<String, Object>> syncLoans(@AuthenticationPrincipal UserPrincipal principal,
@@ -245,85 +262,67 @@ public class LoanController {
 
         List<Loan> saved = new ArrayList<>();
         for (Map<String, Object> body : loansList) {
-            String id = (String) body.get("id");
+            String id = body.get("id") != null ? body.get("id").toString() : null;
             if (id == null || id.trim().isEmpty()) {
                 id = "loan-" + UUID.randomUUID().toString().substring(0, 8);
             }
 
-            Double principalAmt = 0.0;
-            if (body.get("principal") != null) {
-                try {
-                    principalAmt = Double.valueOf(body.get("principal").toString());
-                } catch (Exception ignored) {}
-            }
-
-            Double emiAmt = 0.0;
-            if (body.get("emiAmount") != null) {
-                try {
-                    emiAmt = Double.valueOf(body.get("emiAmount").toString());
-                } catch (Exception ignored) {}
-            }
-
-            Double remainingAmt = principalAmt;
-            if (body.get("remainingAmount") != null) {
-                try {
-                    remainingAmt = Double.valueOf(body.get("remainingAmount").toString());
-                } catch (Exception ignored) {}
-            }
+            Double principalAmt = parseDoubleSafe(body.get("principal"), 0.0);
+            Double emiAmt = parseDoubleSafe(body.get("emiAmount"), 0.0);
+            Double remainingAmt = parseDoubleSafe(body.get("remainingAmount"), principalAmt);
 
             Loan loan = Loan.builder()
                     .id(id)
                     .userId(principal.getId())
-                    .name(normalizeLoanName((String) body.getOrDefault("name", "Loan")))
-                    .loanNumber((String) body.get("loanNumber"))
-                    .lender((String) body.getOrDefault("lender", "Lender"))
+                    .name(normalizeLoanName(body.get("name") != null ? body.get("name").toString() : "Loan"))
+                    .loanNumber(body.get("loanNumber") != null ? body.get("loanNumber").toString() : null)
+                    .lender(body.get("lender") != null ? body.get("lender").toString() : "Lender")
                     .principal(principalAmt)
                     .emiAmount(emiAmt)
                     .remainingAmount(remainingAmt)
-                    .startDate((String) body.getOrDefault("startDate", java.time.LocalDate.now().toString()))
-                    .endDate((String) body.getOrDefault("endDate", java.time.LocalDate.now().plusYears(1).toString()))
+                    .startDate(body.get("startDate") != null ? body.get("startDate").toString() : java.time.LocalDate.now().toString())
+                    .endDate(body.get("endDate") != null ? body.get("endDate").toString() : java.time.LocalDate.now().plusYears(1).toString())
                     .includeInNetWorth(!Boolean.FALSE.equals(body.get("includeInNetWorth")))
-                    .type((String) body.getOrDefault("type", "Personal Loan"))
-                    .interestRate(body.get("interestRate") != null ? Double.valueOf(body.get("interestRate").toString()) : 0.0)
-                    .tenureMonths(body.get("tenureMonths") != null ? Integer.valueOf(body.get("tenureMonths").toString()) : 12)
-                    .paidMonths(body.get("paidMonths") != null ? Integer.valueOf(body.get("paidMonths").toString()) : 0)
+                    .type(body.get("type") != null ? body.get("type").toString() : "Personal Loan")
+                    .interestRate(parseDoubleSafe(body.get("interestRate"), 0.0))
+                    .tenureMonths(parseIntSafe(body.get("tenureMonths"), 12))
+                    .paidMonths(parseIntSafe(body.get("paidMonths"), 0))
                     .paidScheduleIndicesJson(body.get("paidScheduleIndicesJson") != null ? body.get("paidScheduleIndicesJson").toString() : null)
-                    .dueDay(body.get("dueDay") != null ? Integer.valueOf(body.get("dueDay").toString()) : 5)
-                    .description((String) body.get("description"))
-                    .status((String) body.getOrDefault("status", "active"))
-                    .repaymentSource((String) body.getOrDefault("repaymentSource", "bank"))
-                    .linkedCardId((String) body.get("linkedCardId"))
-                    .linkedCardName((String) body.get("linkedCardName"))
+                    .dueDay(parseIntSafe(body.get("dueDay"), 5))
+                    .description(body.get("description") != null ? body.get("description").toString() : null)
+                    .status(body.get("status") != null ? body.get("status").toString() : "active")
+                    .repaymentSource(body.get("repaymentSource") != null ? body.get("repaymentSource").toString() : "bank")
+                    .linkedCardId(body.get("linkedCardId") != null ? body.get("linkedCardId").toString() : null)
+                    .linkedCardName(body.get("linkedCardName") != null ? body.get("linkedCardName").toString() : null)
                     .creditCardLoanType(body.get("creditCardLoanType") != null ? body.get("creditCardLoanType").toString() : null)
                     .amortizationBreakdownJson(body.get("amortizationBreakdownJson") != null ? body.get("amortizationBreakdownJson").toString() : null)
                     .pdfScheduleFileName(body.get("pdfScheduleFileName") != null ? body.get("pdfScheduleFileName").toString() : null)
-                    .gstPercent(body.get("gstPercent") != null ? Double.valueOf(body.get("gstPercent").toString()) : 0.0)
+                    .gstPercent(parseDoubleSafe(body.get("gstPercent"), 0.0))
                     .isForSomeoneElse(Boolean.TRUE.equals(body.get("isForSomeoneElse")))
-                    .borrowerName((String) body.get("borrowerName"))
-                    .borrowerPhone((String) body.get("borrowerPhone"))
-                    .borrowerNotes((String) body.get("borrowerNotes"))
+                    .borrowerName(body.get("borrowerName") != null ? body.get("borrowerName").toString() : null)
+                    .borrowerPhone(body.get("borrowerPhone") != null ? body.get("borrowerPhone").toString() : null)
+                    .borrowerNotes(body.get("borrowerNotes") != null ? body.get("borrowerNotes").toString() : null)
                     .receivedScheduleIndicesJson(body.get("receivedScheduleIndicesJson") != null ? body.get("receivedScheduleIndicesJson").toString() : null)
                     .partialReceivedMapJson(body.get("partialReceivedMapJson") != null ? body.get("partialReceivedMapJson").toString() : null)
                     .build();
             saved.add(loan);
         }
 
-        List<Loan> existing = loanRepository.findByUserIdOrderByCreatedAtAsc(principal.getId());
-        Set<String> incomingIds = new HashSet<>();
-        for (Loan s : saved) {
-            incomingIds.add(s.getId());
-        }
-        List<Loan> toDelete = new ArrayList<>();
-        for (Loan e : existing) {
-            if (!incomingIds.contains(e.getId())) {
-                toDelete.add(e);
-            }
-        }
-        if (!toDelete.isEmpty()) {
-            loanRepository.deleteAll(toDelete);
-        }
-
         if (!saved.isEmpty()) {
+            List<Loan> existing = loanRepository.findByUserIdOrderByCreatedAtAsc(principal.getId());
+            Set<String> incomingIds = new HashSet<>();
+            for (Loan s : saved) {
+                incomingIds.add(s.getId());
+            }
+            List<Loan> toDelete = new ArrayList<>();
+            for (Loan e : existing) {
+                if (!incomingIds.contains(e.getId())) {
+                    toDelete.add(e);
+                }
+            }
+            if (!toDelete.isEmpty()) {
+                loanRepository.deleteAll(toDelete);
+            }
             loanRepository.saveAll(saved);
         }
         return ResponseEntity.ok(Map.of("success", true, "count", saved.size(), "data", saved));

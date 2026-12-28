@@ -892,7 +892,7 @@ export const loanService = {
       partialReceivedMapJson: l.partialReceivedMap ? JSON.stringify(l.partialReceivedMap) : null
     }));
     api.post('/loans/sync', payload).catch(err => {
-      console.debug('Async loans sync notice:', err?.message);
+      console.error('Failed to sync loans to backend DB:', err?.response?.status, err?.response?.data || err?.message);
     });
   },
 
