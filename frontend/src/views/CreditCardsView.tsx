@@ -457,14 +457,29 @@ export const CreditCardsView: React.FC = () => {
       reader.readAsDataURL(file);
     });
 
-    const srcW = img.naturalWidth;
-    const srcH = img.naturalHeight;
-    if (srcW < 320 || srcH < 200) {
-      throw new Error(`Image resolution too low (${srcW}×${srcH}). Minimum required is 320×200 px.`);
+    const rawW = img.naturalWidth;
+    const rawH = img.naturalHeight;
+    if (Math.min(rawW, rawH) < 120) {
+      throw new Error(`Image resolution too low (${rawW}×${rawH}). Please use a clearer card photo.`);
     }
-    if (srcH > srcW * 1.15) {
-      throw new Error('Please upload a landscape (horizontal) photo of the card.');
+
+    // Accept ANY orientation (portrait, square, or landscape) — auto-rotate portrait photos to landscape
+    const autoRotated = rawH > rawW * 1.15;
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = autoRotated ? rawH : rawW;
+    srcCanvas.height = autoRotated ? rawW : rawH;
+    const srcCtx = srcCanvas.getContext('2d');
+    if (!srcCtx) throw new Error('Canvas not supported in this browser.');
+    if (autoRotated) {
+      srcCtx.translate(srcCanvas.width / 2, srcCanvas.height / 2);
+      srcCtx.rotate(Math.PI / 2);
+      srcCtx.drawImage(img, -rawW / 2, -rawH / 2);
+    } else {
+      srcCtx.drawImage(img, 0, 0);
     }
+
+    const srcW = srcCanvas.width;
+    const srcH = srcCanvas.height;
 
     // Draw onto analysis canvas to auto-detect & trim uniform background margins around the card
     const maxSampleW = 400;
@@ -476,7 +491,7 @@ export const CreditCardsView: React.FC = () => {
     sampleCanvas.height = sh;
     const sctx = sampleCanvas.getContext('2d');
     if (!sctx) throw new Error('Canvas not supported in this browser.');
-    sctx.drawImage(img, 0, 0, sw, sh);
+    sctx.drawImage(srcCanvas, 0, 0, sw, sh);
     const { data } = sctx.getImageData(0, 0, sw, sh);
 
     const getPixel = (x: number, y: number) => {
@@ -562,7 +577,7 @@ export const CreditCardsView: React.FC = () => {
     outCanvas.height = outH;
     const octx = outCanvas.getContext('2d');
     if (!octx) throw new Error('Could not initialize crop canvas.');
-    octx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+    octx.drawImage(srcCanvas, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
 
     let dataUrl = outCanvas.toDataURL('image/webp', 0.85);
     if (!dataUrl.startsWith('data:image/webp')) {
@@ -4764,7 +4779,7 @@ export const CreditCardsView: React.FC = () => {
                   Card Photos (Front &amp; Back) — Auto Analyze &amp; Crop
                 </div>
                 <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.45 }}>
-                  <strong>Acceptance Criteria:</strong> JPG / PNG / WebP • Max 5 MB • Min 320×200 px • Landscape orientation. Unwanted outer margins are automatically trimmed &amp; cropped to standard card ratio (<strong>1.586:1</strong>).
+                  <strong>Acceptance Criteria:</strong> JPG / PNG / WebP • Max 5 MB • Any orientation (auto-rotated if portrait). Unwanted outer margins are automatically trimmed &amp; cropped to standard card ratio (<strong>1.586:1</strong>).
                 </div>
 
                 {editPhotoError && (
