@@ -826,6 +826,7 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                 <th style={{ padding: '9px 12px', fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Start Date</th>
                 <th style={{ padding: '9px 12px', fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>End Date</th>
                 <th style={{ padding: '9px 12px', fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Principal Amount</th>
+                <th style={{ padding: '9px 12px', fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>EMI</th>
                 <th style={{ padding: '9px 12px', fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', textAlign: 'right' }}>Status</th>
               </tr>
             </thead>
@@ -861,6 +862,9 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                     </td>
                     <td style={{ padding: '10px 12px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
                       {currencyService.format(item.loan.principal || 0)}
+                    </td>
+                    <td style={{ padding: '10px 12px', fontWeight: 700, color: '#6366F1', whiteSpace: 'nowrap' }}>
+                      {currencyService.format(item.emi)}
                     </td>
                     <td style={{ padding: '10px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <span
