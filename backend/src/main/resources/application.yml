@@ -56,7 +56,7 @@ twilio:
 gemini:
   api:
     key: ${GEMINI_API_KEY:}
-  model: ${GEMINI_MODEL:gemini-2.5-flash}
+  model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
 
 jwt:
   secret: ${JWT_SECRET}

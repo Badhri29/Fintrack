@@ -18,7 +18,7 @@ public class GeminiVisionService {
     @Value("${gemini.api.key:}")
     private String apiKey;
 
-    @Value("${gemini.model:gemini-2.5-flash}")
+    @Value("${gemini.model:gemini-3.5-flash-lite}")
     private String model;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
