@@ -56,6 +56,76 @@ export const AiChatWidget: React.FC = () => {
   const [voiceLang, setVoiceLang] = useState<'en-IN' | 'ta-IN'>('en-IN');
   const [usage, setUsage] = useState<AiUsage | null>(null);
 
+  // Free drag positioning for both the chat window and the floating robot button
+  const [panelPos, setPanelPos] = useState<{ x: number; y: number } | null>(null);
+  const [fabPos, setFabPos] = useState<{ x: number; y: number } | null>(null);
+  const [isDraggingPanel, setIsDraggingPanel] = useState(false);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const panelDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const fabDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; moved: boolean } | null>(null);
+
+  const handlePanelPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    const rect = panelRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    panelDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: rect.left,
+      origY: rect.top
+    };
+    setIsDraggingPanel(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePanelPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = panelDragRef.current;
+    if (!d) return;
+    const rect = panelRef.current?.getBoundingClientRect();
+    const w = rect?.width || 370;
+    const h = rect?.height || 495;
+    const nextX = Math.max(8, Math.min(window.innerWidth - w - 8, d.origX + (e.clientX - d.startX)));
+    const nextY = Math.max(8, Math.min(window.innerHeight - h - 8, d.origY + (e.clientY - d.startY)));
+    setPanelPos({ x: nextX, y: nextY });
+  };
+
+  const handlePanelPointerUp = () => {
+    panelDragRef.current = null;
+    setIsDraggingPanel(false);
+  };
+
+  const handleFabPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    fabDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: rect.left,
+      origY: rect.top,
+      moved: false
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleFabPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = fabDragRef.current;
+    if (!d) return;
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) d.moved = true;
+    if (!d.moved) return;
+    const nextX = Math.max(8, Math.min(window.innerWidth - 64, d.origX + dx));
+    const nextY = Math.max(8, Math.min(window.innerHeight - 64, d.origY + dy));
+    setFabPos({ x: nextX, y: nextY });
+  };
+
+  const handleFabPointerUp = () => {
+    const d = fabDragRef.current;
+    fabDragRef.current = null;
+    if (d && !d.moved) {
+      setOpen(prev => !prev);
+    }
+  };
+
   const refreshUsage = async () => {
     try {
       const res = await api.get('/ai/status');
@@ -501,13 +571,15 @@ export const AiChatWidget: React.FC = () => {
 
   return (
     <>
-      {/* Chat Panel */}
+      {/* Chat Panel (Freely draggable anywhere on screen via header) */}
       {open && (
         <div
+          ref={panelRef}
           style={{
             position: 'fixed',
-            right: 22,
-            bottom: 88,
+            ...(panelPos
+              ? { left: panelPos.x, top: panelPos.y }
+              : { right: 22, bottom: 88 }),
             width: 370,
             maxWidth: 'calc(100vw - 24px)',
             height: 495,
@@ -515,15 +587,21 @@ export const AiChatWidget: React.FC = () => {
             borderRadius: 20,
             background: 'var(--bg-card)',
             border: '1px solid var(--border-color)',
-            boxShadow: '0 22px 60px rgba(0, 0, 0, 0.38)',
+            boxShadow: isDraggingPanel ? '0 28px 70px rgba(79, 70, 229, 0.35)' : '0 22px 60px rgba(0, 0, 0, 0.38)',
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
-            zIndex: 960
+            zIndex: 960,
+            userSelect: isDraggingPanel ? 'none' : 'auto'
           }}
         >
-          {/* Header */}
+          {/* Draggable Header */}
           <div
+            onPointerDown={handlePanelPointerDown}
+            onPointerMove={handlePanelPointerMove}
+            onPointerUp={handlePanelPointerUp}
+            onPointerCancel={handlePanelPointerUp}
+            title="Drag to move FinTrack AI anywhere"
             style={{
               padding: '12px 14px',
               background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
@@ -532,7 +610,9 @@ export const AiChatWidget: React.FC = () => {
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 10,
-              flexShrink: 0
+              flexShrink: 0,
+              cursor: isDraggingPanel ? 'grabbing' : 'grab',
+              touchAction: 'none'
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -905,16 +985,20 @@ export const AiChatWidget: React.FC = () => {
         </div>
       )}
 
-      {/* Floating Circular Robot Button */}
+      {/* Floating Circular Robot Button (Click to toggle, drag to move anywhere) */}
       <button
         type="button"
-        onClick={() => setOpen(prev => !prev)}
-        title="FinTrack AI Assistant"
+        onPointerDown={handleFabPointerDown}
+        onPointerMove={handleFabPointerMove}
+        onPointerUp={handleFabPointerUp}
+        onPointerCancel={handleFabPointerUp}
+        title="FinTrack AI Assistant (drag to move)"
         aria-label="Open FinTrack AI chat"
         style={{
           position: 'fixed',
-          right: 22,
-          bottom: 22,
+          ...(fabPos
+            ? { left: fabPos.x, top: fabPos.y }
+            : { right: 22, bottom: 22 }),
           width: 56,
           height: 56,
           borderRadius: '50%',
@@ -922,11 +1006,12 @@ export const AiChatWidget: React.FC = () => {
           background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
           color: '#FFFFFF',
           boxShadow: '0 10px 28px rgba(79, 70, 229, 0.45)',
-          cursor: 'pointer',
+          cursor: 'grab',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           zIndex: 960,
+          touchAction: 'none',
           transition: 'transform 0.18s ease, box-shadow 0.18s ease'
         }}
         onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.07)'; }}
