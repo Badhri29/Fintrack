@@ -473,6 +473,7 @@ const computeDuesForMonth = (
 
     // Include ALL active linked credit-card EMIs (My Loan + Not My Loan) whose EMI date falls inside (cycleStart, cycleEnd]
     let linkedLoanEmisInCycle = 0;
+    let unpaidLinkedLoanEmisInCycle = 0;
     const candidateYmKeys: Array<{ y: number; m: number }> = [
       { y: year, m: month },
       { y: month === 0 ? year - 1 : year, m: month === 0 ? 11 : month - 1 },
@@ -489,22 +490,20 @@ const computeDuesForMonth = (
 
       candidateYmKeys.forEach(({ y: candY, m: candM }) => {
         const item = scheduleMap.get(`${candY}-${candM}`);
-        // Past/current months (e.g. Nov 30, Dec 30): respect status === 'paid' so already-paid past statements
-        // NEVER appear as Overdue/Due!
-        // Future due months (e.g. Jan 30, Jan 4, Feb 1): include every EMI inside that statement window
-        // even if the loan schedule auto-marked it 'paid' after the EMI date passed.
         if (!item || item.emiAmount <= 0) return;
-        if (!isFutureMonth && item.status === 'paid') return;
         const emiDateYmd = formatYmd(candY, candM, loanDueDay);
         if (emiDateYmd > cycleStartYmd && emiDateYmd <= cycleEndYmd) {
           const emiKey = `emi-${loan.id}-${item.index}`;
           if (seenEmiIds.has(emiKey)) return;
           seenEmiIds.add(emiKey);
           linkedLoanEmisInCycle += item.emiAmount;
+          if (item.status !== 'paid') {
+            unpaidLinkedLoanEmisInCycle += item.emiAmount;
+          }
           cardBreakdown.push({
             id: emiKey,
             label: loan.name,
-            sublabel: `${emiDateYmd} • EMI #${item.index} • ${loan.lender || 'Credit Card EMI'}`,
+            sublabel: `${emiDateYmd} • EMI #${item.index} • ${loan.lender || 'Credit Card EMI'}${item.status === 'paid' && !isFutureMonth ? ' • Paid' : ''}`,
             amount: item.emiAmount,
             kind: 'emi'
           });
@@ -534,12 +533,19 @@ const computeDuesForMonth = (
     const manualOut = Math.max(0, Number(manualOutstandingMap[card.id] ?? card.manualOutstanding ?? 0) || 0);
     const isTargetManualDue = viewPeriodVal === targetManualPeriodVal;
 
+    // A past/current statement is considered PAID (Completed) when either a bill payment was logged
+    // after stmtEnd, OR all of its cycle EMIs are already marked paid on the loan schedule (and no unpaid cycle spends).
+    const cycleTotal = Math.round((cycleSpend + linkedLoanEmisInCycle) * 100) / 100;
+    const isCardCyclePaid =
+      hasPaidThisStatement ||
+      (!isFutureMonth && linkedLoanEmisInCycle > 0 && unpaidLinkedLoanEmisInCycle === 0 && cycleSpend === 0);
+
     let cardDueAmount = 0;
     const historicalUnpaid = Math.max(0, spendUpToCycle - paidUpToDue);
 
-    if (hasPaidThisStatement) {
-      // Statement for this due date is already paid -> ₹0 due
-      cardDueAmount = 0;
+    if (isCardCyclePaid) {
+      // Preserve the real statement/EMI amount and display green "Paid" badge instead of removing or zeroing it out
+      cardDueAmount = cycleTotal;
     } else if (isTargetManualDue && manualOut > 0) {
       cardDueAmount = manualOut;
       const breakdownChargesTotal = cardBreakdown
@@ -561,16 +567,17 @@ const computeDuesForMonth = (
     } else if (isViewingCurrentMonth) {
       const liveOutstanding = Math.max(0, totalAllTimeSpends - totalAllTimePayments);
       cardDueAmount = hasPaidTargetStatement && viewPeriodVal < targetManualPeriodVal
-        ? 0
+        ? cycleTotal
         : Math.max(0, liveOutstanding + linkedLoanEmisInCycle);
     } else {
-      cardDueAmount = cycleSpend + linkedLoanEmisInCycle;
+      cardDueAmount = cycleTotal;
     }
 
-    // Show every credit card due date & amount — including ₹0 when nothing is due
-    const isOverdue = cardDueAmount > 0 && (isPastMonth || (isViewingCurrentMonth && dueDay < todayD));
-    const isDueToday = cardDueAmount > 0 && isViewingCurrentMonth && dueDay === todayD;
-    const isUpcoming = isFutureMonth || (isViewingCurrentMonth && dueDay > todayD);
+    // Show every credit card due date & amount — Paid statements show green "Paid" badge with real amount
+    const isPaidCardDue = isCardCyclePaid && cycleTotal > 0;
+    const isOverdue = !isPaidCardDue && cardDueAmount > 0 && (isPastMonth || (isViewingCurrentMonth && dueDay < todayD));
+    const isDueToday = !isPaidCardDue && cardDueAmount > 0 && isViewingCurrentMonth && dueDay === todayD;
+    const isUpcoming = !isPaidCardDue && (isFutureMonth || (isViewingCurrentMonth && dueDay > todayD));
 
     const dueItem: DueItem = {
       id: `card-due-${card.id}-${year}-${month}`,
@@ -584,7 +591,7 @@ const computeDuesForMonth = (
       isOverdue,
       isDueToday,
       isUpcoming,
-      isPaid: false,
+      isPaid: isPaidCardDue,
       breakdown: cardBreakdown
     };
 
@@ -1317,9 +1324,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   const filteredRangeDues = useMemo(() => {
     return rangeDues.filter(due => {
-      if (due.isPaid) return false;
       if (due.type === 'card') return filterCreditCards;
-      return filterLoanEmi && due.amount > 0;
+      return !due.isPaid && filterLoanEmi && due.amount > 0;
     });
   }, [rangeDues, filterCreditCards, filterLoanEmi]);
 
