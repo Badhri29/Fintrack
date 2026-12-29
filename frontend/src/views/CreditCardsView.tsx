@@ -701,8 +701,6 @@ export const CreditCardsView: React.FC = () => {
     const list: any[] = [];
     allLoans.forEach(l => {
       if (l.repaymentSource !== 'credit_card') return;
-      // Only My Loans (includeInNetWorth !== false) post EMIs to credit card transactions
-      if (l.includeInNetWorth === false) return;
       const cleanCardName = (l.linkedCardName || '').trim().toLowerCase();
       const linkedCard = cards.find(c => c.id === l.linkedCardId) ||
                          cards.find(c => cleanCardName && c.name.toLowerCase() === cleanCardName) ||
@@ -845,8 +843,8 @@ export const CreditCardsView: React.FC = () => {
       const cleanCardName = (c.name || '').trim().toLowerCase();
       const linked = allLoans.filter(l => {
         if (l.status === 'closed') return false;
-        // Only My Loans (includeInNetWorth !== false) affect card bill & credit limit
-        if (l.includeInNetWorth === false) return false;
+        // Any active credit-card loan physically linked to this card blocks its real bank credit limit
+        // and bills its EMI to this card (even if taken for someone else / excluded from Net Worth).
         const isCard = l.repaymentSource === 'credit_card';
         const matchesId = l.linkedCardId === c.id;
         const matchesName = l.linkedCardName && l.linkedCardName.trim().toLowerCase() === cleanCardName;

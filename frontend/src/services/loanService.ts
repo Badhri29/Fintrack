@@ -1331,8 +1331,6 @@ export const loanService = {
 
     const updatedLoans = allLoans.map(l => {
       if (l.status === 'closed') return l;
-      // Only My Loans (includeInNetWorth !== false) interact with card bill settlement
-      if (l.includeInNetWorth === false) return l;
 
       const isCardRepayment = l.repaymentSource === 'credit_card';
       const matchesId = l.linkedCardId === cardId;
