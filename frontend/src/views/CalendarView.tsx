@@ -489,7 +489,10 @@ const computeDuesForMonth = (
 
       candidateYmKeys.forEach(({ y: candY, m: candM }) => {
         const item = scheduleMap.get(`${candY}-${candM}`);
-        if (!item || item.status === 'paid' || item.emiAmount <= 0) return;
+        // Do NOT skip status === 'paid' here: credit card EMIs auto-mark 'paid' on the loan schedule
+        // once their date passes, even though the credit card bill itself is only settled when a
+        // bill payment is recorded after stmtEnd (handled by hasPaidThisStatement above).
+        if (!item || item.emiAmount <= 0) return;
         const emiDateYmd = formatYmd(candY, candM, loanDueDay);
         if (emiDateYmd > cycleStartYmd && emiDateYmd <= cycleEndYmd) {
           const emiKey = `emi-${loan.id}-${item.index}`;
@@ -766,13 +769,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     window.dispatchEvent(new CustomEvent('fintrack-budget-changed'));
   };
 
-  // Expected amounts display toggle (persisted in localStorage)
+  // Expected amounts display toggle (default OFF per user preference, persisted in localStorage)
   const [showExpectedAmounts, setShowExpectedAmounts] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem('fintrack_calendar_show_expected');
-      return saved !== null ? saved === 'true' : true;
+      const saved = localStorage.getItem('fintrack_calendar_show_expected_v2');
+      return saved !== null ? saved === 'true' : false;
     } catch {
-      return true;
+      return false;
     }
   });
 
@@ -780,19 +783,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setShowExpectedAmounts(prev => {
       const next = !prev;
       try {
-        localStorage.setItem('fintrack_calendar_show_expected', String(next));
+        localStorage.setItem('fintrack_calendar_show_expected_v2', String(next));
       } catch {}
       return next;
     });
   };
 
-  // Top 4 Category Filters: Income, Expense, Savings, Credit Card & Loan EMI (all enabled by default)
+  // Separate Category Filters (each with its own distinct color)
   const [filterIncome, setFilterIncome] = useState<boolean>(true);
   const [showAllLoansInCalendar, setShowAllLoansInCalendar] = useState<boolean>(false);
   const [expandedDueId, setExpandedDueId] = useState<string | null>(null);
   const [filterExpense, setFilterExpense] = useState<boolean>(true);
   const [filterSavings, setFilterSavings] = useState<boolean>(true);
-  const [filterDues, setFilterDues] = useState<boolean>(true);
+  const [filterCreditCards, setFilterCreditCards] = useState<boolean>(true);
+  const [filterLoanEmi, setFilterLoanEmi] = useState<boolean>(true);
 
   // Live state from backend & services
   const [transactions, setTransactions] = useState<any[]>([]);
@@ -1310,9 +1314,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   }, [rangeTransactions, filterIncome, filterExpense, filterSavings]);
 
   const filteredRangeDues = useMemo(() => {
-    if (!filterDues) return [];
-    return rangeDues.filter(due => !due.isPaid && (due.type === 'card' || due.amount > 0));
-  }, [rangeDues, filterDues]);
+    return rangeDues.filter(due => {
+      if (due.isPaid) return false;
+      if (due.type === 'card') return filterCreditCards;
+      return filterLoanEmi && due.amount > 0;
+    });
+  }, [rangeDues, filterCreditCards, filterLoanEmi]);
 
   const filteredRangePlannedItems = useMemo(() => {
     if (!showExpectedAmounts) return [];
@@ -1751,34 +1758,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <CalendarDays size={12} />
               <span>Today</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setShowAllLoansInCalendar(prev => !prev)}
-              title={showAllLoansInCalendar ? 'Showing all stored loans on calendar (click for My Loans only)' : 'Showing My Loans only (click to show all stored loans)'}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                padding: '3px 9px',
-                borderRadius: 7,
-                border: showAllLoansInCalendar ? '1.5px solid rgba(16, 185, 129, 0.5)' : '1px solid var(--border-color)',
-                background: showAllLoansInCalendar ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-secondary)',
-                color: showAllLoansInCalendar ? '#10B981' : 'var(--text-secondary)',
-                fontSize: 11,
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              <span>{showAllLoansInCalendar ? 'All Loans: ON' : 'My Loans Only'}</span>
-            </button>
           </div>
         </div>
 
-        {/* Interactive Filter Pills & Expected Amounts Toggle */}
-        <div className="fintrack-calendar-top-filters" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-          <div className="fintrack-calendar-filter-pills" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700 }}>
-            {/* 1. Income Filter */}
+        {/* Interactive Filter Pills, Fixed-Width Loan Merge Toggle & Expected Amounts Toggle */}
+        <div className="fintrack-calendar-top-filters" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div className="fintrack-calendar-filter-pills" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, flexWrap: 'wrap' }}>
+            {/* 1. Income Filter (Emerald Green) */}
             <button
               type="button"
               onClick={() => setFilterIncome(prev => !prev)}
@@ -1801,7 +1787,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <span>Income</span>
             </button>
 
-            {/* 2. Expense Filter */}
+            {/* 2. Expense Filter (Rose Red) */}
             <button
               type="button"
               onClick={() => setFilterExpense(prev => !prev)}
@@ -1824,7 +1810,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <span>Expense</span>
             </button>
 
-            {/* 3. Savings Filter */}
+            {/* 3. Savings Filter (Violet Purple) */}
             <button
               type="button"
               onClick={() => setFilterSavings(prev => !prev)}
@@ -1847,29 +1833,78 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               <span>Savings</span>
             </button>
 
-            {/* 4. Credit Card & Loan EMI Filter */}
+            {/* 4. Credit Card Filter (Amber Orange) */}
             <button
               type="button"
-              onClick={() => setFilterDues(prev => !prev)}
+              onClick={() => setFilterCreditCards(prev => !prev)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 5,
-                background: filterDues ? 'rgba(245, 158, 11, 0.15)' : 'var(--bg-secondary)',
-                border: filterDues ? '1.5px solid rgba(245, 158, 11, 0.45)' : '1px solid var(--border-color)',
-                color: filterDues ? '#F59E0B' : '#64748B',
+                background: filterCreditCards ? 'rgba(245, 158, 11, 0.16)' : 'var(--bg-secondary)',
+                border: filterCreditCards ? '1.5px solid rgba(245, 158, 11, 0.5)' : '1px solid var(--border-color)',
+                color: filterCreditCards ? '#F59E0B' : '#64748B',
                 borderRadius: 20,
                 padding: '4px 10px',
                 fontSize: 11,
                 cursor: 'pointer',
                 transition: 'all 0.15s ease'
               }}
-              title="Click to toggle Credit Card & Loan EMI"
+              title="Click to toggle Credit Card due dates (shows all card dues including ₹0)"
             >
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: filterDues ? '#F59E0B' : '#64748B' }} />
-              <span>Credit Card & Loan EMI</span>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: filterCreditCards ? '#F59E0B' : '#64748B' }} />
+              <span>Credit Card</span>
+            </button>
+
+            {/* 5. Loan & EMI Filter (Sky Blue) */}
+            <button
+              type="button"
+              onClick={() => setFilterLoanEmi(prev => !prev)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                background: filterLoanEmi ? 'rgba(14, 165, 233, 0.15)' : 'var(--bg-secondary)',
+                border: filterLoanEmi ? '1.5px solid rgba(14, 165, 233, 0.5)' : '1px solid var(--border-color)',
+                color: filterLoanEmi ? '#0EA5E9' : '#64748B',
+                borderRadius: 20,
+                padding: '4px 10px',
+                fontSize: 11,
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+              title="Click to toggle Loan & EMI dues"
+            >
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: filterLoanEmi ? '#0EA5E9' : '#64748B' }} />
+              <span>Loan &amp; EMI</span>
             </button>
           </div>
+
+          {/* Fixed-Width Loan Merge Toggle (moved to right side) */}
+          <button
+            type="button"
+            onClick={() => setShowAllLoansInCalendar(prev => !prev)}
+            title={showAllLoansInCalendar ? 'All loans merged (My Loans + Not My Loans). Click to show My Loans only.' : 'Not merged (My Loans only). Click to merge all loans.'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 106,
+              flexShrink: 0,
+              padding: '5px 10px',
+              borderRadius: 20,
+              border: showAllLoansInCalendar ? '1.5px solid rgba(20, 184, 166, 0.55)' : '1px solid var(--border-color)',
+              background: showAllLoansInCalendar ? '#14B8A6' : 'var(--bg-secondary)',
+              color: showAllLoansInCalendar ? '#FFFFFF' : 'var(--text-secondary)',
+              fontSize: 11,
+              fontWeight: 700,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            {showAllLoansInCalendar ? 'Merged' : 'Not Merged'}
+          </button>
 
           <button
             type="button"
@@ -2533,7 +2568,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           else dActualExp += amt;
                         });
 
-                        const dayUnpaidDuesList = dayDuesList.filter(d => !d.isPaid && (d.type === 'card' || (Number(d.amount) || 0) > 0));
+                        const dayUnpaidDuesList = dayDuesList.filter(d => {
+                          if (d.isPaid) return false;
+                          if (d.type === 'card') return filterCreditCards;
+                          return filterLoanEmi && (Number(d.amount) || 0) > 0;
+                        });
+                        const dayCardDuesList = dayUnpaidDuesList.filter(d => d.type === 'card');
+                        const dayLoanDuesList = dayUnpaidDuesList.filter(d => d.type !== 'card');
                         const dayUnpaidDuesTotal = dayUnpaidDuesList.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
                         const hasOverdueDues = dayUnpaidDuesList.some(d => d.isOverdue);
 
@@ -2604,20 +2645,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                 {day}
                               </span>
 
-                              {filterDues && dayUnpaidDuesList.length > 0 && (
+                              {dayUnpaidDuesList.length > 0 && (
                                 <span
                                   style={{
                                     width: 5,
                                     height: 5,
                                     borderRadius: '50%',
-                                    background: hasOverdueDues ? '#EF4444' : '#F59E0B'
+                                    background: hasOverdueDues ? '#EF4444' : (dayCardDuesList.length > 0 ? '#F59E0B' : '#0EA5E9')
                                   }}
                                   title={`${dayUnpaidDuesList.length} Due(s)`}
                                 />
                               )}
                             </div>
 
-                            {/* Middle: Horizontal Color Indicator Dash Pills Matching Figma & Filters */}
+                            {/* Middle: Horizontal Color Indicator Dash Pills Matching Filters */}
                             <div className="fintrack-date-indicators" style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 3, alignItems: 'center', margin: '3px 0' }}>
                               {filterIncome && (dActualInc > 0 || (showExpectedAmounts && dayExpIncome > 0)) && (
                                 <div className="fintrack-indicator-dash" style={{ width: 14, height: 3, borderRadius: 2, background: '#10B981', flexShrink: 0 }} title="Income" />
@@ -2628,17 +2669,30 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               {filterSavings && (dActualSav > 0 || (showExpectedAmounts && dayExpSavings > 0)) && (
                                 <div className="fintrack-indicator-dash" style={{ width: 14, height: 3, borderRadius: 2, background: '#8B5CF6', flexShrink: 0 }} title="Savings" />
                               )}
-                              {filterDues && dayUnpaidDuesList.length > 0 && (
+                              {dayCardDuesList.length > 0 && (
                                 <div
                                   className="fintrack-indicator-dash"
                                   style={{
                                     width: 14,
                                     height: 3,
                                     borderRadius: 2,
-                                    background: hasOverdueDues ? '#EF4444' : '#F59E0B',
+                                    background: dayCardDuesList.some(d => d.isOverdue) ? '#EF4444' : '#F59E0B',
                                     flexShrink: 0
                                   }}
-                                  title="Upcoming Loan / Card Due"
+                                  title="Credit Card Due"
+                                />
+                              )}
+                              {dayLoanDuesList.length > 0 && (
+                                <div
+                                  className="fintrack-indicator-dash"
+                                  style={{
+                                    width: 14,
+                                    height: 3,
+                                    borderRadius: 2,
+                                    background: dayLoanDuesList.some(d => d.isOverdue) ? '#EF4444' : '#0EA5E9',
+                                    flexShrink: 0
+                                  }}
+                                  title="Loan & EMI Due"
                                 />
                               )}
                             </div>
@@ -2703,14 +2757,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                   </div>
                                 )}
 
-                                {/* Unpaid / Upcoming Dues (Strictly show only pending due > 0) */}
-                                {filterDues && dayUnpaidDuesTotal > 0 && (
+                                {/* Unpaid / Upcoming Dues (respects Credit Card & Loan & EMI filters) */}
+                                {dayUnpaidDuesTotal > 0 && (
                                   <div
                                     className="fintrack-date-amount fintrack-actual-due"
                                     style={{
                                       fontSize: 8.5,
                                       fontWeight: 800,
-                                      color: hasOverdueDues ? '#EF4444' : '#F59E0B',
+                                      color: hasOverdueDues ? '#EF4444' : (dayCardDuesList.length > 0 ? '#F59E0B' : '#0EA5E9'),
                                       lineHeight: 1.1,
                                       whiteSpace: 'nowrap',
                                       overflow: 'hidden',

@@ -2362,22 +2362,6 @@ export const CreditCardsView: React.FC = () => {
                               <span>
                                 Avail: <strong style={{ color: '#6EE7B7' }}>{currencyService.format(availOnCard)}</strong>
                               </span>
-                              {!isViewOnly && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    const target = c.isAddon && c.primaryCardId ? (cards.find(p => p.id === c.primaryCardId) || c) : c;
-                                    setBalanceEditCard(target);
-                                    setBalanceEditValue(String(Math.round(availOnCard)));
-                                  }}
-                                  title="Manually update available balance"
-                                  style={{ background: 'rgba(16, 185, 129, 0.25)', border: '1px solid rgba(110, 231, 183, 0.5)', color: '#A7F3D0', borderRadius: 6, padding: '1px 5px', fontSize: 9.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 3, backdropFilter: 'blur(4px)' }}
-                                >
-                                  <Edit3 size={9} />
-                                  <span>Edit</span>
-                                </button>
-                              )}
                             </span>
                             <span className="cc-used-badge" style={{ fontWeight: 800, borderRadius: 999, background: cardUtil <= 30 ? 'rgba(16, 185, 129, 0.35)' : cardUtil <= 50 ? 'rgba(245, 158, 11, 0.35)' : 'rgba(239, 68, 68, 0.35)', color: '#FFFFFF', backdropFilter: 'blur(4px)' }}>
                               {cardUtil.toFixed(1)}% used
@@ -2685,34 +2669,6 @@ export const CreditCardsView: React.FC = () => {
                         <span>
                           Avail: <strong style={{ color: '#10B981' }}>{currencyService.format(availOnCard)}</strong>
                         </span>
-                        {!isViewOnly && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const target = c.isAddon && c.primaryCardId ? (cards.find(p => p.id === c.primaryCardId) || c) : c;
-                              setBalanceEditCard(target);
-                              setBalanceEditValue(String(Math.round(availOnCard)));
-                            }}
-                            title="Manually update available balance"
-                            style={{
-                              background: 'rgba(16, 185, 129, 0.18)',
-                              border: '1px solid rgba(16, 185, 129, 0.35)',
-                              color: '#34D399',
-                              borderRadius: 6,
-                              padding: '2px 5px',
-                              fontSize: 10,
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 3
-                            }}
-                          >
-                            <Edit3 size={10} />
-                            <span>Edit</span>
-                          </button>
-                        )}
                       </span>
                       <span
                         className="cc-used-badge"
