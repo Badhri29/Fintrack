@@ -565,10 +565,9 @@ const computeDuesForMonth = (
       const liveCurrentOutstanding = Math.max(0, totalAllTimeSpends - totalAllTimePayments);
       cardDueAmount = (liveCurrentOutstanding === 0 ? cycleSpend : historicalUnpaid) + linkedLoanEmisInCycle;
     } else if (isViewingCurrentMonth) {
-      const liveOutstanding = Math.max(0, totalAllTimeSpends - totalAllTimePayments);
-      cardDueAmount = hasPaidTargetStatement && viewPeriodVal < targetManualPeriodVal
-        ? cycleTotal
-        : Math.max(0, liveOutstanding + linkedLoanEmisInCycle);
+      // Strictly use this statement cycle's own spends & EMIs so future-cycle spends
+      // (like Dec 17 ₹400 belonging to Jan 4) never leak into Dec 4 as Overdue!
+      cardDueAmount = cycleTotal;
     } else {
       cardDueAmount = cycleTotal;
     }
