@@ -453,7 +453,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
 
   return (
     <div
-      className="auth-page"
+      className="auth-page ft-auth-root"
       style={{
         minHeight: '100vh',
         width: '100vw',
@@ -461,13 +461,184 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         alignItems: 'center',
         justifyContent: 'center',
         background: isLight
-          ? 'radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.10), transparent 45%), radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.10), transparent 45%), #F8FAFC'
-          : 'radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.15), transparent 40%), radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.15), transparent 40%), #0A0D14',
+          ? 'linear-gradient(135deg, #F8FAFC 0%, #EEF2FF 50%, #F0F9FF 100%)'
+          : 'linear-gradient(135deg, #060913 0%, #0B1020 50%, #070B16 100%)',
         padding: '24px',
         position: 'relative',
-        overflow: 'hidden'
+        overflow: 'hidden',
+        boxSizing: 'border-box'
       }}
     >
+      <style>{`
+        @keyframes ftFloatOrb1 {
+          0%, 100% { transform: translate(0px, 0px) scale(1); }
+          50% { transform: translate(45px, -35px) scale(1.08); }
+        }
+        @keyframes ftFloatOrb2 {
+          0%, 100% { transform: translate(0px, 0px) scale(1); }
+          50% { transform: translate(-40px, 40px) scale(1.1); }
+        }
+        @keyframes ftFloatOrb3 {
+          0%, 100% { transform: translate(0px, 0px) scale(1); }
+          50% { transform: translate(30px, 28px) scale(0.95); }
+        }
+        @keyframes ftCardEnter {
+          from { opacity: 0; transform: translateY(22px) scale(0.98); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes ftFloatCard {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-7px); }
+        }
+        @keyframes ftPulseDot {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.45; transform: scale(1.35); }
+        }
+        @keyframes ftShimmer {
+          0% { transform: translateX(-120%); }
+          100% { transform: translateX(220%); }
+        }
+        @keyframes ftFadeIn {
+          from { opacity: 0; transform: translateY(6px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes ftLogoGlow {
+          0%, 100% { box-shadow: 0 8px 24px rgba(79, 70, 229, 0.35); }
+          50% { box-shadow: 0 12px 32px rgba(59, 130, 246, 0.55); }
+        }
+        @keyframes ftBarRise {
+          0%, 100% { transform: scaleY(0.85); }
+          50% { transform: scaleY(1); }
+        }
+        .ft-auth-shell {
+          animation: ftCardEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+          display: grid;
+          grid-template-columns: 1.05fr 0.95fr;
+        }
+        .ft-hero-panel {
+          display: flex;
+        }
+        .ft-primary-btn {
+          position: relative;
+          overflow: hidden;
+          transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease !important;
+        }
+        .ft-primary-btn::after {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 45%;
+          height: 100%;
+          background: linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent);
+          transform: translateX(-120%);
+          pointer-events: none;
+        }
+        .ft-primary-btn:hover:not(:disabled) {
+          transform: translateY(-2px);
+        }
+        .ft-primary-btn:hover:not(:disabled)::after {
+          animation: ftShimmer 0.9s ease;
+        }
+        .ft-primary-btn:active:not(:disabled) {
+          transform: translateY(0px) scale(0.99);
+        }
+        .ft-auth-root .auth-input {
+          transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease !important;
+        }
+        .ft-auth-root .auth-input:focus {
+          border-color: #6366F1 !important;
+          box-shadow: 0 0 0 3.5px rgba(99, 102, 241, 0.18) !important;
+        }
+        .ft-theme-btn:hover {
+          transform: rotate(18deg) scale(1.06);
+        }
+        .ft-link-btn {
+          position: relative;
+          transition: color 0.18s ease;
+        }
+        .ft-link-btn:hover {
+          text-decoration: underline;
+        }
+        @media (max-width: 860px) {
+          .ft-auth-shell {
+            grid-template-columns: 1fr !important;
+            max-width: 460px !important;
+          }
+          .ft-hero-panel {
+            display: none !important;
+          }
+        }
+      `}</style>
+
+      {/* Animated Ambient Gradient Orbs */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          top: '-12%',
+          left: '-8%',
+          width: 460,
+          height: 460,
+          borderRadius: '50%',
+          background: isLight
+            ? 'radial-gradient(circle, rgba(99, 102, 241, 0.28) 0%, transparent 70%)'
+            : 'radial-gradient(circle, rgba(99, 102, 241, 0.30) 0%, transparent 70%)',
+          filter: 'blur(48px)',
+          animation: 'ftFloatOrb1 14s ease-in-out infinite',
+          pointerEvents: 'none'
+        }}
+      />
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          bottom: '-14%',
+          right: '-8%',
+          width: 500,
+          height: 500,
+          borderRadius: '50%',
+          background: isLight
+            ? 'radial-gradient(circle, rgba(139, 92, 246, 0.24) 0%, transparent 70%)'
+            : 'radial-gradient(circle, rgba(139, 92, 246, 0.28) 0%, transparent 70%)',
+          filter: 'blur(52px)',
+          animation: 'ftFloatOrb2 16s ease-in-out infinite',
+          pointerEvents: 'none'
+        }}
+      />
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          top: '38%',
+          right: '22%',
+          width: 280,
+          height: 280,
+          borderRadius: '50%',
+          background: isLight
+            ? 'radial-gradient(circle, rgba(6, 182, 212, 0.18) 0%, transparent 70%)'
+            : 'radial-gradient(circle, rgba(6, 182, 212, 0.16) 0%, transparent 70%)',
+          filter: 'blur(42px)',
+          animation: 'ftFloatOrb3 12s ease-in-out infinite',
+          pointerEvents: 'none'
+        }}
+      />
+      {/* Subtle architectural dot grid */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          backgroundImage: isLight
+            ? 'radial-gradient(rgba(99, 102, 241, 0.14) 1px, transparent 1px)'
+            : 'radial-gradient(rgba(148, 163, 184, 0.11) 1px, transparent 1px)',
+          backgroundSize: '26px 26px',
+          pointerEvents: 'none',
+          maskImage: 'radial-gradient(ellipse at center, black 40%, transparent 85%)',
+          WebkitMaskImage: 'radial-gradient(ellipse at center, black 40%, transparent 85%)'
+        }}
+      />
+
       {/* Maintenance Notification Banner if active */}
       {maintenanceInfo?.active && (
         <div
@@ -500,26 +671,186 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         </div>
       )}
 
-      {/* Main Login Card (Clean, centered single-card auth container) */}
+      {/* Modern Two-Column Glassmorphic Auth Shell */}
       <div
-        className="auth-card"
+        className="ft-auth-shell"
         style={{
           width: '100%',
-          maxWidth: '480px',
-          background: isLight ? '#FFFFFF' : '#0F131D',
-          border: isLight ? '1px solid #E2E8F0' : '1px solid #1E2638',
-          borderRadius: 24,
-          boxShadow: isLight ? '0 20px 50px -12px rgba(15, 23, 42, 0.12)' : '0 25px 60px -15px rgba(0, 0, 0, 0.7)',
+          maxWidth: '940px',
+          background: isLight ? 'rgba(255, 255, 255, 0.86)' : 'rgba(13, 18, 30, 0.82)',
+          backdropFilter: 'blur(22px)',
+          WebkitBackdropFilter: 'blur(22px)',
+          border: isLight ? '1px solid rgba(255, 255, 255, 0.9)' : '1px solid rgba(148, 163, 184, 0.14)',
+          borderRadius: 28,
+          boxShadow: isLight
+            ? '0 30px 70px -18px rgba(79, 70, 229, 0.18), 0 0 0 1px rgba(226, 232, 240, 0.7)'
+            : '0 32px 80px -20px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(99, 102, 241, 0.14)',
           overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
           position: 'relative',
-          zIndex: 10,
-          padding: '36px 32px'
+          zIndex: 10
         }}
       >
+        {/* LEFT HERO SHOWCASE PANEL (animated floating fintech preview) */}
+        <div
+          className="ft-hero-panel"
+          style={{
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            padding: '40px 36px',
+            position: 'relative',
+            overflow: 'hidden',
+            background: activeTab === 'admin'
+              ? 'linear-gradient(155deg, #2E1065 0%, #4C1D95 52%, #1E1B4B 100%)'
+              : 'linear-gradient(155deg, #0F172A 0%, #1E1B4B 48%, #1D4ED8 100%)',
+            color: '#FFFFFF',
+            transition: 'background 0.45s ease'
+          }}
+        >
+          {/* Decorative soft glow inside hero */}
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              top: -70,
+              right: -60,
+              width: 240,
+              height: 240,
+              borderRadius: '50%',
+              background: 'radial-gradient(circle, rgba(56, 189, 248, 0.35), transparent 70%)',
+              filter: 'blur(24px)',
+              pointerEvents: 'none'
+            }}
+          />
+
+          {/* Top Brand + Headline */}
+          <div style={{ position: 'relative', zIndex: 2 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginBottom: 24 }}>
+              <div
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 11,
+                  background: 'rgba(255, 255, 255, 0.16)',
+                  border: '1px solid rgba(255, 255, 255, 0.28)',
+                  backdropFilter: 'blur(8px)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <Wallet size={20} color="#FFFFFF" />
+              </div>
+              <span style={{ fontSize: 19, fontWeight: 800, letterSpacing: '-0.02em' }}>FinTrack</span>
+            </div>
+
+            <h2 style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.2, margin: '0 0 10px', letterSpacing: '-0.02em' }}>
+              {activeTab === 'admin'
+                ? 'Command center for platform control.'
+                : 'Smart clarity for every rupee you own.'}
+            </h2>
+            <p style={{ fontSize: 13.5, lineHeight: 1.55, color: 'rgba(226, 232, 240, 0.82)', margin: 0, maxWidth: 340 }}>
+              {activeTab === 'admin'
+                ? 'Monitor users, subscriptions, quotas, and real-time security logs with precision.'
+                : 'Track credit card cycles, loan EMIs, daily budgets, and AI insights in one unified workspace.'}
+            </p>
+          </div>
+
+          {/* Center Floating Animated Mini Preview Cards */}
+          <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: 12, margin: '26px 0' }}>
+            {/* Card 1: Animated Bar Trend */}
+            <div
+              style={{
+                background: 'rgba(255, 255, 255, 0.10)',
+                border: '1px solid rgba(255, 255, 255, 0.18)',
+                backdropFilter: 'blur(12px)',
+                borderRadius: 16,
+                padding: '14px 16px',
+                animation: 'ftFloatCard 5.5s ease-in-out infinite'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: 'rgba(226, 232, 240, 0.82)' }}>Live Portfolio Sync</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 10, fontWeight: 700, color: '#6EE7B7' }}>
+                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#34D399', animation: 'ftPulseDot 1.8s ease-in-out infinite' }} />
+                  Active
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 34 }}>
+                {[38, 56, 46, 70, 62, 84, 76, 95].map((h, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      flex: 1,
+                      height: `${h}%`,
+                      borderRadius: 4,
+                      background: i >= 6
+                        ? 'linear-gradient(180deg, #6EE7B7 0%, #10B981 100%)'
+                        : 'rgba(255, 255, 255, 0.28)',
+                      transformOrigin: 'bottom',
+                      animation: `ftBarRise ${2.4 + i * 0.18}s ease-in-out infinite`
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Card 2: Credit Cycles & AI chips */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div
+                style={{
+                  background: 'rgba(255, 255, 255, 0.09)',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
+                  backdropFilter: 'blur(12px)',
+                  borderRadius: 14,
+                  padding: '11px 12px',
+                  animation: 'ftFloatCard 6.2s ease-in-out 0.6s infinite'
+                }}
+              >
+                <div style={{ fontSize: 10, color: 'rgba(226,232,240,0.75)', fontWeight: 600 }}>Card Billing Cycles</div>
+                <div style={{ fontSize: 13, fontWeight: 800, marginTop: 3, color: '#FDE68A' }}>Auto-Synced</div>
+              </div>
+              <div
+                style={{
+                  background: 'rgba(255, 255, 255, 0.09)',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
+                  backdropFilter: 'blur(12px)',
+                  borderRadius: 14,
+                  padding: '11px 12px',
+                  animation: 'ftFloatCard 5.8s ease-in-out 1.1s infinite'
+                }}
+              >
+                <div style={{ fontSize: 10, color: 'rgba(226,232,240,0.75)', fontWeight: 600 }}>FinTrack AI Voice</div>
+                <div style={{ fontSize: 13, fontWeight: 800, marginTop: 3, color: '#7DD3FC' }}>EN &amp; தமிழ்</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Trust Pills */}
+          <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 11, fontWeight: 600, color: 'rgba(226, 232, 240, 0.85)' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 999, background: 'rgba(255,255,255,0.10)', border: '1px solid rgba(255,255,255,0.14)' }}>
+              <ShieldCheck size={12} color="#6EE7B7" /> Encrypted
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 999, background: 'rgba(255,255,255,0.10)', border: '1px solid rgba(255,255,255,0.14)' }}>
+              <Sparkles size={12} color="#FDE68A" /> Multi-Device Sync
+            </span>
+          </div>
+        </div>
+
+        {/* RIGHT AUTH FORM PANEL */}
+        <div
+          className="auth-card"
+          style={{
+            background: isLight ? 'rgba(255, 255, 255, 0.94)' : 'rgba(15, 20, 32, 0.9)',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            position: 'relative',
+            padding: '38px 34px'
+          }}
+        >
         {/* Theme Toggle Button (Dark / Light) */}
         <button
+          className="ft-theme-btn"
           type="button"
           onClick={() => setTheme(isLight ? 'dark' : 'light')}
           title={isLight ? 'Switch to Dark Theme' : 'Switch to Light Theme'}
@@ -538,28 +869,31 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
             alignItems: 'center',
             justifyContent: 'center',
             cursor: 'pointer',
-            transition: 'all 0.15s ease'
+            transition: 'all 0.2s ease'
           }}
         >
           {isLight ? <Moon size={16} /> : <Sun size={16} />}
         </button>
 
         {/* FinTrack Brand Logo Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 26 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 24 }}>
           <div
             style={{
               width: 44,
               height: 44,
-              borderRadius: 12,
-              background: 'linear-gradient(135deg, #3B82F6 0%, #6366F1 100%)',
+              borderRadius: 13,
+              background: activeTab === 'admin'
+                ? 'linear-gradient(135deg, #7C3AED 0%, #9333EA 100%)'
+                : 'linear-gradient(135deg, #3B82F6 0%, #6366F1 100%)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               color: '#fff',
-              boxShadow: '0 4px 14px rgba(59, 130, 246, 0.4)'
+              animation: 'ftLogoGlow 3.2s ease-in-out infinite',
+              transition: 'background 0.3s ease'
             }}
           >
-            <Wallet size={24} />
+            <Wallet size={23} />
           </div>
           <div>
             <div style={{ fontSize: 22, fontWeight: 800, color: isLight ? '#0F172A' : '#F8FAFC', letterSpacing: '-0.02em', lineHeight: 1.1 }}>FinTrack</div>
@@ -972,6 +1306,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
 
               {/* Primary Action Button */}
               <button
+                className="ft-primary-btn"
                 type="submit"
                 disabled={loading}
                 style={{
@@ -1016,6 +1351,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                 <div style={{ textAlign: 'center', marginTop: 12 }}>
                   {authMode === 'signin' ? (
                     <button
+                      className="ft-link-btn"
                       type="button"
                       onClick={() => {
                         setAuthMode('register');
@@ -1035,6 +1371,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     </button>
                   ) : (
                     <button
+                      className="ft-link-btn"
                       type="button"
                       onClick={() => {
                         setAuthMode('signin');
@@ -1097,6 +1434,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
               )}
             </form>
           )}
+      </div>
       </div>
 
       {/* MODAL: Account Locked Warning */}
