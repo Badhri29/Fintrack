@@ -4230,7 +4230,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               >
                 <option value="all">All Payment Modes</option>
                 <option value="bank_transfer">Bank Auto-Debit</option>
-                <option value="upi">UPI / GPay</option>
+                <option value="upi">UPI</option>
                 <option value="netbanking">Net Banking</option>
                 <option value="debit">Debit Card</option>
               </select>
@@ -6834,7 +6834,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 >
                   <option value="all">All Payment Modes</option>
                   <option value="bank_transfer">Bank Auto-Debit</option>
-                  <option value="upi">UPI / GPay</option>
+                  <option value="upi">UPI</option>
                   <option value="netbanking">Net Banking</option>
                   <option value="debit">Debit Card</option>
                 </select>

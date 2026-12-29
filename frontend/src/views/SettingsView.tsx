@@ -1829,7 +1829,7 @@ export const SettingsView: React.FC = () => {
                 value={defaultPaymentMode}
                 onChange={e => handleSaveTransactionDefaults({ mode: e.target.value })}
               >
-                <option value="upi">UPI / GPay / PhonePe</option>
+                <option value="upi">UPI</option>
                 <option value="credit">Credit Card</option>
                 <option value="debit">Debit Card</option>
                 <option value="bank_transfer">Bank Transfer</option>

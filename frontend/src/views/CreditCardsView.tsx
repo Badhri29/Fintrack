@@ -5250,6 +5250,86 @@ export const CreditCardsView: React.FC = () => {
                   </div>
                 )}
 
+                {/* Smooth Percentage Slider (0% - 100% of current outstanding) */}
+                {!noDue && (() => {
+                  const pctRaw = maxPayable > 0 ? Math.min(100, Math.max(0, (parsedAmt / maxPayable) * 100)) : 0;
+                  const pctDisplay = Math.round(pctRaw);
+                  return (
+                    <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 10, background: 'rgba(99, 102, 241, 0.05)', border: '1px solid rgba(99, 102, 241, 0.16)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                          Slide to choose payment %
+                        </span>
+                        <span style={{ fontSize: 11, fontWeight: 800, color: pctDisplay === 100 ? '#10B981' : '#6366F1', background: pctDisplay === 100 ? 'rgba(16, 185, 129, 0.14)' : 'rgba(99, 102, 241, 0.14)', padding: '2px 8px', borderRadius: 999 }}>
+                          {pctDisplay}% of outstanding
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={pctDisplay}
+                        onChange={e => {
+                          const p = Number(e.target.value);
+                          const computed = p >= 100
+                            ? maxPayable
+                            : Math.round(((maxPayable * p) / 100) * 100) / 100;
+                          setPayAmount(computed > 0 ? String(computed) : '0');
+                        }}
+                        aria-label="Payment percentage of outstanding balance"
+                        style={{
+                          width: '100%',
+                          height: 6,
+                          borderRadius: 999,
+                          outline: 'none',
+                          cursor: 'pointer',
+                          accentColor: pctDisplay === 100 ? '#10B981' : '#6366F1',
+                          background: `linear-gradient(90deg, ${pctDisplay === 100 ? '#10B981' : '#6366F1'} ${pctDisplay}%, rgba(148, 163, 184, 0.3) ${pctDisplay}%)`,
+                          transition: 'background 0.12s ease'
+                        }}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, marginTop: 8 }}>
+                        {[0, 25, 50, 75, 100].map(preset => {
+                          const active = pctDisplay === preset;
+                          return (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => {
+                                const computed = preset === 100
+                                  ? maxPayable
+                                  : Math.round(((maxPayable * preset) / 100) * 100) / 100;
+                                setPayAmount(computed > 0 ? String(computed) : '0');
+                              }}
+                              style={{
+                                flex: 1,
+                                padding: '3px 0',
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                borderRadius: 6,
+                                cursor: 'pointer',
+                                transition: 'all 0.18s ease',
+                                background: active
+                                  ? (preset === 100 ? 'rgba(16, 185, 129, 0.18)' : 'rgba(99, 102, 241, 0.18)')
+                                  : 'transparent',
+                                border: active
+                                  ? (preset === 100 ? '1px solid rgba(16, 185, 129, 0.5)' : '1px solid rgba(99, 102, 241, 0.45)')
+                                  : '1px solid var(--border-color)',
+                                color: active
+                                  ? (preset === 100 ? '#10B981' : '#6366F1')
+                                  : 'var(--text-secondary)'
+                              }}
+                            >
+                              {preset}%
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* Quick Add Buttons */}
                 <div style={{ display: 'flex', gap: 5, marginTop: 6 }}>
                   {[500, 1000, 2000, 5000].map(amt => (
@@ -5288,7 +5368,7 @@ export const CreditCardsView: React.FC = () => {
                   onChange={e => setPayMode(e.target.value)}
                   className="modal-select"
                 >
-                  <option value="upi">UPI / GPay / PhonePe</option>
+                  <option value="upi">UPI</option>
                   <option value="netbanking">Net Banking / NEFT</option>
                   <option value="bank_transfer">Bank Auto-Debit</option>
                   <option value="debit">Debit Card</option>

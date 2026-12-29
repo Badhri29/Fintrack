@@ -459,7 +459,7 @@ export const bankAccountService = {
   getPaymentModeOptions(email?: string): { value: string; label: string; group?: string }[] {
     const accounts = this.getAccounts(email);
     const options: { value: string; label: string; group?: string }[] = [
-      { value: 'upi', label: '📱 UPI / GPay / PhonePe', group: 'Standard' },
+      { value: 'upi', label: 'UPI', group: 'Standard' },
       { value: 'credit', label: '💳 Credit Card', group: 'Standard' },
       { value: 'netbanking', label: '🌐 Net Banking / NEFT', group: 'Standard' },
       { value: 'cash', label: '💵 Cash in Hand', group: 'Standard' }
