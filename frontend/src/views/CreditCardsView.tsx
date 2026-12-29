@@ -1122,7 +1122,7 @@ export const CreditCardsView: React.FC = () => {
 
     cardTxs.forEach(t => {
       if (t.type === 'income' || isBillPaymentTx(t)) return;
-      const cat = t.category || 'General';
+      const cat = t.isEmiTx && t.loanName ? t.loanName : (t.category || 'General');
       const amt = Number(t.amount) || 0;
       if (!catMap[cat]) catMap[cat] = { total: 0, count: 0 };
       catMap[cat].total += amt;
