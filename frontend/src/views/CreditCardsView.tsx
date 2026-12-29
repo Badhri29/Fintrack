@@ -1356,7 +1356,11 @@ export const CreditCardsView: React.FC = () => {
     const evaluated = evaluateMathExpression(payAmount);
     const amt = evaluated != null ? evaluated : parseFloat(payAmount);
     const cardStats = cardBalancesMap[payCardName];
-    const maxPayable = Math.round(Math.max(0, Number(cardStats?.netOutstanding ?? 0)) * 100) / 100;
+    const payCardObj = cards.find(c => c.name === payCardName);
+    const payCardBreakdownTotal = payCardObj ? (getCardCategoryBreakdown(payCardObj).totalSpent || 0) : 0;
+    const maxPayable = Math.round(
+      Math.max(0, Number(cardStats?.billedOutstanding ?? 0), Number(payCardBreakdownTotal)) * 100
+    ) / 100;
     if (!amt || amt <= 0) return;
     if (maxPayable <= 0) {
       alert(`No outstanding balance due for ${payCardName}.`);
@@ -2117,6 +2121,11 @@ export const CreditCardsView: React.FC = () => {
 
             // Category usage for this card
             const cardCatData = getCardCategoryBreakdown(c);
+            // Always show overall outstanding matching the breakdown right below it on the card hover drawer
+            // (Calendar handles the billingDay split separately).
+            const drawerDisplayOutstanding = Math.round(
+              Math.max(cardStats.billedOutstanding || 0, cardCatData.totalSpent || 0) * 100
+            ) / 100;
 
             const linkedAddons = cards.filter(a => a.isAddon && a.primaryCardId === c.id);
             const cardArtwork = getCardArtwork(c);
@@ -2269,7 +2278,7 @@ export const CreditCardsView: React.FC = () => {
                         className="cc-pay-bill-btn"
                         onClick={(e) => {
                           e.stopPropagation();
-                          const maxOut = Math.round(Math.max(0, Number(cardStats.netOutstanding || 0)) * 100) / 100;
+                          const maxOut = Math.round(Math.max(0, Number(drawerDisplayOutstanding || 0)) * 100) / 100;
                           setPayCardName(c.name);
                           setPayAmount(maxOut > 0 ? String(maxOut) : '');
                           setIsPayBillOpen(true);
@@ -2530,7 +2539,7 @@ export const CreditCardsView: React.FC = () => {
                       className="cc-pay-bill-btn"
                       onClick={(e) => {
                         e.stopPropagation();
-                        const maxOut = Math.round(Math.max(0, Number(cardStats.netOutstanding || 0)) * 100) / 100;
+                        const maxOut = Math.round(Math.max(0, Number(drawerDisplayOutstanding || 0)) * 100) / 100;
                         setPayCardName(c.name);
                         setPayAmount(maxOut > 0 ? String(maxOut) : '');
                         setIsPayBillOpen(true);
@@ -2816,8 +2825,8 @@ export const CreditCardsView: React.FC = () => {
                           <span className="cc-drawer-micro-label" style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block' }}>
                             Card Outstanding
                           </span>
-                          <strong className="cc-drawer-spent-value" style={{ fontSize: 14, color: cardStats.billedOutstanding > 0 ? '#EF4444' : '#10B981' }}>
-                            {currencyService.format(cardStats.billedOutstanding)}
+                          <strong className="cc-drawer-spent-value" style={{ fontSize: 14, color: drawerDisplayOutstanding > 0 ? '#EF4444' : '#10B981' }}>
+                            {currencyService.format(drawerDisplayOutstanding)}
                           </strong>
                         </div>
                       </div>
@@ -2880,7 +2889,7 @@ export const CreditCardsView: React.FC = () => {
                             {cardStats.activeLoanEmis > 0 ? 'Monthly EMI' : 'Due Amount'}
                           </span>
                           <strong style={{ fontSize: 12.5, color: cardStats.activeLoanEmis > 0 ? '#38BDF8' : 'var(--text-primary)' }}>
-                            {currencyService.format(cardStats.activeLoanEmis > 0 ? cardStats.activeLoanEmis : cardStats.netOutstanding)}
+                            {currencyService.format(cardStats.activeLoanEmis > 0 ? cardStats.activeLoanEmis : drawerDisplayOutstanding)}
                           </strong>
                         </div>
                       </div>
@@ -5155,7 +5164,11 @@ export const CreditCardsView: React.FC = () => {
             <form onSubmit={handlePayBillSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {(() => {
                 const currentCardStats = cardBalancesMap[payCardName];
-                const maxPayable = Math.round(Math.max(0, Number(currentCardStats?.netOutstanding ?? 0)) * 100) / 100;
+                const payCardObj = cards.find(c => c.name === payCardName);
+                const payCardBreakdownTotal = payCardObj ? (getCardCategoryBreakdown(payCardObj).totalSpent || 0) : 0;
+                const maxPayable = Math.round(
+                  Math.max(0, Number(currentCardStats?.billedOutstanding ?? 0), Number(payCardBreakdownTotal)) * 100
+                ) / 100;
                 const parsedAmt = evaluatedPayAmount != null ? evaluatedPayAmount : (parseFloat(payAmount) || 0);
                 const exceedsMax = maxPayable > 0 && parsedAmt > maxPayable + 0.01;
                 const noDue = maxPayable <= 0;
