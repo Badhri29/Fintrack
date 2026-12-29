@@ -1019,9 +1019,13 @@ export const CreditCardsView: React.FC = () => {
         net = includeLoansInUtilization ? Math.max(0, (c.limit || 0) - avail) : billedOutstanding;
       }
 
-      // "% used" badge uses strictly regular card transactions + manual (excluding EMIs) against Available Limit
+      // Calculation Mode:
+      // - "Spends Only": (Txns + Manual, excluding EMIs) / Available Limit
+      // - "With Loans & EMI": total used including blocked loans & EMIs / Total Limit
       const directSpend = Math.max(0, p + manualOut);
-      const util = avail > 0 ? (directSpend / avail) * 100 : (directSpend > 0 ? 100 : 0);
+      const util = includeLoansInUtilization
+        ? (c.limit > 0 ? (net / c.limit) * 100 : 0)
+        : (avail > 0 ? (directSpend / avail) * 100 : (directSpend > 0 ? 100 : 0));
 
       map[c.name].billedOutstanding = billedOutstanding;
       map[c.name].unbilledLoanPrincipal = unbilledPrincipal;
