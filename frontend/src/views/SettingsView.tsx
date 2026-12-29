@@ -25,6 +25,7 @@ import {
   Clock,
   Upload,
   ChevronDown,
+  ChevronRight,
   Calendar,
   CreditCard,
   Smartphone,
@@ -108,6 +109,36 @@ export const SettingsView: React.FC = () => {
   // Mobile Accordion state
   const [isMobile, setIsMobile] = useState<boolean>(() => typeof window !== 'undefined' && window.innerWidth <= 860);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(() => new Set<string>());
+  const [activeSettingsSection, setActiveSettingsSection] = useState<string>('profile');
+  const rightPaneRef = useRef<HTMLDivElement | null>(null);
+
+  const settingsNavItems: Array<{
+    id: string;
+    title: string;
+    subtitle: string;
+    color: string;
+    bg: string;
+    icon: React.ReactNode;
+  }> = [
+    { id: 'profile', title: 'Profile Information', subtitle: 'Photo, identity & contact details', color: '#6366F1', bg: 'rgba(99, 102, 241, 0.14)', icon: <User size={17} /> },
+    { id: 'appearance', title: 'Appearance & Theme', subtitle: 'Dark, Light & system mode', color: '#EC4899', bg: 'rgba(236, 72, 153, 0.14)', icon: <Palette size={17} /> },
+    { id: 'currency', title: 'Currency & System', subtitle: 'Live FX rates & date/number formats', color: '#10B981', bg: 'rgba(16, 185, 129, 0.14)', icon: <RefreshCw size={17} /> },
+    { id: 'defaults', title: 'Default Preferences', subtitle: 'Default transaction type & category', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.14)', icon: <Sliders size={17} /> },
+    { id: 'notifications', title: 'Notifications & Reports', subtitle: 'Alert matrix, EOD & due reminders', color: '#0EA5E9', bg: 'rgba(14, 165, 233, 0.14)', icon: <Bell size={17} /> },
+    { id: 'audio', title: 'Audio Chimes', subtitle: 'Software notification sound tones', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.14)', icon: <Volume2 size={17} /> },
+    { id: 'data', title: 'Data & Backup Export', subtitle: 'CSV export & full JSON workspace backup', color: '#14B8A6', bg: 'rgba(20, 184, 166, 0.14)', icon: <Download size={17} /> },
+    { id: 'security', title: 'Security & Password', subtitle: 'Update account password safely', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.14)', icon: <Lock size={17} /> },
+    { id: 'resets', title: 'Section Resets', subtitle: 'Reset budgets, ledger or full app', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.14)', icon: <RotateCcw size={17} /> },
+    { id: 'sms', title: 'SMS Auto-Track', subtitle: 'iOS / Android webhook automation', color: '#22C55E', bg: 'rgba(34, 197, 94, 0.14)', icon: <Smartphone size={17} /> },
+    { id: 'subscription', title: 'Subscription & Plans', subtitle: 'View quotas & upgrade packages', color: '#A855F7', bg: 'rgba(168, 85, 247, 0.14)', icon: <Shield size={17} /> }
+  ];
+
+  const handleSelectSettingsSection = (id: string) => {
+    setActiveSettingsSection(id);
+    if (rightPaneRef.current) {
+      rightPaneRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth <= 860);
@@ -1050,12 +1081,134 @@ export const SettingsView: React.FC = () => {
   const activeCfg = currencyService.getCurrencyConfig(currencyCode);
 
   return (
-    <main className="fintrack-page-container">
-      {/* Page Header */}
-      <div className="page-header">
+    <main
+      className="fintrack-page-container ft-settings-page"
+      style={{
+        height: isMobile ? 'auto' : 'calc(100vh - 104px)',
+        maxHeight: isMobile ? 'none' : 'calc(100vh - 104px)',
+        overflow: isMobile ? 'visible' : 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+        paddingBottom: isMobile ? 24 : 0,
+        boxSizing: 'border-box'
+      }}
+    >
+      <style>{`
+        @keyframes ftSettingsFadeIn {
+          from { opacity: 0; transform: translateY(6px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .ft-settings-split-shell {
+          display: grid;
+          grid-template-columns: 40% 60%;
+          flex: 1;
+          min-height: 0;
+          height: 100%;
+          overflow: hidden;
+          gap: 0;
+        }
+        .ft-settings-left-pane,
+        .ft-settings-right-pane {
+          height: 100%;
+          min-height: 0;
+          overflow-y: auto;
+          overflow-x: hidden;
+          border: none !important;
+          box-shadow: none !important;
+          background: transparent;
+          box-sizing: border-box;
+        }
+        .ft-settings-left-pane {
+          padding: 4px 16px 24px 0;
+        }
+        .ft-settings-right-pane {
+          padding: 4px 8px 32px 20px;
+        }
+        .ft-settings-left-pane::-webkit-scrollbar,
+        .ft-settings-right-pane::-webkit-scrollbar {
+          width: 6px;
+        }
+        .ft-settings-left-pane::-webkit-scrollbar-thumb,
+        .ft-settings-right-pane::-webkit-scrollbar-thumb {
+          background: rgba(148, 163, 184, 0.25);
+          border-radius: 999px;
+        }
+        .ft-settings-nav-btn {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 11px 14px;
+          border-radius: 12px;
+          border: none !important;
+          background: transparent;
+          cursor: pointer;
+          text-align: left;
+          transition: background 0.16s ease, transform 0.16s ease;
+        }
+        .ft-settings-nav-btn:hover {
+          background: rgba(99, 102, 241, 0.08);
+        }
+        .ft-settings-nav-btn.active {
+          background: rgba(99, 102, 241, 0.14);
+        }
+        /* Seamless right pane: remove outer card borders & shadows */
+        .ft-settings-right-pane .settings-grid {
+          display: block !important;
+          margin: 0 !important;
+          padding: 0 !important;
+        }
+        .ft-settings-right-pane .settings-grid > .summary-card,
+        .ft-settings-right-pane > .summary-card {
+          display: none !important;
+          border: none !important;
+          box-shadow: none !important;
+          background: transparent !important;
+          margin-top: 0 !important;
+          padding: 4px 4px 20px !important;
+          max-width: 100% !important;
+          animation: ftSettingsFadeIn 0.22s ease both;
+        }
+        .ft-settings-right-pane[data-active-section="profile"] .settings-grid > .summary-card:nth-child(1),
+        .ft-settings-right-pane[data-active-section="appearance"] .settings-grid > .summary-card:nth-child(2),
+        .ft-settings-right-pane[data-active-section="currency"] .settings-grid > .summary-card:nth-child(3),
+        .ft-settings-right-pane[data-active-section="defaults"] .settings-grid > .summary-card:nth-child(4),
+        .ft-settings-right-pane[data-active-section="notifications"] .settings-grid > .summary-card:nth-child(5),
+        .ft-settings-right-pane[data-active-section="audio"] .settings-grid > .summary-card:nth-child(6),
+        .ft-settings-right-pane[data-active-section="data"] .settings-grid > .summary-card:nth-child(7),
+        .ft-settings-right-pane[data-active-section="security"] .settings-grid > .summary-card:nth-child(8),
+        .ft-settings-right-pane[data-active-section="resets"] .settings-grid > .summary-card:nth-child(9),
+        .ft-settings-right-pane[data-active-section="sms"] > .summary-card:nth-of-type(2),
+        .ft-settings-right-pane[data-active-section="subscription"] > .summary-card:nth-of-type(3) {
+          display: block !important;
+        }
+        @media (max-width: 860px) {
+          .ft-settings-split-shell {
+            grid-template-columns: 1fr;
+            height: auto;
+            overflow: visible;
+          }
+          .ft-settings-left-pane {
+            display: none;
+          }
+          .ft-settings-right-pane {
+            height: auto;
+            overflow: visible;
+            padding: 0;
+          }
+          .ft-settings-right-pane .settings-grid > .summary-card,
+          .ft-settings-right-pane > .summary-card {
+            display: block !important;
+          }
+        }
+      `}</style>
+
+      {/* Fixed Page Header */}
+      <div className="page-header" style={{ flexShrink: 0, marginBottom: 12, paddingBottom: 8 }}>
         <div>
-          <h1 className="page-title">Settings & Preferences</h1>
-          <p className="page-subtitle">Manage your profile photo, visual appearance, real-time currency conversion & defaults</p>
+          <h1 className="page-title" style={{ margin: 0 }}>Settings &amp; Preferences</h1>
+          <p className="page-subtitle" style={{ margin: '2px 0 0' }}>Manage your profile photo, visual appearance, real-time currency conversion &amp; defaults</p>
         </div>
         <div>
           <button
@@ -1080,8 +1233,67 @@ export const SettingsView: React.FC = () => {
         </div>
       </div>
 
-      
+      {/* Borderless 40% / 60% Independent-Scroll Split Screen */}
+      <div className="ft-settings-split-shell">
+        {/* LEFT PANE (40%): Section Titles Navigation */}
+        <nav className="ft-settings-left-pane" aria-label="Settings sections">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {settingsNavItems.map(item => {
+              const isActive = activeSettingsSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectSettingsSection(item.id)}
+                  className={`ft-settings-nav-btn${isActive ? ' active' : ''}`}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                    <div
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 10,
+                        background: isActive ? item.color : item.bg,
+                        color: isActive ? '#FFFFFF' : item.color,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        transition: 'all 0.18s ease'
+                      }}
+                    >
+                      {item.icon}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13.5, fontWeight: isActive ? 700 : 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {item.title}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 1 }}>
+                        {item.subtitle}
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight
+                    size={16}
+                    style={{
+                      color: isActive ? item.color : 'var(--text-muted)',
+                      opacity: isActive ? 1 : 0.45,
+                      flexShrink: 0,
+                      transition: 'transform 0.16s ease'
+                    }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </nav>
 
+        {/* RIGHT PANE (60%): Active Section Settings */}
+        <div
+          ref={rightPaneRef}
+          className="ft-settings-right-pane"
+          data-active-section={activeSettingsSection}
+        >
       <div className="settings-grid">
         
         {/* 1. Profile Information Card with Photo Upload */}
@@ -3573,6 +3785,8 @@ export const SettingsView: React.FC = () => {
             })()}
           </div>
         </div>
+      </div>
+      </div>
       </div>
     </main>
   );
