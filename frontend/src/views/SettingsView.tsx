@@ -302,6 +302,9 @@ export const SettingsView: React.FC = () => {
 
   // Export states
   const [exporting, setExporting] = useState<boolean>(false);
+  const [exportIncludeCsv, setExportIncludeCsv] = useState<boolean>(true);
+  const [exportIncludeJson, setExportIncludeJson] = useState<boolean>(true);
+  const [sendingBackupMail, setSendingBackupMail] = useState<boolean>(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
 
   // Password change state
@@ -838,113 +841,146 @@ export const SettingsView: React.FC = () => {
 
 
 
-  const handleExportCSV = async () => {
+  const buildCsvBackupPayload = async () => {
+    const res = await api.get('/transactions');
+    const transactions = (res.data && res.data.success && Array.isArray(res.data.data)) ? res.data.data : [];
+    const activeCur = currencyService.getActiveCurrencyCode();
+    const headers = ['ID', 'Date', 'Type', 'Category', 'Subcategory', `Amount (${activeCur})`, 'Amount (Base INR)', 'Payment Mode', 'Card/Account', 'Description'];
+    const rows = transactions.map((t: any) => {
+      const baseAmt = Number(t.amount) || 0;
+      const convertedAmt = (Math.round(currencyService.convertFromBase(baseAmt) * 100) / 100).toFixed(2);
+      return [
+        t.id,
+        t.date || '',
+        t.type || '',
+        `"${(t.category || '').replace(/"/g, '""')}"`,
+        `"${(t.subcategory || '').replace(/"/g, '""')}"`,
+        convertedAmt,
+        baseAmt,
+        t.paymentMode || '',
+        `"${(t.card || '').replace(/"/g, '""')}"`,
+        `"${(t.description || '').replace(/"/g, '""')}"`
+      ];
+    });
+    const rawCsv = [headers.join(','), ...rows.map((r: any[]) => r.join(','))].join('\n');
+    const filename = `FinTrack_Transactions_${new Date().toISOString().substring(0, 10)}.csv`;
+    return { rawCsv, filename, count: transactions.length };
+  };
+
+  const buildJsonBackupPayload = async () => {
+    let transactions: any[] = [];
+    try {
+      const res = await api.get('/transactions');
+      if (res.data && res.data.success && Array.isArray(res.data.data)) {
+        transactions = res.data.data;
+      }
+    } catch (err) {
+      console.warn('Could not fetch remote transactions for backup:', err);
+    }
+
+    const budgets: Record<string, any> = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && (key.startsWith('fintrack-budget') || key.startsWith('fintrack_budget') || key.startsWith('fintrack_deleted_categories'))) {
+          budgets[key] = localStorage.getItem(key);
+        }
+      }
+    } catch {}
+
+    const backupData = {
+      version: '2.0',
+      exportDate: new Date().toISOString(),
+      user: { name: user?.name, email: user?.email },
+      settings: {
+        currency: currencyCode,
+        dateFormat,
+        numberFormat,
+        financialYear,
+        theme
+      },
+      cards: cardService.getCards(user?.email),
+      loans: loanService.getLoans(user?.email),
+      bankAccounts: bankAccountService.getAccounts(user?.email),
+      cashWallet: bankAccountService.getCashBalance(user?.email),
+      budgets,
+      transactions
+    };
+    const rawJson = JSON.stringify(backupData, null, 2);
+    const filename = `FinTrack_Full_Workspace_${new Date().toISOString().substring(0, 10)}.json`;
+    return { rawJson, filename };
+  };
+
+  const triggerBlobDownload = (content: string, filename: string, mimeType: string) => {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleDownloadSelectedExports = async () => {
+    if (!exportIncludeCsv && !exportIncludeJson) {
+      setExportMessage('Please check at least one format (CSV or JSON).');
+      return;
+    }
     setExporting(true);
     setExportMessage(null);
     try {
-      const res = await api.get('/transactions');
-      const transactions = (res.data && res.data.success && Array.isArray(res.data.data)) ? res.data.data : [];
-
-      if (transactions.length === 0) {
-        setExportMessage('No transactions found to export.');
-        return;
+      const downloaded: string[] = [];
+      if (exportIncludeCsv) {
+        const csv = await buildCsvBackupPayload();
+        triggerBlobDownload(csv.rawCsv, csv.filename, 'text/csv;charset=utf-8;');
+        downloaded.push(`CSV (${csv.count} txns)`);
       }
-
-      const activeCur = currencyService.getActiveCurrencyCode();
-      const headers = ['ID', 'Date', 'Type', 'Category', 'Subcategory', `Amount (${activeCur})`, 'Amount (Base INR)', 'Payment Mode', 'Card/Account', 'Description'];
-      const rows = transactions.map((t: any) => {
-        const baseAmt = Number(t.amount) || 0;
-        const convertedAmt = (Math.round(currencyService.convertFromBase(baseAmt) * 100) / 100).toFixed(2);
-        return [
-          t.id,
-          t.date || '',
-          t.type || '',
-          `"${(t.category || '').replace(/"/g, '""')}"`,
-          `"${(t.subcategory || '').replace(/"/g, '""')}"`,
-          convertedAmt,
-          baseAmt,
-          t.paymentMode || '',
-          `"${(t.card || '').replace(/"/g, '""')}"`,
-          `"${(t.description || '').replace(/"/g, '""')}"`
-        ];
-      });
-
-      const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r: any[]) => r.join(','))].join('\n');
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement('a');
-      link.setAttribute('href', encodedUri);
-      link.setAttribute('download', `FinTrack_Transactions_${new Date().toISOString().substring(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      setExportMessage(`Successfully exported ${transactions.length} transactions as CSV!`);
-      setTimeout(() => setExportMessage(null), 4000);
+      if (exportIncludeJson) {
+        const json = await buildJsonBackupPayload();
+        triggerBlobDownload(json.rawJson, json.filename, 'application/json;charset=utf-8;');
+        downloaded.push('JSON (Full Backup)');
+      }
+      setExportMessage(`Downloaded: ${downloaded.join(' + ')}`);
+      setTimeout(() => setExportMessage(null), 4500);
     } catch {
-      setExportMessage('Failed to export transactions.');
+      setExportMessage('Failed to download selected export file(s).');
     } finally {
       setExporting(false);
     }
   };
 
-  const handleExportJSON = async () => {
-    setExporting(true);
+  const handleSendSelectedExportsMail = async () => {
+    if (!exportIncludeCsv && !exportIncludeJson) {
+      setExportMessage('Please check at least one format (CSV or JSON).');
+      return;
+    }
+    setSendingBackupMail(true);
     setExportMessage(null);
     try {
-      let transactions: any[] = [];
-      try {
-        const res = await api.get('/transactions');
-        if (res.data && res.data.success && Array.isArray(res.data.data)) {
-          transactions = res.data.data;
-        }
-      } catch (err) {
-        console.warn('Could not fetch remote transactions for backup:', err);
+      const payload: Record<string, string> = {};
+      if (exportIncludeCsv) {
+        const csv = await buildCsvBackupPayload();
+        payload.csvContent = csv.rawCsv;
+        payload.csvFilename = csv.filename;
       }
-
-      // Collect all budgets and fintrack keys
-      const budgets: Record<string, any> = {};
-      try {
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i);
-          if (key && (key.startsWith('fintrack-budget') || key.startsWith('fintrack_budget') || key.startsWith('fintrack_deleted_categories'))) {
-            budgets[key] = localStorage.getItem(key);
-          }
-        }
-      } catch {}
-
-      const backupData = {
-        version: '2.0',
-        exportDate: new Date().toISOString(),
-        user: { name: user?.name, email: user?.email },
-        settings: {
-          currency: currencyCode,
-          dateFormat,
-          numberFormat,
-          financialYear,
-          theme
-        },
-        cards: cardService.getCards(user?.email),
-        loans: loanService.getLoans(user?.email),
-        bankAccounts: bankAccountService.getAccounts(user?.email),
-        cashWallet: bankAccountService.getCashBalance(user?.email),
-        budgets,
-        transactions
-      };
-
-      const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(backupData, null, 2));
-      const link = document.createElement('a');
-      link.setAttribute('href', dataStr);
-      link.setAttribute('download', `FinTrack_Full_Workspace_${new Date().toISOString().substring(0, 10)}.json`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      setExportMessage('Full workspace backup (Cards, Loans, Accounts, Cash & Settings) downloaded successfully!');
+      if (exportIncludeJson) {
+        const json = await buildJsonBackupPayload();
+        payload.jsonContent = json.rawJson;
+        payload.jsonFilename = json.filename;
+      }
+      const res = await api.post('/export/send-email', payload);
+      if (res.data?.success) {
+        setExportMessage(res.data.message || 'Backup email sent to admin successfully!');
+      } else {
+        setExportMessage(res.data?.message || 'Failed to send backup email.');
+      }
       setTimeout(() => setExportMessage(null), 5000);
-    } catch {
-      setExportMessage('Failed to generate full workspace backup.');
+    } catch (err: any) {
+      setExportMessage(err?.response?.data?.message || 'Failed to send backup email.');
     } finally {
-      setExporting(false);
+      setSendingBackupMail(false);
     }
   };
 
@@ -2663,62 +2699,115 @@ export const SettingsView: React.FC = () => {
           <div style={{ display: (!isMobile || expandedSections.has('export')) ? 'block' : 'none' }}>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {/* Unified Export Format Selector (CSV / JSON checkboxes + Download / Send Mail) */}
             <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '14px 16px',
+              padding: '16px',
               background: 'var(--bg-secondary)',
-              borderRadius: 10,
-              border: '1px solid var(--border-color)'
+              borderRadius: 12,
+              border: '1px solid var(--border-color)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14
             }}>
               <div>
-                <div style={{ color: 'var(--text-primary)', fontWeight: 600, fontSize: 14 }}>
-                  Export Transactions (CSV)
+                <div style={{ color: 'var(--text-primary)', fontWeight: 700, fontSize: 14 }}>
+                  Export Data &amp; Backup
                 </div>
                 <div style={{ color: 'var(--text-secondary)', fontSize: 12, marginTop: 2 }}>
-                  Spreadsheet-compatible CSV file with active {currencyCode} and base INR amounts
+                  Choose the format(s) you want, then download directly or email them to the Admin account.
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={handleExportCSV}
-                disabled={exporting}
-                style={{ padding: '8px 14px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}
-              >
-                <Download size={15} />
-                Export CSV
-              </button>
-            </div>
 
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              padding: '14px 16px',
-              background: 'var(--bg-secondary)',
-              borderRadius: 10,
-              border: '1px solid var(--border-color)'
-            }}>
-              <div>
-                <div style={{ color: 'var(--text-primary)', fontWeight: 600, fontSize: 14 }}>
-                  Export Full Workspace Backup (JSON)
-                </div>
-                <div style={{ color: 'var(--text-secondary)', fontSize: 12, marginTop: 2 }}>
-                  Complete JSON backup of Cards, Loans, Accounts, Cash, Budgets, and Preferences
-                </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+                <label
+                  style={{
+                    flex: '1 1 200px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '11px 14px',
+                    borderRadius: 10,
+                    cursor: 'pointer',
+                    background: exportIncludeCsv ? 'rgba(99, 102, 241, 0.12)' : 'var(--bg-card)',
+                    border: exportIncludeCsv ? '1.5px solid #6366F1' : '1px solid var(--border-color)',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={exportIncludeCsv}
+                    onChange={e => setExportIncludeCsv(e.target.checked)}
+                    style={{ width: 16, height: 16, accentColor: '#6366F1', cursor: 'pointer' }}
+                  />
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>CSV File</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Transactions ({currencyCode} &amp; INR)</div>
+                  </div>
+                </label>
+
+                <label
+                  style={{
+                    flex: '1 1 200px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '11px 14px',
+                    borderRadius: 10,
+                    cursor: 'pointer',
+                    background: exportIncludeJson ? 'rgba(139, 92, 246, 0.12)' : 'var(--bg-card)',
+                    border: exportIncludeJson ? '1.5px solid #8B5CF6' : '1px solid var(--border-color)',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={exportIncludeJson}
+                    onChange={e => setExportIncludeJson(e.target.checked)}
+                    style={{ width: 16, height: 16, accentColor: '#8B5CF6', cursor: 'pointer' }}
+                  />
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>JSON Backup</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Full workspace snapshot</div>
+                  </div>
+                </label>
               </div>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={handleExportJSON}
-                disabled={exporting}
-                style={{ padding: '8px 14px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}
-              >
-                <Download size={15} />
-                Export JSON
-              </button>
+
+              {(exportIncludeCsv || exportIncludeJson) && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, paddingTop: 2 }}>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={handleDownloadSelectedExports}
+                    disabled={exporting || sendingBackupMail}
+                    style={{ padding: '9px 18px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 7 }}
+                  >
+                    <Download size={15} />
+                    <span>{exporting ? 'Downloading...' : 'Download'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSendSelectedExportsMail}
+                    disabled={exporting || sendingBackupMail}
+                    style={{
+                      padding: '9px 18px',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      borderRadius: 8,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 7,
+                      cursor: (exporting || sendingBackupMail) ? 'not-allowed' : 'pointer',
+                      background: 'rgba(16, 185, 129, 0.15)',
+                      border: '1.5px solid rgba(16, 185, 129, 0.45)',
+                      color: '#10B981',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    <Mail size={15} />
+                    <span>{sendingBackupMail ? 'Sending...' : 'Send Mail'}</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             <div style={{

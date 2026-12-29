@@ -119,6 +119,49 @@ public class EmailService {
         return true;
     }
 
+    public boolean sendBackupEmailWithAttachments(String toEmail,
+                                                  String subject,
+                                                  String htmlContent,
+                                                  java.util.List<java.util.Map<String, Object>> attachments) {
+        if (toEmail == null || toEmail.trim().isEmpty()) {
+            return false;
+        }
+        String normalizedEmail = toEmail.trim().toLowerCase();
+        String fromAddress = (mailFrom != null && !mailFrom.trim().isEmpty()) ? mailFrom.trim() : DEFAULT_MAIL_FROM;
+
+        if (isConfigured()) {
+            try {
+                MimeMessage message = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+                helper.setFrom(fromAddress, "FinTrack Backup");
+                helper.setTo(normalizedEmail);
+                helper.setSubject(subject);
+                helper.setText(htmlContent, true);
+
+                if (attachments != null) {
+                    for (java.util.Map<String, Object> att : attachments) {
+                        String filename = (String) att.get("filename");
+                        byte[] bytes = (byte[]) att.get("bytes");
+                        String mime = (String) att.get("mimeType");
+                        if (filename != null && bytes != null && bytes.length > 0) {
+                            helper.addAttachment(filename, new ByteArrayResource(bytes), mime != null ? mime : "application/octet-stream");
+                        }
+                    }
+                }
+
+                mailSender.send(message);
+                logger.info("Successfully delivered backup email to {} with {} attachment(s)", normalizedEmail, attachments != null ? attachments.size() : 0);
+                return true;
+            } catch (Exception e) {
+                logger.warn("Could not deliver backup email to {} via SMTP ({}).", normalizedEmail, e.getMessage());
+                return false;
+            }
+        }
+        logger.info(">>> FINTRACK BACKUP EMAIL SIMULATION TO {} | Subject: {} | Attachments: {}",
+                normalizedEmail, subject, attachments != null ? attachments.size() : 0);
+        return true;
+    }
+
     public boolean sendOtpEmail(String toEmail, String otpCode, String purpose) {
         String subject = "FinTrack - Your Verification OTP: " + otpCode;
         String htmlContent = buildOtpHtml(toEmail, otpCode, purpose);
