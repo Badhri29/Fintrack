@@ -1250,28 +1250,108 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
   );
 
   const ccUsageChartData = useMemo(() => {
+    const pad2 = (n: number) => String(n).padStart(2, '0');
+    const fmtYmd = (y: number, m: number, d: number) => {
+      const dt = new Date(y, m, d);
+      return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+    };
+    const isBillPayTx = (t: any) => {
+      const sub = String(t.subcategory || '').toLowerCase();
+      const desc = String(t.description || '').toLowerCase();
+      const cat = String(t.category || '').toLowerCase();
+      return (
+        sub.includes('credit card bill') ||
+        sub.includes('card bill payment') ||
+        desc.includes('credit card bill') ||
+        desc.includes('card bill payment') ||
+        (desc.includes('payment towards') && desc.includes('bill')) ||
+        (cat.includes('utilities') && sub.includes('bill payment'))
+      );
+    };
+    const allLoansList = loanService.getLoans(user?.email);
+
     const targetCards = selectedCcGraphCardId === 'all'
       ? cardStats
       : cardStats.filter(c => c.id === selectedCcGraphCardId);
 
     const datasets = targetCards.map(card => {
       const accent = card.accent || '#3B82F6';
+      const billingDay = Number(card.billingDay) || 1;
+      const cleanCardName = (card.name || '').toLowerCase().trim();
+      const cleanBank = (card.bank || '').toLowerCase().trim();
+      const cleanLast4 = card.last4 ? String(card.last4).trim() : '';
+
+      const matchesCard = (t: any) => {
+        const tCard = String(t.card || '').toLowerCase().trim();
+        const tDesc = String(t.description || '').toLowerCase().trim();
+        const mode = String(t.paymentMode || '').toLowerCase().trim();
+        return (
+          (Boolean(tCard) && (tCard === cleanCardName || tCard.includes(cleanCardName) || cleanCardName.includes(tCard))) ||
+          (Boolean(cleanBank) && (tCard.includes(cleanBank) || tDesc.includes(cleanBank) || mode.includes(cleanBank))) ||
+          (Boolean(cleanLast4) && (tCard.includes(cleanLast4) || tDesc.includes(cleanLast4))) ||
+          (Boolean(cleanCardName) && (tDesc.includes(cleanCardName) || mode.includes(cleanCardName)))
+        );
+      };
+
+      // Precompute schedules for all active loans linked to this credit card
+      const linkedLoanSchedules = allLoansList
+        .filter(l => {
+          if (l.status === 'closed' || l.repaymentSource !== 'credit_card') return false;
+          return (
+            l.linkedCardId === card.id ||
+            (l.linkedCardName && l.linkedCardName.toLowerCase().trim() === cleanCardName) ||
+            (l.lender && cleanCardName.includes(l.lender.toLowerCase().trim()))
+          );
+        })
+        .map(l => {
+          const metrics = calculateLoanEMIs(l);
+          return {
+            loan: l,
+            loanDueDay: Number(l.dueDay) || 5,
+            schedule: generateEmiSchedule(l, metrics)
+          };
+        });
+
       const monthlyData = ccGraphMonths.map(({ year: yr, month: m }) => {
-        const spent = transactions.reduce((sum, t) => {
+        const stmtEnd = new Date(yr, m, billingDay);
+        const stmtStart = new Date(stmtEnd.getFullYear(), stmtEnd.getMonth() - 1, billingDay);
+        const cycleStartYmd = fmtYmd(stmtStart.getFullYear(), stmtStart.getMonth(), stmtStart.getDate());
+        const cycleEndYmd = fmtYmd(stmtEnd.getFullYear(), stmtEnd.getMonth(), stmtEnd.getDate());
+
+        // 1. Regular credit spends inside (stmtStart, stmtEnd]
+        let cycleTotal = transactions.reduce((sum, t) => {
+          if (!t.date || t.type === 'income' || isBillPayTx(t)) return sum;
           const pm = String(t.paymentMode || '').toLowerCase();
           if (pm !== 'credit') return sum;
-          const p = parseDate(t.date);
-          if (!p || p.year !== yr || p.month !== m) return sum;
-          const cardField = String(t.card || t.description || '').toLowerCase();
-          const cardNameLower = card.name.toLowerCase();
-          const isCardMatch = cardField.includes(cardNameLower) ||
-            (card.name.includes('Regalia') && cardField.includes('regalia')) ||
-            (card.name.includes('Amazon') && (cardField.includes('amazon') || cardField.includes('icici'))) ||
-            (card.name.includes('SBI') && (cardField.includes('sbi') || cardField.includes('blinkit'))) ||
-            (card.name.includes('Magnus') && (cardField.includes('magnus') || cardField.includes('axis')));
-          return isCardMatch ? sum + (Number(t.amount) || 0) : sum;
+          if (!matchesCard(t)) return sum;
+          const tDate = String(t.date).slice(0, 10);
+          if (tDate > cycleStartYmd && tDate <= cycleEndYmd) {
+            return sum + (Number(t.amount) || 0);
+          }
+          return sum;
         }, 0);
-        return Math.round(currencyService.convertFromBase(spent));
+
+        // 2. Linked credit-card loan EMIs inside (stmtStart, stmtEnd]
+        const candidateYms = [
+          { y: stmtEnd.getFullYear(), m: stmtEnd.getMonth() },
+          { y: stmtStart.getFullYear(), m: stmtStart.getMonth() }
+        ];
+        const seenKeys = new Set<string>();
+        linkedLoanSchedules.forEach(({ loan, loanDueDay, schedule }) => {
+          candidateYms.forEach(({ y, m: cm }) => {
+            const item = schedule.find(s => s.year === y && s.month === cm);
+            if (!item || (item.emiAmount || 0) <= 0) return;
+            const emiYmd = fmtYmd(y, cm, loanDueDay);
+            if (emiYmd > cycleStartYmd && emiYmd <= cycleEndYmd) {
+              const key = `${loan.id}-${item.index}`;
+              if (seenKeys.has(key)) return;
+              seenKeys.add(key);
+              cycleTotal += item.emiAmount || 0;
+            }
+          });
+        });
+
+        return Math.round(currencyService.convertFromBase(cycleTotal));
       });
 
       const isSingle = targetCards.length === 1;
@@ -1294,7 +1374,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
       labels: ccGraphMonths.map(s => s.label),
       datasets
     };
-  }, [cardStats, selectedCcGraphCardId, ccGraphMonths, transactions, currencyTick]);
+  }, [cardStats, selectedCcGraphCardId, ccGraphMonths, transactions, currencyTick, user?.email, loansVersion]);
 
   // Smooth Chart config
   const smoothChartOptions: any = {
