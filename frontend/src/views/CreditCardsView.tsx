@@ -484,10 +484,10 @@ export const CreditCardsView: React.FC = () => {
     setCards(cardService.getCards(user?.email));
   };
 
-  // One-time sync of exact real bank app balances for IDFC First SWYP & Airtel Axis (never overwrites future edits)
+  // One-time atomic sync of exact real bank app balances for IDFC First SWYP & Airtel Axis (never overwrites future edits)
   useEffect(() => {
     if (!user?.email || cards.length === 0) return;
-    const flagKey = `fintrack_cc_sync_20261229_v1_${user.email.toLowerCase()}`;
+    const flagKey = `fintrack_cc_sync_20261229_v2_${user.email.toLowerCase()}`;
     try {
       if (localStorage.getItem(flagKey) === 'done') return;
     } catch {
@@ -495,23 +495,29 @@ export const CreditCardsView: React.FC = () => {
     }
 
     let didUpdate = false;
-    const swyp = cards.find(c => !c.isAddon && (c.last4 === '0169' || c.name.toLowerCase().includes('swyp')));
-    if (swyp) {
-      cardService.updateCard(swyp.id, { availableBalance: 10991.82, manualOutstanding: 2884.26 }, user.email);
-      saveManualOutstanding(swyp.id, 2884.26);
-      didUpdate = true;
-    }
-    const airtel = cards.find(c => !c.isAddon && (c.last4 === '2712' || c.name.toLowerCase().includes('airtel axis')));
-    if (airtel) {
-      cardService.updateCard(airtel.id, { availableBalance: 23990, manualOutstanding: 17390 }, user.email);
-      saveManualOutstanding(airtel.id, 17390);
-      didUpdate = true;
-    }
+    const nextManual: Record<string, number> = { ...manualOutstandingMap };
+    const updatedCards = cards.map(c => {
+      if (!c.isAddon && (c.last4 === '0169' || c.name.toLowerCase().includes('swyp'))) {
+        didUpdate = true;
+        nextManual[c.id] = 2884.26;
+        return { ...c, availableBalance: 10991.82, manualOutstanding: 2884.26 };
+      }
+      if (!c.isAddon && (c.last4 === '2712' || c.name.toLowerCase().includes('airtel axis'))) {
+        didUpdate = true;
+        nextManual[c.id] = 17390;
+        return { ...c, availableBalance: 23990, manualOutstanding: 17390 };
+      }
+      return c;
+    });
+
     if (didUpdate) {
       try {
+        localStorage.setItem(manualOutstandingStorageKey, JSON.stringify(nextManual));
         localStorage.setItem(flagKey, 'done');
       } catch {}
-      setCards(cardService.getCards(user.email));
+      setManualOutstandingMap(nextManual);
+      cardService.saveCards(updatedCards, user.email);
+      setCards(updatedCards);
     }
   }, [user?.email, cards.length]);
 
