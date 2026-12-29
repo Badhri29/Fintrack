@@ -107,6 +107,19 @@ export const evaluateMathExpression = (expr: string): number | null => {
 /**
  * Check if a transaction is a credit card bill payment
  */
+const formatOrdinalDay = (day: number): string => {
+  const d = Math.round(Number(day) || 0);
+  if (d <= 0) return String(day);
+  const mod100 = d % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${d}th`;
+  switch (d % 10) {
+    case 1: return `${d}st`;
+    case 2: return `${d}nd`;
+    case 3: return `${d}rd`;
+    default: return `${d}th`;
+  }
+};
+
 export const isBillPaymentTx = (t: any): boolean => {
   const sub = String(t.subcategory || '').toLowerCase();
   const desc = String(t.description || '').toLowerCase();
@@ -470,6 +483,37 @@ export const CreditCardsView: React.FC = () => {
     cardService.updateCard(cardId, { manualOutstanding: clean > 0 ? clean : null }, user?.email);
     setCards(cardService.getCards(user?.email));
   };
+
+  // One-time sync of exact real bank app balances for IDFC First SWYP & Airtel Axis (never overwrites future edits)
+  useEffect(() => {
+    if (!user?.email || cards.length === 0) return;
+    const flagKey = `fintrack_cc_sync_20261229_v1_${user.email.toLowerCase()}`;
+    try {
+      if (localStorage.getItem(flagKey) === 'done') return;
+    } catch {
+      return;
+    }
+
+    let didUpdate = false;
+    const swyp = cards.find(c => !c.isAddon && (c.last4 === '0169' || c.name.toLowerCase().includes('swyp')));
+    if (swyp) {
+      cardService.updateCard(swyp.id, { availableBalance: 10991.82, manualOutstanding: 2884.26 }, user.email);
+      saveManualOutstanding(swyp.id, 2884.26);
+      didUpdate = true;
+    }
+    const airtel = cards.find(c => !c.isAddon && (c.last4 === '2712' || c.name.toLowerCase().includes('airtel axis')));
+    if (airtel) {
+      cardService.updateCard(airtel.id, { availableBalance: 23990, manualOutstanding: 17390 }, user.email);
+      saveManualOutstanding(airtel.id, 17390);
+      didUpdate = true;
+    }
+    if (didUpdate) {
+      try {
+        localStorage.setItem(flagKey, 'done');
+      } catch {}
+      setCards(cardService.getCards(user.email));
+    }
+  }, [user?.email, cards.length]);
 
   // Bill payment quick modal (Calculator amount & reduces outstanding)
   const [isPayBillOpen, setIsPayBillOpen] = useState<boolean>(false);
@@ -921,11 +965,10 @@ export const CreditCardsView: React.FC = () => {
       const manualOut = map[c.name].manualOutstanding || 0;
       const billedPrin = map[c.name].billedLoanPrincipal || 0;
       const fullBlockedLoanPrincipal = map[c.name].blockedLoanPrincipal || 0;
-      // When the user enters Manual Outstanding (e.g., real statement balance from bank app),
-      // it already includes any currently billed EMI — so do NOT double-count `activeLoanEmis`
-      // or subtract `billedPrin` from `fullBlockedLoanPrincipal`.
+      // When Manual Outstanding is explicitly set to the real current bank app outstanding,
+      // display it directly (do NOT subtract old past-month payments from a live snapshot!).
       const billedOutstanding = manualOut > 0
-        ? Math.max(0, p + manualOut - pay)
+        ? Math.max(0, manualOut)
         : Math.max(0, p + emi - pay);
       const unbilledPrincipal = manualOut > 0
         ? Math.max(0, fullBlockedLoanPrincipal)
@@ -939,7 +982,8 @@ export const CreditCardsView: React.FC = () => {
 
       if (c.availableBalance !== undefined && c.availableBalance !== null && !isNaN(Number(c.availableBalance))) {
         avail = Math.max(0, Math.min(c.limit || Infinity, Number(c.availableBalance)));
-        net = Math.max(0, (c.limit || 0) - avail);
+        // Keep Card Outstanding accurate when manualOut is present
+        net = includeLoansInUtilization ? Math.max(0, (c.limit || 0) - avail) : billedOutstanding;
       }
 
       const util = c.limit > 0 ? (net / c.limit) * 100 : 0;
@@ -1328,6 +1372,13 @@ export const CreditCardsView: React.FC = () => {
         const effectiveAvailRestore = Math.max(0, baseAmount - (settleRes.totalNonPrincipalAmount || 0));
         if (effectiveAvailRestore > 0) {
           cardService.applyTransactionImpact({ ...billPayload, amount: effectiveAvailRestore }, false, user?.email);
+        }
+        // Reduce manual outstanding by the bill payment amount so card outstanding drops to ₹0 when paid in full
+        if (cardObj) {
+          const prevManual = Number(manualOutstandingMap[cardObj.id] ?? cardObj.manualOutstanding ?? 0) || 0;
+          if (prevManual > 0) {
+            saveManualOutstanding(cardObj.id, Math.max(0, prevManual - baseAmount));
+          }
         }
         setCards(cardService.getCards(user?.email));
 
@@ -2734,11 +2785,11 @@ export const CreditCardsView: React.FC = () => {
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, paddingBottom: 10, borderBottom: '1px dashed var(--border-color)', marginBottom: 12 }}>
                         <div>
                           <span className="cc-drawer-micro-label" style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>Bill Date</span>
-                          <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>{c.billingDay}th</strong>
+                          <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>{formatOrdinalDay(c.billingDay)}</strong>
                         </div>
                         <div>
                           <span className="cc-drawer-micro-label" style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>Due Date</span>
-                          <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>{c.dueDay}th</strong>
+                          <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>{formatOrdinalDay(c.dueDay)}</strong>
                         </div>
                         <div style={{ textAlign: 'right' }}>
                           <span className="cc-drawer-micro-label" style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>
