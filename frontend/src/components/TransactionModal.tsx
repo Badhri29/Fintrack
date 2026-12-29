@@ -644,8 +644,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     const evaluated = evaluateMathExpression(amount);
     const finalNumericAmount = evaluated != null ? evaluated : Number(amount);
 
-    if (isNaN(finalNumericAmount) || finalNumericAmount <= 0) {
-      setError('Please enter a valid amount (e.g. 500 or 1700+100)');
+    if (amount.trim() === '' || isNaN(finalNumericAmount) || finalNumericAmount < 0) {
+      setError('Please enter a valid amount (0 or greater, e.g. 500 or 1700+100)');
       return;
     }
 
