@@ -2186,7 +2186,12 @@ export const CreditCardsView: React.FC = () => {
             const cardArtwork = getCardArtwork(c);
 
             return (
-              <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div
+                key={c.id}
+                onMouseEnter={() => handleCardMouseEnter(c.id)}
+                onMouseLeave={() => handleCardMouseLeave(c.id)}
+                style={{ display: 'flex', flexDirection: 'column', gap: 0 }}
+              >
               <div
                 data-credit-card-id={c.id}
                 className={`credit-card-container ${isExpanded ? 'is-hovered' : ''}`}
@@ -2194,8 +2199,6 @@ export const CreditCardsView: React.FC = () => {
                   setSelectedCardId(prev => (prev === c.id ? 'all' : c.id));
                   setExpandedCardId(prev => (prev === c.id ? null : c.id));
                 }}
-                onMouseEnter={() => handleCardMouseEnter(c.id)}
-                onMouseLeave={() => handleCardMouseLeave(c.id)}
                 style={{
                   position: 'relative',
                   overflow: cardArtwork.hasCustomFlip ? 'visible' : 'hidden',
@@ -3037,8 +3040,9 @@ export const CreditCardsView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Simplified Linked Add-on Card Indicator with Animated Bridging Chain (visible on hover only) */}
+              {/* Simplified Linked Add-on Card Indicator with Animated Bridging Chain (visible on hover only, held open while hovering card or strip) */}
               {linkedAddons.length > 0 && isExpanded && (
+                <div style={{ paddingTop: 8 }}>
                 <div className="credit-card-addon-linked-strip">
                   <div className="cc-addon-chain-bridge" aria-hidden="true">
                     <svg
@@ -3173,6 +3177,7 @@ export const CreditCardsView: React.FC = () => {
                       );
                     })}
                   </div>
+                </div>
                 </div>
               )}
               </div>
