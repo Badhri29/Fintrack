@@ -15,6 +15,7 @@ import {
   Edit3,
   CalendarDays,
   ChevronDown,
+  ChevronRight,
   PieChart,
   Activity,
   BarChart2,
@@ -358,6 +359,7 @@ export const CreditCardsView: React.FC = () => {
   // Hovered Card State: Automatically expands on hover, collapses on mouse leave with smooth grace window
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
+  const [expandedBreakdownCatKey, setExpandedBreakdownCatKey] = useState<string | null>(null);
   const hoverTimeoutRef = useRef<any>(null);
 
   const handleCardMouseEnter = (cardId: string) => {
@@ -1142,16 +1144,28 @@ export const CreditCardsView: React.FC = () => {
       return doesTxMatchCard(t, card);
     });
 
-    const catMap: Record<string, { total: number; count: number }> = {};
+    const catMap: Record<string, {
+      total: number;
+      count: number;
+      items: Array<{ id: string; date: string; description: string; amount: number; isEmiTx: boolean; emiStatus?: string }>;
+    }> = {};
     let totalCardSpend = 0;
 
     cardTxs.forEach(t => {
       if (t.type === 'income' || isBillPaymentTx(t)) return;
       const cat = t.isEmiTx && t.loanName ? t.loanName : (t.category || 'General');
       const amt = Number(t.amount) || 0;
-      if (!catMap[cat]) catMap[cat] = { total: 0, count: 0 };
+      if (!catMap[cat]) catMap[cat] = { total: 0, count: 0, items: [] };
       catMap[cat].total += amt;
       catMap[cat].count += 1;
+      catMap[cat].items.push({
+        id: String(t.id || `${cat}-${t.date}-${Math.random()}`),
+        date: String(t.date || '').slice(0, 10),
+        description: String(t.description || t.subcategory || cat).trim(),
+        amount: amt,
+        isEmiTx: Boolean(t.isEmiTx),
+        emiStatus: t.emiStatus
+      });
       totalCardSpend += amt;
     });
 
@@ -1162,6 +1176,7 @@ export const CreditCardsView: React.FC = () => {
           name,
           amount: data.total,
           count: data.count,
+          items: data.items.sort((a, b) => b.date.localeCompare(a.date)),
           percentage: totalCardSpend > 0 ? (data.total / totalCardSpend) * 100 : 0
         }))
         .sort((a, b) => b.amount - a.amount)
@@ -2887,33 +2902,111 @@ export const CreditCardsView: React.FC = () => {
                           )
                         ) : (
                           <div className="cc-drawer-cat-list" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            {cardCatData.categories.map(cat => (
-                              <div key={cat.name} className="cc-drawer-cat-item">
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
-                                  <span className="cc-drawer-cat-name" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                                    {cat.name}
-                                  </span>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                    <span className="cc-drawer-cat-amount" style={{ fontWeight: 700, color: '#EF4444' }}>
-                                      {currencyService.format(cat.amount)}
-                                    </span>
-                                    <span className="cc-drawer-cat-pct" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                                      ({cat.percentage.toFixed(1)}%)
-                                    </span>
-                                  </div>
-                                </div>
-                                <div className="cc-drawer-cat-bar" style={{ width: '100%', height: 4, background: 'var(--border-color)', borderRadius: 999, overflow: 'hidden' }}>
-                                  <div
-                                    style={{
-                                      width: `${Math.min(100, cat.percentage)}%`,
-                                      height: '100%',
-                                      background: 'linear-gradient(90deg, #6366F1 0%, #8B5CF6 100%)',
-                                      borderRadius: 999
+                            {cardCatData.categories.map(cat => {
+                              const catKey = `${c.id}::${cat.name}`;
+                              const isCatExpanded = expandedBreakdownCatKey === catKey;
+                              return (
+                                <div key={cat.name} className="cc-drawer-cat-item">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setExpandedBreakdownCatKey(prev => (prev === catKey ? null : catKey));
                                     }}
-                                  />
+                                    style={{
+                                      width: '100%',
+                                      background: 'transparent',
+                                      border: 'none',
+                                      padding: 0,
+                                      cursor: 'pointer',
+                                      textAlign: 'left',
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      marginBottom: 3
+                                    }}
+                                    title="Click to view exact dates and EMI details"
+                                  >
+                                    <span className="cc-drawer-cat-name" style={{ fontWeight: 600, color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                      {isCatExpanded ? <ChevronDown size={12} style={{ color: '#6366F1', flexShrink: 0 }} /> : <ChevronRight size={12} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />}
+                                      <span>{cat.name}</span>
+                                    </span>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                      <span className="cc-drawer-cat-amount" style={{ fontWeight: 700, color: '#EF4444' }}>
+                                        {currencyService.format(cat.amount)}
+                                      </span>
+                                      <span className="cc-drawer-cat-pct" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                                        ({cat.percentage.toFixed(1)}%)
+                                      </span>
+                                    </div>
+                                  </button>
+                                  <div className="cc-drawer-cat-bar" style={{ width: '100%', height: 4, background: 'var(--border-color)', borderRadius: 999, overflow: 'hidden' }}>
+                                    <div
+                                      style={{
+                                        width: `${Math.min(100, cat.percentage)}%`,
+                                        height: '100%',
+                                        background: 'linear-gradient(90deg, #6366F1 0%, #8B5CF6 100%)',
+                                        borderRadius: 999
+                                      }}
+                                    />
+                                  </div>
+                                  {isCatExpanded && (
+                                    <div
+                                      onClick={e => e.stopPropagation()}
+                                      style={{
+                                        marginTop: 6,
+                                        padding: '6px 8px',
+                                        borderRadius: 8,
+                                        background: 'rgba(99, 102, 241, 0.06)',
+                                        border: '1px solid rgba(99, 102, 241, 0.16)',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: 5,
+                                        maxHeight: 150,
+                                        overflowY: 'auto'
+                                      }}
+                                    >
+                                      {cat.items.map(item => (
+                                        <div
+                                          key={item.id}
+                                          style={{
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            alignItems: 'center',
+                                            gap: 8,
+                                            fontSize: 10.5
+                                          }}
+                                        >
+                                          <div style={{ minWidth: 0, flex: 1 }}>
+                                            <div style={{ fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                              {item.description}
+                                            </div>
+                                            <div style={{ fontSize: 9.5, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                                              <span>{item.date}</span>
+                                              {item.isEmiTx && item.emiStatus && (
+                                                <span style={{
+                                                  padding: '0 4px',
+                                                  borderRadius: 4,
+                                                  fontWeight: 700,
+                                                  fontSize: 8.5,
+                                                  background: item.emiStatus === 'paid' ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.18)',
+                                                  color: item.emiStatus === 'paid' ? '#10B981' : '#F59E0B'
+                                                }}>
+                                                  {item.emiStatus === 'paid' ? 'PAID' : 'DUE'}
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
+                                          <span style={{ fontWeight: 700, color: '#EF4444', whiteSpace: 'nowrap' }}>
+                                            {currencyService.format(item.amount)}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>
