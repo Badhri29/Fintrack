@@ -143,6 +143,17 @@ public class GeminiVisionService {
                 + "    \"date\": \"YYYY-MM-DD\" (default to context.today),\n"
                 + "    \"paymentMode\": \"upi\" | \"cash\" | \"bank_transfer\" | \"debit\" (NEVER credit)\n"
                 + "  }\n"
+                + "- If the user clearly asks to edit/rename/update a specific existing transaction from context.recentTransactions, set:\n"
+                + "  \"action\": {\n"
+                + "    \"type\": \"update_transaction\",\n"
+                + "    \"id\": exact transaction id from context.recentTransactions,\n"
+                + "    \"description\": updated description/name (optional),\n"
+                + "    \"amount\": updated positive amount (optional),\n"
+                + "    \"category\": updated category (optional),\n"
+                + "    \"subcategory\": updated subcategory (optional),\n"
+                + "    \"date\": \"YYYY-MM-DD\" (optional),\n"
+                + "    \"paymentMode\": updated paymentMode (optional)\n"
+                + "  }\n"
                 + "- If the user clearly asks to delete/remove one or more specific transactions from context.recentTransactions, set:\n"
                 + "  \"action\": {\n"
                 + "    \"type\": \"delete_transactions\",\n"
@@ -152,8 +163,10 @@ public class GeminiVisionService {
                 + "NEVER report a loan whose currentMonthEmiStatus is 'paid' as unpaid for this month! "
                 + "Always use loan.nextUnpaidMonth and loan.nextUnpaidDate when stating when the next unpaid EMI is due.\n"
                 + "- If an amount is missing for a transaction action, ask for the amount instead and set \"action\": null.\n"
-                + "- If context.replyInTamilVoice is true, ALWAYS write \"reply\" in natural, simple spoken Tamil script (short 1 to 2 friendly sentences suitable for voice playback; no markdown).\n"
-                + "- Keep \"reply\" concise (1 to 4 short lines).";
+                + "- Language rule: If context.voiceMode is true and context.voiceLang is 'en-IN', ALWAYS reply in clear, natural English. "
+                + "If context.voiceMode is true and context.voiceLang is 'ta-IN', ALWAYS reply in natural spoken Tamil script. "
+                + "For typed messages, reply in the exact same language the user used (English for English, Tamil for Tamil).\n"
+                + "- Keep \"reply\" concise (1 to 3 short friendly sentences; no markdown).";
 
         try {
             List<Map<String, Object>> contents = new ArrayList<>();

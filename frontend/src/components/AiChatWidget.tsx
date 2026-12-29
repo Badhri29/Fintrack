@@ -53,6 +53,7 @@ export const AiChatWidget: React.FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [listening, setListening] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [voiceLang, setVoiceLang] = useState<'en-IN' | 'ta-IN'>('en-IN');
   const [usage, setUsage] = useState<AiUsage | null>(null);
 
   const refreshUsage = async () => {
@@ -90,22 +91,22 @@ export const AiChatWidget: React.FC = () => {
     return () => window.speechSynthesis.removeEventListener?.('voiceschanged', onVoices);
   }, []);
 
-  const speakTamil = (text: string) => {
+  const speakReply = (text: string, lang: 'en-IN' | 'ta-IN' = voiceLang) => {
     if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
       const clean = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/[*_`#]/g, '').trim();
       if (!clean) return;
       const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = 'ta-IN';
-      utter.rate = 1.24; // Snappy, fluent conversational pace (not slow/robotic)
-      utter.pitch = 1.03;
+      utter.lang = lang;
+      utter.rate = lang === 'ta-IN' ? 1.24 : 1.08;
+      utter.pitch = 1.02;
       const voices = window.speechSynthesis.getVoices();
-      const tamilVoices = voices.filter(v => v.lang.toLowerCase().startsWith('ta'));
-      // Prefer Google / Natural / Neural Tamil voice if available for fluent speech
+      const langPrefix = lang.slice(0, 2).toLowerCase();
+      const matchingVoices = voices.filter(v => v.lang.toLowerCase().startsWith(langPrefix));
       const bestVoice =
-        tamilVoices.find(v => /google|natural|neural|online/i.test(v.name)) ||
-        tamilVoices[0];
+        matchingVoices.find(v => /google|natural|neural|online/i.test(v.name)) ||
+        matchingVoices[0];
       if (bestVoice) utter.voice = bestVoice;
       window.speechSynthesis.speak(utter);
     } catch {}
@@ -129,7 +130,7 @@ export const AiChatWidget: React.FC = () => {
 
     try {
       const rec = new SpeechRec();
-      rec.lang = 'ta-IN';
+      rec.lang = voiceLang;
       rec.interimResults = false;
       rec.maxAlternatives = 1;
       recognitionRef.current = rec;
@@ -317,6 +318,39 @@ export const AiChatWidget: React.FC = () => {
       }
     }
 
+    if (action.type === 'update_transaction') {
+      const targetId = action.id;
+      if (targetId === undefined || targetId === null || String(targetId).trim() === '') {
+        return 'Missing transaction ID to update.';
+      }
+      let existingTxs: any[] = [];
+      try {
+        const res = await api.get('/transactions');
+        if (res.data?.success && Array.isArray(res.data.data)) existingTxs = res.data.data;
+      } catch {}
+      const match = existingTxs.find(t => String(t.id) === String(targetId));
+      if (!match) return 'Matching transaction not found.';
+
+      const updatedPayload = {
+        date: /^\d{4}-\d{2}-\d{2}$/.test(String(action.date || '')) ? String(action.date) : String(match.date || '').slice(0, 10),
+        type: action.txType || match.type || 'expense',
+        category: action.category ? String(action.category).trim() : match.category,
+        subcategory: action.subcategory ? String(action.subcategory).trim() : match.subcategory,
+        amount: Number(action.amount) > 0 ? Math.round(Number(action.amount) * 100) / 100 : Number(match.amount),
+        paymentMode: action.paymentMode ? String(action.paymentMode).toLowerCase() : match.paymentMode,
+        card: action.card !== undefined ? action.card : (match.card || null),
+        description: action.description !== undefined && action.description !== null ? String(action.description).trim() : (match.description || '')
+      };
+
+      bankAccountService.applyTransactionImpact(match, true, user?.email);
+      cardService.applyTransactionImpact(match, true, user?.email);
+      await api.put(`/transactions/${encodeURIComponent(String(targetId))}`, updatedPayload);
+      bankAccountService.applyTransactionImpact(updatedPayload, false, user?.email);
+      cardService.applyTransactionImpact(updatedPayload, false, user?.email);
+      window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
+      return `Updated: ${updatedPayload.description || updatedPayload.subcategory} (${currencyService.format(updatedPayload.amount)})`;
+    }
+
     if (action.type === 'delete_transactions') {
       const ids: (number | string)[] = Array.isArray(action.ids) ? action.ids : [];
       if (ids.length === 0) return 'No matching transaction IDs provided.';
@@ -427,7 +461,11 @@ export const AiChatWidget: React.FC = () => {
       const res = await api.post('/ai/chat', {
         message: text,
         history: prevHistory,
-        context: { ...context, replyInTamilVoice: fromVoice }
+        context: {
+          ...context,
+          voiceMode: fromVoice,
+          voiceLang: fromVoice ? voiceLang : null
+        }
       }, { timeout: 30000 });
 
       const data = res.data?.data;
@@ -446,7 +484,7 @@ export const AiChatWidget: React.FC = () => {
         { id: `m-${Date.now()}`, role: 'model', text: reply, badge }
       ]);
       if (fromVoice) {
-        speakTamil(reply);
+        speakReply(reply, voiceLang);
       }
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'AI chat failed. Please try again.';
@@ -522,13 +560,34 @@ export const AiChatWidget: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <button
                 type="button"
+                onClick={() => setVoiceLang(prev => (prev === 'en-IN' ? 'ta-IN' : 'en-IN'))}
+                title={voiceLang === 'en-IN' ? 'Voice language: English (click to switch to Tamil)' : 'Voice language: Tamil (click to switch to English)'}
+                style={{
+                  background: 'rgba(255,255,255,0.2)',
+                  border: '1px solid rgba(255,255,255,0.28)',
+                  color: '#FFFFFF',
+                  height: 28,
+                  padding: '0 7px',
+                  borderRadius: 8,
+                  fontSize: 10,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                {voiceLang === 'en-IN' ? 'EN' : 'தமிழ்'}
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   if (voiceEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
                     window.speechSynthesis.cancel();
                   }
                   setVoiceEnabled(prev => !prev);
                 }}
-                title={voiceEnabled ? 'Mute Tamil voice replies' : 'Enable Tamil voice replies'}
+                title={voiceEnabled ? 'Mute voice replies' : 'Enable voice replies'}
                 style={{
                   background: 'rgba(255,255,255,0.16)',
                   border: 'none',
@@ -775,7 +834,11 @@ export const AiChatWidget: React.FC = () => {
             <input
               ref={inputRef}
               type="text"
-              placeholder={listening ? 'தமிழில் பேசுங்க... (Listening)' : 'Message or speak in Tamil...'}
+              placeholder={
+                listening
+                  ? (voiceLang === 'ta-IN' ? 'Listening in Tamil...' : 'Listening in English...')
+                  : (voiceLang === 'ta-IN' ? 'Message or speak in Tamil...' : 'Message or speak in English...')
+              }
               value={input}
               onChange={e => setInput(e.target.value)}
               disabled={busy}
