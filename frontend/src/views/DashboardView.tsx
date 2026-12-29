@@ -164,6 +164,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
   // Credit Card Overview Inner Section 2 (Expandable Graph, collapsed by default)
   const [isCcGraphExpanded, setIsCcGraphExpanded] = useState<boolean>(false);
   const [ccGraphDuration, setCcGraphDuration] = useState<GraphDuration>('12m');
+  const [ccGraphBilledOnly, setCcGraphBilledOnly] = useState<boolean>(true);
   const [selectedCcGraphCardId, setSelectedCcGraphCardId] = useState<string>('all');
 
   // Drag-to-select Months State (Point 1)
@@ -1312,14 +1313,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
           };
         });
 
+      const today = new Date();
+      const todayY = today.getFullYear();
+      const todayM = today.getMonth();
+      const todayYmd = fmtYmd(todayY, todayM, today.getDate());
+
       const monthlyData = ccGraphMonths.map(({ year: yr, month: m }) => {
         const stmtEnd = new Date(yr, m, billingDay);
         const stmtStart = new Date(stmtEnd.getFullYear(), stmtEnd.getMonth() - 1, billingDay);
+        const nextStmtEnd = new Date(stmtEnd.getFullYear(), stmtEnd.getMonth() + 1, billingDay);
         const cycleStartYmd = fmtYmd(stmtStart.getFullYear(), stmtStart.getMonth(), stmtStart.getDate());
         const cycleEndYmd = fmtYmd(stmtEnd.getFullYear(), stmtEnd.getMonth(), stmtEnd.getDate());
+        const nextStmtEndYmd = fmtYmd(nextStmtEnd.getFullYear(), nextStmtEnd.getMonth(), nextStmtEnd.getDate());
+        const isCurrentOrFutureMonth = yr > todayY || (yr === todayY && m >= todayM);
+
+        // In "Billed Only" mode (default ON): only show generated bills not yet paid
+        if (ccGraphBilledOnly) {
+          if (cycleEndYmd > todayYmd) return 0; // statement not generated yet
+          const isCyclePaid = transactions.some(t => {
+            if (!t.date || !isBillPayTx(t)) return false;
+            if (!matchesCard(t)) return false;
+            const tDate = String(t.date).slice(0, 10);
+            return tDate > cycleEndYmd && tDate <= nextStmtEndYmd;
+          });
+          if (isCyclePaid) return 0;
+        }
 
         // 1. Regular credit spends inside (stmtStart, stmtEnd]
-        let cycleTotal = transactions.reduce((sum, t) => {
+        let cycleSpend = transactions.reduce((sum, t) => {
           if (!t.date || t.type === 'income' || isBillPayTx(t)) return sum;
           const pm = String(t.paymentMode || '').toLowerCase();
           if (pm !== 'credit') return sum;
@@ -1337,6 +1358,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
           { y: stmtStart.getFullYear(), m: stmtStart.getMonth() }
         ];
         const seenKeys = new Set<string>();
+        let cycleEmis = 0;
+        let unpaidCycleEmis = 0;
         linkedLoanSchedules.forEach(({ loan, loanDueDay, schedule }) => {
           candidateYms.forEach(({ y, m: cm }) => {
             const item = schedule.find(s => s.year === y && s.month === cm);
@@ -1346,11 +1369,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
               const key = `${loan.id}-${item.index}`;
               if (seenKeys.has(key)) return;
               seenKeys.add(key);
-              cycleTotal += item.emiAmount || 0;
+              cycleEmis += item.emiAmount || 0;
+              if (item.status !== 'paid') unpaidCycleEmis += item.emiAmount || 0;
             }
           });
         });
 
+        // In "Billed Only" mode, suppress already-paid past cycles so old flat EMI history doesn't repeat
+        if (ccGraphBilledOnly && !isCurrentOrFutureMonth && unpaidCycleEmis === 0 && cycleSpend === 0) {
+          return 0;
+        }
+
+        const cycleTotal = cycleSpend + cycleEmis;
         return Math.round(currencyService.convertFromBase(cycleTotal));
       });
 
@@ -1374,7 +1404,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
       labels: ccGraphMonths.map(s => s.label),
       datasets
     };
-  }, [cardStats, selectedCcGraphCardId, ccGraphMonths, transactions, currencyTick, user?.email, loansVersion]);
+  }, [cardStats, selectedCcGraphCardId, ccGraphMonths, transactions, currencyTick, user?.email, loansVersion, ccGraphBilledOnly]);
 
   // Smooth Chart config
   const smoothChartOptions: any = {
@@ -3380,48 +3410,72 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                   })}
                 </div>
 
-                {/* Duration Filter Pills */}
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    background: isLight ? 'rgba(0, 0, 0, 0.04)' : 'rgba(0, 0, 0, 0.25)',
-                    padding: '3px 4px',
-                    borderRadius: 8,
-                    border: '1px solid var(--border-color)',
-                    flexWrap: 'wrap'
-                  }}
-                >
-                  {[
-                    { id: '3m', label: '3M' },
-                    { id: '6m', label: '6M' },
-                    { id: '12m', label: '12M' },
-                    { id: '3y', label: '3Y' },
-                    { id: '5y', label: '5Y' },
-                    { id: 'overall', label: 'Overall' }
-                  ].map(d => {
-                    const active = ccGraphDuration === d.id;
-                    return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => setCcGraphDuration(d.id as GraphDuration)}
-                        style={{
-                          padding: '4px 9px',
-                          borderRadius: 6,
-                          fontSize: 11,
-                          fontWeight: active ? 700 : 500,
-                          border: 'none',
-                          cursor: 'pointer',
-                          background: active ? 'var(--accent-indigo)' : 'transparent',
-                          color: active ? '#FFFFFF' : 'var(--text-secondary)'
-                        }}
-                      >
-                        {d.label}
-                      </button>
-                    );
-                  })}
+                {/* Billed Only / All Spends Toggle + Duration Filter Pills */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setCcGraphBilledOnly(prev => !prev)}
+                    title={ccGraphBilledOnly ? 'Showing generated unpaid bills only (click to show all spends including unbilled & paid history)' : 'Showing all spends & EMIs including unbilled and paid history (click for generated bills only)'}
+                    style={{
+                      width: 96,
+                      padding: '5px 10px',
+                      borderRadius: 8,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      textAlign: 'center',
+                      border: ccGraphBilledOnly ? '1.5px solid rgba(16, 185, 129, 0.5)' : '1px solid var(--border-color)',
+                      background: ccGraphBilledOnly ? 'rgba(16, 185, 129, 0.14)' : 'transparent',
+                      color: ccGraphBilledOnly ? '#10B981' : 'var(--text-secondary)',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    {ccGraphBilledOnly ? 'Billed Only' : 'All Spends'}
+                  </button>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      background: isLight ? 'rgba(0, 0, 0, 0.04)' : 'rgba(0, 0, 0, 0.25)',
+                      padding: '3px 4px',
+                      borderRadius: 8,
+                      border: '1px solid var(--border-color)',
+                      flexWrap: 'wrap'
+                    }}
+                  >
+                    {[
+                      { id: '3m', label: '3M' },
+                      { id: '6m', label: '6M' },
+                      { id: '12m', label: '12M' },
+                      { id: '3y', label: '3Y' },
+                      { id: '5y', label: '5Y' },
+                      { id: 'overall', label: 'Overall' }
+                    ].map(d => {
+                      const active = ccGraphDuration === d.id;
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => setCcGraphDuration(d.id as GraphDuration)}
+                          style={{
+                            padding: '4px 9px',
+                            borderRadius: 6,
+                            fontSize: 11,
+                            fontWeight: active ? 700 : 500,
+                            border: 'none',
+                            cursor: 'pointer',
+                            background: active ? 'var(--accent-indigo)' : 'transparent',
+                            color: active ? '#FFFFFF' : 'var(--text-secondary)'
+                          }}
+                        >
+                          {d.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
