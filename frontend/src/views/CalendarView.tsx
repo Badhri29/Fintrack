@@ -365,7 +365,9 @@ const computeDuesForMonth = (
   month: number,
   cardsList: CardModel[],
   loanSchedules: PrecomputedLoanSchedule[],
+  allLinkedCardLoanSchedules: PrecomputedLoanSchedule[],
   transactionsList: any[],
+  manualOutstandingMap: Record<string, number>,
   todayY: number,
   todayM: number,
   todayD: number
@@ -375,6 +377,7 @@ const computeDuesForMonth = (
   const isViewingCurrentMonth = year === todayY && month === todayM;
   const isPastMonth = year < todayY || (year === todayY && month < todayM);
   const isFutureMonth = year > todayY || (year === todayY && month > todayM);
+  const viewPeriodVal = year * 12 + month;
 
   // 1. Credit Cards dues (Strictly show on card's due date only if due > 0 and unpaid)
   cardsList.forEach(card => {
@@ -473,11 +476,10 @@ const computeDuesForMonth = (
       }
     });
 
-  // Include any active linked "My Loan" EMIs on this credit card for this viewed month
+  // Include ALL active linked credit-card EMIs (My Loan + Not My Loan) on this card's bill
     let linkedLoanEmisInMonth = 0;
-    loanSchedules.forEach(({ loan, scheduleMap }) => {
+    allLinkedCardLoanSchedules.forEach(({ loan, scheduleMap }) => {
       if (loan.repaymentSource !== 'credit_card') return;
-      if (loan.includeInNetWorth === false) return;
       const matchesCard = loan.linkedCardId === card.id ||
         (loan.linkedCardName && loan.linkedCardName.toLowerCase().trim() === cleanCardName) ||
         (loan.lender && cleanCardName.includes(loan.lender.toLowerCase().trim()));
@@ -496,10 +498,32 @@ const computeDuesForMonth = (
       }
     });
 
+    const manualOut = Math.max(0, Number(manualOutstandingMap[card.id] ?? card.manualOutstanding ?? 0) || 0);
+    // The card's single next upcoming due date relative to today (so we show live statement balance once, not on far-future months)
+    const nextDuePeriodVal = dueDay >= todayD
+      ? (todayY * 12 + todayM)
+      : (todayY * 12 + todayM + 1);
+    const isNextUpcomingDue = viewPeriodVal === nextDuePeriodVal;
+
     let cardDueAmount = 0;
     const historicalUnpaid = Math.max(0, spendUpToMonth - paidUpToMonth);
 
-    if (isPastMonth) {
+    if (isNextUpcomingDue && manualOut > 0) {
+      cardDueAmount = manualOut;
+      const breakdownChargesTotal = cardBreakdown
+        .filter(item => item.kind !== 'payment')
+        .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+      const diff = Math.round((manualOut - breakdownChargesTotal) * 100) / 100;
+      if (diff > 0.01) {
+        cardBreakdown.push({
+          id: `manual-due-${card.id}-${year}-${month}`,
+          label: cardBreakdown.length > 0 ? 'Remaining Statement Balance' : 'Current Statement Balance',
+          sublabel: 'Synced from Credit Card balance',
+          amount: diff,
+          kind: 'spend'
+        });
+      }
+    } else if (isPastMonth) {
       const liveCurrentOutstanding = Math.max(0, totalAllTimeSpends - totalAllTimePayments);
       cardDueAmount = (liveCurrentOutstanding === 0 ? monthSpend : historicalUnpaid) + linkedLoanEmisInMonth;
     } else if (isViewingCurrentMonth) {
@@ -979,6 +1003,36 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     return cache;
   }, [selectedYears, user?.email, apiCategories, apiSubcategories, budgetTxRefreshKey]);
 
+  // ALL active credit-card linked loans (both My Loan and Not My Loan) for card bill roll-ups
+  const allLinkedCardLoanSchedules = useMemo<PrecomputedLoanSchedule[]>(() => {
+    return loans
+      .filter(loan => loan.status !== 'closed' && loan.repaymentSource === 'credit_card')
+      .map(loan => {
+        const dueDay = Number(loan.dueDay) || 5;
+        const metrics = calculateLoanEMIs(loan);
+        const schedule = generateEmiSchedule(loan, metrics);
+        const scheduleMap = new Map<string, { emiAmount: number; index: number; status: string }>();
+        schedule.forEach(s => {
+          scheduleMap.set(`${s.year}-${s.month}`, {
+            emiAmount: s.emiAmount,
+            index: s.index,
+            status: s.status
+          });
+        });
+        return { loan, dueDay, scheduleMap };
+      });
+  }, [loans]);
+
+  // Read live manual outstanding map synced from CreditCardsView
+  const manualOutstandingMap = useMemo<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(`fintrack_card_manual_outstanding_${user?.email || ''}`);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }, [user?.email, cards, budgetTxRefreshKey]);
+
   // Cached dues for all months across selected years
   const duesByMonthCache = useMemo(() => {
     const cache = new Map<string, Record<number, DueItem[]>>();
@@ -989,7 +1043,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           m,
           cards,
           precomputedLoanSchedules,
+          allLinkedCardLoanSchedules,
           transactions,
+          manualOutstandingMap,
           todayYear,
           todayMonth,
           todayDay
@@ -998,7 +1054,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       }
     });
     return cache;
-  }, [selectedYears, cards, precomputedLoanSchedules, transactions, todayYear, todayMonth, todayDay]);
+  }, [selectedYears, cards, precomputedLoanSchedules, allLinkedCardLoanSchedules, transactions, manualOutstandingMap, todayYear, todayMonth, todayDay]);
 
   // Memoized month metrics & summaries map for instant (0ms) filter reactions
   const monthDataMap = useMemo(() => {
