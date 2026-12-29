@@ -2580,7 +2580,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           if (d.type === 'card') return filterCreditCards;
                           return filterLoanEmi && (Number(d.amount) || 0) > 0;
                         });
-                        const dayCardDuesList = dayUnpaidDuesList.filter(d => d.type === 'card');
+                        // Always show every credit card due date on the calendar grid (yellow dot + dash), whether Paid or Due
+                        const dayCardDuesList = filterCreditCards ? dayDuesList.filter(d => d.type === 'card') : [];
                         const dayLoanDuesList = dayUnpaidDuesList.filter(d => d.type !== 'card');
                         const dayUnpaidDuesTotal = dayUnpaidDuesList.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
                         const hasOverdueDues = dayUnpaidDuesList.some(d => d.isOverdue);
@@ -2652,7 +2653,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                 {day}
                               </span>
 
-                              {dayUnpaidDuesList.length > 0 && (
+                              {(dayUnpaidDuesList.length > 0 || dayCardDuesList.length > 0) && (
                                 <span
                                   style={{
                                     width: 5,
@@ -2660,7 +2661,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                     borderRadius: '50%',
                                     background: hasOverdueDues ? '#EF4444' : (dayCardDuesList.length > 0 ? '#F59E0B' : '#0EA5E9')
                                   }}
-                                  title={`${dayUnpaidDuesList.length} Due(s)`}
+                                  title={dayCardDuesList.length > 0 ? `${dayCardDuesList.length} Credit Card Due Date(s)` : `${dayUnpaidDuesList.length} Due(s)`}
                                 />
                               )}
                             </div>
