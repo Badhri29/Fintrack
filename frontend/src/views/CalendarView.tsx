@@ -3285,20 +3285,21 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   {/* 2. DUES: LOANS & CREDIT CARDS (Figma Due Card Style with Paid Status Color) */}
                   {filteredRangeDues.map(due => {
                     const isPaid = due.isPaid;
-                    const isOverdue = !isPaid && due.isOverdue;
-                    const dueColor = isPaid ? '#10B981' : isOverdue ? '#EF4444' : '#F59E0B';
-                    const dueBg = isPaid
+                    const isZeroCardDue = !isPaid && due.type === 'card' && (Number(due.amount) || 0) <= 0;
+                    const isOverdue = !isPaid && !isZeroCardDue && due.isOverdue;
+                    const dueColor = isPaid || isZeroCardDue ? '#10B981' : isOverdue ? '#EF4444' : '#F59E0B';
+                    const dueBg = isPaid || isZeroCardDue
                       ? 'rgba(16, 185, 129, 0.15)'
                       : isOverdue
                         ? 'rgba(239, 68, 68, 0.15)'
                         : 'rgba(245, 158, 11, 0.15)';
-                    const dueBorder = isPaid
+                    const dueBorder = isPaid || isZeroCardDue
                       ? '1px solid rgba(16, 185, 129, 0.25)'
                       : isOverdue
                         ? '1px solid rgba(239, 68, 68, 0.35)'
                         : '1px solid rgba(245, 158, 11, 0.25)';
-                    const badgeText = isPaid ? 'Paid' : isOverdue ? 'Overdue' : 'Due';
-                    const statusText = isPaid ? '✓ paid' : isOverdue ? '⚠ overdue' : '⏱ due';
+                    const badgeText = isPaid ? 'Paid' : isZeroCardDue ? 'Due Amount' : isOverdue ? 'Overdue' : 'Due';
+                    const statusText = isPaid ? '✓ paid' : isZeroCardDue ? '✓ no due' : isOverdue ? '⚠ overdue' : '⏱ due';
                     const isCardDue = due.type === 'card';
                     const isExpanded = isCardDue && expandedDueId === due.id;
                     const breakdown = due.breakdown || [];
@@ -3388,7 +3389,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                             <div style={{ textAlign: 'right' }}>
                               <div style={{ fontSize: 13, fontWeight: 900, color: dueColor }}>
-                                {due.amount > 0 ? `-${currencyService.format(due.amount)}` : currencyService.format(0)}
+                                {due.amount > 0
+                                  ? (isPaid ? currencyService.format(due.amount) : `-${currencyService.format(due.amount)}`)
+                                  : `Due: ${currencyService.format(0)}`}
                               </div>
                               <div style={{ fontSize: 9.5, color: dueColor, display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end', marginTop: 2 }}>
                                 {statusText}
