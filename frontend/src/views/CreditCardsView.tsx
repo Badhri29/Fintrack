@@ -48,6 +48,7 @@ import { useAuth } from '../context/AuthContext';
 import { currencyService } from '../services/currencyService';
 import { cardService, type CardModel } from '../services/cardService';
 import { bankAccountService } from '../services/bankAccountService';
+import { categoryService } from '../services/categoryService';
 import { loanService, type LoanModel, calculateLoanEMIs, generateEmiSchedule } from '../services/loanService';
 import { yearService } from '../services/yearService';
 import { seedDemoBudgetData } from '../services/demoBudgetSeed';
@@ -549,11 +550,6 @@ export const CreditCardsView: React.FC = () => {
         setPayAmount(String(evaluatedPayAmount));
       }
     }
-  };
-
-  const handleQuickAddPay = (val: number) => {
-    const cur = (evaluateMathExpression(payAmount) ?? Number(payAmount)) || 0;
-    setPayAmount(String(cur + val));
   };
 
   // Notification / message banner
@@ -1348,16 +1344,57 @@ export const CreditCardsView: React.FC = () => {
     e.preventDefault();
     const evaluated = evaluateMathExpression(payAmount);
     const amt = evaluated != null ? evaluated : parseFloat(payAmount);
+    const cardStats = cardBalancesMap[payCardName];
+    const maxPayable = Math.round(Math.max(0, Number(cardStats?.netOutstanding ?? 0)) * 100) / 100;
     if (!amt || amt <= 0) return;
+    if (maxPayable <= 0) {
+      alert(`No outstanding balance due for ${payCardName}.`);
+      return;
+    }
+    if (amt > maxPayable + 0.01) {
+      alert(`Payment amount cannot exceed the current outstanding balance of ${currencyService.format(maxPayable)}.`);
+      return;
+    }
 
     setPaySaving(true);
     try {
       const baseAmount = currencyService.convertToBase(amt);
+
+      // Resolve "Loan & Emi" category (case-insensitive) and create if missing
+      const expenseCats = categoryService.getCachedCategoriesByType(user?.email)?.expense || {};
+      const catKeys = Object.keys(expenseCats);
+      const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+      let resolvedCategory = catKeys.find(k => {
+        const nk = norm(k);
+        return nk === 'loan & emi' || nk === 'loan and emi' || nk === 'loans & emis' || nk === 'loans & emi' || nk === 'loan & emis';
+      });
+      if (!resolvedCategory) {
+        resolvedCategory = 'Loan & Emi';
+        try {
+          await categoryService.addCategory(resolvedCategory, 'expense', user?.email);
+        } catch (catErr) {
+          console.debug('Category create notice:', catErr);
+        }
+      }
+
+      // Resolve subcategory from card name (case-insensitive) and create if missing
+      const cardSubName = (payCardName || 'Credit Card').trim();
+      const existingSubs = expenseCats[resolvedCategory] || [];
+      let resolvedSubcategory = existingSubs.find(s => norm(s) === norm(cardSubName));
+      if (!resolvedSubcategory) {
+        resolvedSubcategory = cardSubName;
+        try {
+          await categoryService.addSubcategory(undefined, resolvedCategory, resolvedSubcategory, 'expense', user?.email);
+        } catch (subErr) {
+          console.debug('Subcategory create notice:', subErr);
+        }
+      }
+
       const billPayload = {
         date: new Date().toISOString().substring(0, 10),
         type: 'expense',
-        category: 'Utilities & Bills',
-        subcategory: 'Credit Card Bill Payment',
+        category: resolvedCategory,
+        subcategory: resolvedSubcategory,
         description: `Payment towards ${payCardName} credit card bill`,
         amount: baseAmount,
         paymentMode: payMode,
@@ -2214,6 +2251,37 @@ export const CreditCardsView: React.FC = () => {
                       )}
                     </div>
 
+                    {/* Frozen non-flipping Pay Bill button (always clickable front & back) */}
+                    {!isViewOnly && (
+                      <button
+                        type="button"
+                        className="cc-pay-bill-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const maxOut = Math.round(Math.max(0, Number(cardStats.netOutstanding || 0)) * 100) / 100;
+                          setPayCardName(c.name);
+                          setPayAmount(maxOut > 0 ? String(maxOut) : '');
+                          setIsPayBillOpen(true);
+                        }}
+                        style={{
+                          position: 'absolute',
+                          bottom: 12,
+                          right: 14,
+                          zIndex: 12,
+                          pointerEvents: 'auto',
+                          background: 'rgba(15, 23, 42, 0.65)',
+                          border: '1px solid rgba(255, 255, 255, 0.45)',
+                          color: '#FFF',
+                          cursor: 'pointer',
+                          backdropFilter: 'blur(6px)',
+                          whiteSpace: 'nowrap',
+                          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)'
+                        }}
+                      >
+                        Pay Bill
+                      </button>
+                    )}
+
                     <div className="cc-flip-inner">
                       {/* FRONT FACE */}
                       <div
@@ -2298,7 +2366,7 @@ export const CreditCardsView: React.FC = () => {
                           <div style={{ width: '100%', height: 4, background: 'rgba(255,255,255,0.28)', borderRadius: 999, overflow: 'hidden', marginBottom: 6 }}>
                             <div style={{ width: `${Math.min(100, cardUtil)}%`, height: '100%', background: cardUtil <= 30 ? '#10B981' : cardUtil <= 50 ? '#F59E0B' : '#EF4444', borderRadius: 999 }} />
                           </div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
+                          <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'flex-end', gap: 10 }}>
                             <div style={{ lineHeight: 0.9, textShadow: '0 2px 6px rgba(0,0,0,0.65)' }}>
                               <div style={{ fontSize: 9, fontWeight: 700, fontStyle: 'italic', color: '#FDE68A' }}>First</div>
                               <div style={{ fontSize: 16, fontWeight: 900, letterSpacing: '0.12em', color: '#FFFFFF' }}>SWYP</div>
@@ -2306,19 +2374,6 @@ export const CreditCardsView: React.FC = () => {
                             <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: '0.04em', color: 'rgba(255,255,255,0.88)', background: 'rgba(15,23,42,0.42)', padding: '2px 6px', borderRadius: 999, backdropFilter: 'blur(4px)', whiteSpace: 'nowrap' }}>
                               Hover to flip ↻
                             </span>
-                            <button
-                              type="button"
-                              className="cc-pay-bill-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setPayCardName(c.name);
-                                setPayAmount(cardStats.billedOutstanding > 0 ? String(cardStats.billedOutstanding) : '');
-                                setIsPayBillOpen(true);
-                              }}
-                              style={{ background: 'rgba(15, 23, 42, 0.55)', border: '1px solid rgba(255, 255, 255, 0.45)', color: '#FFF', cursor: 'pointer', backdropFilter: 'blur(4px)', whiteSpace: 'nowrap' }}
-                            >
-                              Pay Bill
-                            </button>
                           </div>
                         </div>
                       </div>
@@ -2456,6 +2511,39 @@ export const CreditCardsView: React.FC = () => {
                       </button>
                     )}
                   </div>
+
+                  {/* Frozen non-flipping Pay Bill button (always clickable front & back) */}
+                  {!isViewOnly && (
+                    <button
+                      type="button"
+                      className="cc-pay-bill-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const maxOut = Math.round(Math.max(0, Number(cardStats.netOutstanding || 0)) * 100) / 100;
+                        setPayCardName(c.name);
+                        setPayAmount(maxOut > 0 ? String(maxOut) : '');
+                        setIsPayBillOpen(true);
+                      }}
+                      style={{
+                        position: 'absolute',
+                        bottom: 12,
+                        right: 14,
+                        zIndex: 12,
+                        pointerEvents: 'auto',
+                        background: 'rgba(15, 23, 42, 0.58)',
+                        border: '1px solid rgba(255, 255, 255, 0.4)',
+                        color: '#FFF',
+                        cursor: 'pointer',
+                        letterSpacing: '0.02em',
+                        whiteSpace: 'nowrap',
+                        backdropFilter: 'blur(6px)',
+                        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
+                        transition: 'all 0.2s'
+                      }}
+                    >
+                      Pay Bill
+                    </button>
+                  )}
 
                   <div className="cc-flip-inner">
                     <div
@@ -2633,32 +2721,11 @@ export const CreditCardsView: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* 6. Pay Bill Action */}
-                  <div className="cc-front-due-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  {/* 6. Flip Hint (Pay Bill button is frozen outside .cc-flip-inner) */}
+                  <div className="cc-front-due-row" style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center' }}>
                     <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: '0.04em', color: 'rgba(255,255,255,0.88)', background: 'rgba(15,23,42,0.42)', padding: '2px 6px', borderRadius: 999, backdropFilter: 'blur(4px)', whiteSpace: 'nowrap' }}>
                       Hover to flip ↻
                     </span>
-                    <button
-                      type="button"
-                      className="cc-pay-bill-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPayCardName(c.name);
-                        setPayAmount(cardStats.netOutstanding > 0 ? String(cardStats.netOutstanding) : '');
-                        setIsPayBillOpen(true);
-                      }}
-                      style={{
-                        background: 'rgba(255, 255, 255, 0.22)',
-                        border: '1px solid rgba(255, 255, 255, 0.35)',
-                        color: '#FFF',
-                        cursor: 'pointer',
-                        letterSpacing: '0.02em',
-                        whiteSpace: 'nowrap',
-                        transition: 'all 0.2s'
-                      }}
-                    >
-                      Pay Bill
-                    </button>
                   </div>
                     </div>
 
@@ -5075,29 +5142,58 @@ export const CreditCardsView: React.FC = () => {
             </div>
 
             <form onSubmit={handlePayBillSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {(() => {
+                const currentCardStats = cardBalancesMap[payCardName];
+                const maxPayable = Math.round(Math.max(0, Number(currentCardStats?.netOutstanding ?? 0)) * 100) / 100;
+                const parsedAmt = evaluatedPayAmount != null ? evaluatedPayAmount : (parseFloat(payAmount) || 0);
+                const exceedsMax = maxPayable > 0 && parsedAmt > maxPayable + 0.01;
+                const noDue = maxPayable <= 0;
+
+                return (
+                  <>
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                   <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
                     AMOUNT TO PAY ({currencyService.getActiveCurrencyCode()})
                   </label>
-                  <span style={{ fontSize: 11, color: '#10B981', fontWeight: 600 }}>
-                    Calculator ready
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 11, color: noDue ? '#10B981' : '#F59E0B', fontWeight: 700 }}>
+                      Max: {currencyService.format(maxPayable)}
+                    </span>
+                    {maxPayable > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPayAmount(String(maxPayable))}
+                        style={{
+                          padding: '2px 7px',
+                          fontSize: 10,
+                          fontWeight: 700,
+                          borderRadius: 4,
+                          background: 'rgba(16, 185, 129, 0.14)',
+                          border: '1px solid rgba(16, 185, 129, 0.35)',
+                          color: '#10B981',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Pay Full
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {cardBalancesMap[payCardName]?.activeLoanEmis > 0 && (
-                <div style={{ padding: '10px 12px', background: 'rgba(99, 102, 241, 0.08)', borderRadius: 8, border: '1px solid rgba(99, 102, 241, 0.2)', fontSize: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {currentCardStats?.activeLoanEmis > 0 && (
+                <div style={{ padding: '10px 12px', background: 'rgba(99, 102, 241, 0.08)', borderRadius: 8, border: '1px solid rgba(99, 102, 241, 0.2)', fontSize: 12, display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 8 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: 'var(--text-secondary)' }}>Card Regular Spends:</span>
-                    <span style={{ fontWeight: 600 }}>{currencyService.format(cardBalancesMap[payCardName]?.purchases || 0)}</span>
+                    <span style={{ fontWeight: 600 }}>{currencyService.format(currentCardStats?.purchases || 0)}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6366F1' }}>
-                    <span>Active Loan EMI ({cardBalancesMap[payCardName]?.linkedLoans?.[0]?.name || 'EMI'}):</span>
-                    <span style={{ fontWeight: 600 }}>+{currencyService.format(cardBalancesMap[payCardName]?.activeLoanEmis || 0)}</span>
+                    <span>Active Loan EMI ({currentCardStats?.linkedLoans?.[0]?.name || 'EMI'}):</span>
+                    <span style={{ fontWeight: 600 }}>+{currencyService.format(currentCardStats?.activeLoanEmis || 0)}</span>
                   </div>
                   <div style={{ borderTop: '1px dashed rgba(99, 102, 241, 0.2)', paddingTop: 4, display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
                     <span>Total Outstanding:</span>
-                    <span style={{ color: '#EF4444' }}>{currencyService.format(cardBalancesMap[payCardName]?.netOutstanding || 0)}</span>
+                    <span style={{ color: '#EF4444' }}>{currencyService.format(maxPayable)}</span>
                   </div>
                   <div style={{ fontSize: 11, color: '#10B981', marginTop: 2 }}>
                     ✓ Paying this bill automatically marks the loan EMI as Paid with ZERO duplicate bank debit!
@@ -5105,15 +5201,21 @@ export const CreditCardsView: React.FC = () => {
                 </div>
               )}
 
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)', background: 'rgba(99, 102, 241, 0.06)', border: '1px solid rgba(99, 102, 241, 0.16)', borderRadius: 6, padding: '6px 10px', marginBottom: 8 }}>
+                Records in Transactions under <strong style={{ color: 'var(--text-primary)' }}>Loan &amp; Emi</strong> → <strong style={{ color: 'var(--text-primary)' }}>{payCardName}</strong>
+              </div>
+
               <div style={{ position: 'relative' }}>
                   <input
                     type="text"
-                    placeholder="Enter payment amount (e.g. 8000 or 5000+3000)"
+                    placeholder={noDue ? 'No outstanding balance due' : `Up to ${maxPayable} (e.g. 5000+3000)`}
                     value={payAmount}
                     onChange={e => setPayAmount(e.target.value)}
                     onBlur={handlePayAmountBlur}
                     onKeyDown={handlePayAmountKeyDown}
                     className="modal-input"
+                    disabled={noDue}
+                    style={exceedsMax ? { borderColor: '#EF4444' } : undefined}
                     required
                   />
                   {evaluatedPayAmount != null && (
@@ -5125,8 +5227,8 @@ export const CreditCardsView: React.FC = () => {
                         transform: 'translateY(-50%)',
                         fontSize: 11,
                         fontWeight: 700,
-                        color: '#10B981',
-                        background: 'rgba(16, 185, 129, 0.18)',
+                        color: exceedsMax ? '#EF4444' : '#10B981',
+                        background: exceedsMax ? 'rgba(239, 68, 68, 0.18)' : 'rgba(16, 185, 129, 0.18)',
                         padding: '2px 7px',
                         borderRadius: 5,
                         pointerEvents: 'none'
@@ -5137,13 +5239,28 @@ export const CreditCardsView: React.FC = () => {
                   )}
                 </div>
 
+                {exceedsMax && (
+                  <div style={{ fontSize: 11, fontWeight: 600, color: '#EF4444', marginTop: 6 }}>
+                    Amount cannot exceed current outstanding ({currencyService.format(maxPayable)}).
+                  </div>
+                )}
+                {noDue && (
+                  <div style={{ fontSize: 11, fontWeight: 600, color: '#10B981', marginTop: 6 }}>
+                    All caught up! Current outstanding balance is ₹0.
+                  </div>
+                )}
+
                 {/* Quick Add Buttons */}
                 <div style={{ display: 'flex', gap: 5, marginTop: 6 }}>
                   {[500, 1000, 2000, 5000].map(amt => (
                     <button
                       key={amt}
                       type="button"
-                      onClick={() => handleQuickAddPay(amt)}
+                      disabled={noDue || parsedAmt >= maxPayable}
+                      onClick={() => {
+                        const next = Math.min(maxPayable, Math.round((parsedAmt + amt) * 100) / 100);
+                        setPayAmount(String(next));
+                      }}
                       style={{
                         padding: '2px 7px',
                         fontSize: 10,
@@ -5152,7 +5269,8 @@ export const CreditCardsView: React.FC = () => {
                         background: 'rgba(255, 255, 255, 0.04)',
                         border: '1px solid var(--border-color)',
                         color: 'var(--text-secondary)',
-                        cursor: 'pointer'
+                        cursor: (noDue || parsedAmt >= maxPayable) ? 'not-allowed' : 'pointer',
+                        opacity: (noDue || parsedAmt >= maxPayable) ? 0.45 : 1
                       }}
                     >
                       +{amt}
@@ -5189,11 +5307,15 @@ export const CreditCardsView: React.FC = () => {
                 <button
                   type="submit"
                   className="btn-primary"
-                  disabled={paySaving}
+                  disabled={paySaving || noDue || exceedsMax || parsedAmt <= 0}
+                  style={(noDue || exceedsMax || parsedAmt <= 0) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
                 >
                   {paySaving ? 'Recording...' : 'Confirm Payment'}
                 </button>
               </div>
+                  </>
+                );
+              })()}
             </form>
           </div>
         </div>
