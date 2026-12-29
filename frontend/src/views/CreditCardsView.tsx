@@ -1019,7 +1019,9 @@ export const CreditCardsView: React.FC = () => {
         net = includeLoansInUtilization ? Math.max(0, (c.limit || 0) - avail) : billedOutstanding;
       }
 
-      const util = c.limit > 0 ? (net / c.limit) * 100 : 0;
+      // "% used" badge uses strictly regular card transactions + manual (excluding EMIs) against Available Limit
+      const directSpend = Math.max(0, p + manualOut);
+      const util = avail > 0 ? (directSpend / avail) * 100 : (directSpend > 0 ? 100 : 0);
 
       map[c.name].billedOutstanding = billedOutstanding;
       map[c.name].unbilledLoanPrincipal = unbilledPrincipal;
@@ -1037,9 +1039,9 @@ export const CreditCardsView: React.FC = () => {
           const parentLimit = parent.limit;
           map[c.name].avail = parentAvail;
           c.limit = parentLimit;
-          // Util on add-on card represents only its own direct purchases against shared limit
+          // Util on add-on card represents only its own direct purchases against shared available limit
           const ownPurchases = map[c.name].purchases;
-          map[c.name].util = parentLimit > 0 ? (ownPurchases / parentLimit) * 100 : 0;
+          map[c.name].util = parentAvail > 0 ? (ownPurchases / parentAvail) * 100 : (ownPurchases > 0 ? 100 : 0);
         }
       }
     });
