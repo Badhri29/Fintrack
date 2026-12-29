@@ -1737,69 +1737,89 @@ export const CreditCardsView: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Section Header: Title */}
-      <div className="page-header credit-cards-page-header" style={{ marginBottom: 10, padding: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(99, 102, 241, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1' }}>
+      {/* 2. Section Header: Title + Description (left) & Action Buttons (right, single line) */}
+      <div
+        className="page-header credit-cards-page-header"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 16,
+          flexWrap: 'wrap',
+          marginBottom: 12,
+          padding: 0
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(99, 102, 241, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1', flexShrink: 0 }}>
             <CreditCard size={19} />
           </div>
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h1 className="page-title" style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>Credit Cards &amp; Statements</h1>
             <p className="page-subtitle hide-on-mobile" style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
               Track real credit expenditures, utilization %, statements &amp; live payments in real-time
             </p>
           </div>
         </div>
-      </div>
 
-      {/* Dedicated Single Row: Current Year, Add Card, Add Spend */}
-      <div className="credit-cards-actions-container" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, width: '100%', marginBottom: 12 }}>
-        <button
-          type="button"
-          className="btn-secondary credit-cards-current-year-btn"
-          onClick={() => changeYear(new Date().getFullYear())}
-          title={`Go to current year (${new Date().getFullYear()})`}
-          style={{ width: '100%', justifyContent: 'center', padding: '7px 4px', fontSize: 10.5, whiteSpace: 'nowrap' }}
-        >
-          <CalendarDays size={13} />
-          <span>Current Year</span>
-        </button>
-
-        <button
-          type="button"
-          className="btn-secondary credit-cards-add-card-btn"
-          onClick={() => {
-            if (!isEnterprise && cards.length >= cardLimit) {
-              setIsCardLimitModalOpen(true);
-            } else {
-              setIsAddCardOpen(true);
-            }
+        <div
+          className="credit-cards-actions-container"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: 8,
+            flexWrap: 'nowrap',
+            flexShrink: 0
           }}
-          style={{ display: isViewOnly ? 'none' : 'inline-flex', width: '100%', justifyContent: 'center', padding: '7px 4px', fontSize: 10.5, whiteSpace: 'nowrap' }}
-          title={!isEnterprise && cards.length >= cardLimit ? `Card limit reached (${cards.length}/${cardLimit}). Click to request increase.` : 'Add new credit card'}
         >
-          <Plus size={14} />
-          <span>Add Card</span>
-        </button>
+          <button
+            type="button"
+            className="btn-secondary credit-cards-current-year-btn"
+            onClick={() => changeYear(new Date().getFullYear())}
+            title={`Go to current year (${new Date().getFullYear()})`}
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 14px', fontSize: 12, whiteSpace: 'nowrap' }}
+          >
+            <CalendarDays size={13} />
+            <span>Current Year</span>
+          </button>
 
-        <button
-          type="button"
-          className="btn-primary credit-cards-add-spend-btn"
-          onClick={() => {
-            if (cards.length === 0) {
-              setBannerMsg({ type: 'error', text: 'Please add a credit card first before recording card expenses.' });
-              setTimeout(() => setBannerMsg(null), 3500);
-              setIsAddCardOpen(true);
-              return;
-            }
-            setSpendCard(cards[0]?.name || '');
-            setIsAddSpendOpen(true);
-          }}
-          style={{ display: isViewOnly ? 'none' : 'inline-flex', width: '100%', justifyContent: 'center', padding: '7px 4px', fontSize: 10.5, whiteSpace: 'nowrap' }}
-        >
-          <Plus size={14} />
-          <span>Add Spend</span>
-        </button>
+          <button
+            type="button"
+            className="btn-secondary credit-cards-add-card-btn"
+            onClick={() => {
+              if (!isEnterprise && cards.length >= cardLimit) {
+                setIsCardLimitModalOpen(true);
+              } else {
+                setIsAddCardOpen(true);
+              }
+            }}
+            style={{ display: isViewOnly ? 'none' : 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 14px', fontSize: 12, whiteSpace: 'nowrap' }}
+            title={!isEnterprise && cards.length >= cardLimit ? `Card limit reached (${cards.length}/${cardLimit}). Click to request increase.` : 'Add new credit card'}
+          >
+            <Plus size={14} />
+            <span>Add Card</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn-primary credit-cards-add-spend-btn"
+            onClick={() => {
+              if (cards.length === 0) {
+                setBannerMsg({ type: 'error', text: 'Please add a credit card first before recording card expenses.' });
+                setTimeout(() => setBannerMsg(null), 3500);
+                setIsAddCardOpen(true);
+                return;
+              }
+              setSpendCard(cards[0]?.name || '');
+              setIsAddSpendOpen(true);
+            }}
+            style={{ display: isViewOnly ? 'none' : 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '8px 14px', fontSize: 12, whiteSpace: 'nowrap' }}
+          >
+            <Plus size={14} />
+            <span>Add Spend</span>
+          </button>
+        </div>
       </div>
 
       {/* 3. Year & Month Selection (Both heights increased equally as requested) */}
