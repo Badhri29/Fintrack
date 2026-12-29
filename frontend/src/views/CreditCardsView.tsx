@@ -485,10 +485,12 @@ export const CreditCardsView: React.FC = () => {
     setCards(cardService.getCards(user?.email));
   };
 
-  // One-time atomic sync of exact real bank app balances for IDFC First SWYP & Airtel Axis (never overwrites future edits)
+  // One-time atomic cleanup: clear stale manualOutstanding overrides across all 3 cards
+  // so Card Outstanding & Due Amount reflect the real breakdown automatically (Txns + unpaid EMIs).
+  // Also align One Card availableBalance after removing the manual override (25000 - 12390 - 866 = 11744).
   useEffect(() => {
     if (!user?.email || cards.length === 0) return;
-    const flagKey = `fintrack_cc_sync_20261229_v2_${user.email.toLowerCase()}`;
+    const flagKey = `fintrack_cc_clear_manual_20261229_v3_${user.email.toLowerCase()}`;
     try {
       if (localStorage.getItem(flagKey) === 'done') return;
     } catch {
@@ -498,15 +500,22 @@ export const CreditCardsView: React.FC = () => {
     let didUpdate = false;
     const nextManual: Record<string, number> = { ...manualOutstandingMap };
     const updatedCards = cards.map(c => {
-      if (!c.isAddon && (c.last4 === '0169' || c.name.toLowerCase().includes('swyp'))) {
+      if (c.isAddon) return c;
+      const lowerName = (c.name || '').toLowerCase();
+      if (c.last4 === '0169' || lowerName.includes('swyp')) {
         didUpdate = true;
-        nextManual[c.id] = 2884.26;
-        return { ...c, availableBalance: 10991.82, manualOutstanding: 2884.26 };
+        delete nextManual[c.id];
+        return { ...c, manualOutstanding: null };
       }
-      if (!c.isAddon && (c.last4 === '2712' || c.name.toLowerCase().includes('airtel axis'))) {
+      if (c.last4 === '2712' || lowerName.includes('airtel axis')) {
         didUpdate = true;
-        nextManual[c.id] = 17390;
-        return { ...c, availableBalance: 23990, manualOutstanding: 17390 };
+        delete nextManual[c.id];
+        return { ...c, manualOutstanding: null };
+      }
+      if (c.last4 === '4922' || lowerName.includes('one card') || lowerName.includes('onecard')) {
+        didUpdate = true;
+        delete nextManual[c.id];
+        return { ...c, availableBalance: 11744, manualOutstanding: null };
       }
       return c;
     });
