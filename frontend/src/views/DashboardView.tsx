@@ -1340,7 +1340,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
         ticks: {
           color: isLight ? '#64748B' : '#94A3B8',
           font: { family: 'Plus Jakarta Sans', size: 11 },
+          precision: 0,
           callback: (val: any) => currencyService.format(val)
+        }
+      }
+    }
+  };
+
+  // Dedicated options for Credit Card Usage Graph (never shows negative ticks or repeated ₹0/₹1 when all points are 0)
+  const ccUsageChartOptions: any = {
+    ...smoothChartOptions,
+    scales: {
+      ...smoothChartOptions.scales,
+      y: {
+        ...smoothChartOptions.scales.y,
+        beginAtZero: true,
+        min: 0,
+        suggestedMax: 1000,
+        ticks: {
+          ...smoothChartOptions.scales.y.ticks,
+          precision: 0,
+          callback: (val: any) => currencyService.format(Math.max(0, Math.round(Number(val) || 0)))
         }
       }
     }
@@ -3326,7 +3346,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
               </div>
 
               <div className="dashboard-chart-canvas-container" style={{ width: '100%', height: 240, position: 'relative' }}>
-                <Line data={ccUsageChartData} options={smoothChartOptions} />
+                <Line data={ccUsageChartData} options={ccUsageChartOptions} />
               </div>
             </div>
           )}
