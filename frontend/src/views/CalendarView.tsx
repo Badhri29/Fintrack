@@ -489,10 +489,12 @@ const computeDuesForMonth = (
 
       candidateYmKeys.forEach(({ y: candY, m: candM }) => {
         const item = scheduleMap.get(`${candY}-${candM}`);
-        // Do NOT skip status === 'paid' here: credit card EMIs auto-mark 'paid' on the loan schedule
-        // once their date passes, even though the credit card bill itself is only settled when a
-        // bill payment is recorded after stmtEnd (handled by hasPaidThisStatement above).
+        // Past/current months (e.g. Nov 30, Dec 30): respect status === 'paid' so already-paid past statements
+        // NEVER appear as Overdue/Due!
+        // Future due months (e.g. Jan 30, Jan 4, Feb 1): include every EMI inside that statement window
+        // even if the loan schedule auto-marked it 'paid' after the EMI date passed.
         if (!item || item.emiAmount <= 0) return;
+        if (!isFutureMonth && item.status === 'paid') return;
         const emiDateYmd = formatYmd(candY, candM, loanDueDay);
         if (emiDateYmd > cycleStartYmd && emiDateYmd <= cycleEndYmd) {
           const emiKey = `emi-${loan.id}-${item.index}`;
