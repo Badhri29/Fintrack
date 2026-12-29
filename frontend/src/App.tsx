@@ -30,6 +30,7 @@ import { currencyService } from './services/currencyService';
 import { loanService } from './services/loanService';
 import { budgetService } from './services/budgetService';
 import { yearService } from './services/yearService';
+import { initLanguageService } from './services/languageService';
 
 function AppContent() {
   const { user, loading, maintenanceInfo, isAdmin, refreshUserData, logout } = useAuth();
@@ -41,6 +42,10 @@ function AppContent() {
   const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
   const [isTourForceOpen, setIsTourForceOpen] = useState<boolean>(false);
   const [refreshKey, setRefreshKey] = useState<number>(0);
+
+  useEffect(() => {
+    initLanguageService();
+  }, []);
   const [globalSearchQuery, setGlobalSearchQuery] = useState<string>('');
   const [requestSent, setRequestSent] = useState<boolean>(false);
   const [pendingRequests, setPendingRequests] = useState<string[]>([]);

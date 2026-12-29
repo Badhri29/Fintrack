@@ -37,6 +37,7 @@ import { playNotificationChime, NOTIFICATION_SOUNDS, getActiveSoundTone, setActi
 import { useAuth } from '../context/AuthContext';
 import { useTheme, type ThemeMode } from '../context/ThemeContext';
 import { currencyService, SUPPORTED_CURRENCIES } from '../services/currencyService';
+import { getAppLanguage, setAppLanguage, type AppLanguage } from '../services/languageService';
 import { cardService } from '../services/cardService';
 import { loanService } from '../services/loanService';
 import { bankAccountService } from '../services/bankAccountService';
@@ -110,6 +111,7 @@ export const SettingsView: React.FC = () => {
   const [isMobile, setIsMobile] = useState<boolean>(() => typeof window !== 'undefined' && window.innerWidth <= 860);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(() => new Set<string>());
   const [activeSettingsSection, setActiveSettingsSection] = useState<string>('profile');
+  const [appLanguage, setAppLanguageState] = useState<AppLanguage>(() => getAppLanguage());
   const rightPaneRef = useRef<HTMLDivElement | null>(null);
 
   const settingsNavItems: Array<{
@@ -1715,6 +1717,54 @@ export const SettingsView: React.FC = () => {
           >
             Active palette: <strong style={{ color: 'var(--accent-indigo)' }}>{effectiveTheme.toUpperCase()}</strong> ({theme} preference).
             Every component including charts, ledgers, modals, and tables automatically re-render based on this mode.
+          </div>
+
+          {/* Language Selector (English / Tamil - translates entire website live) */}
+          <div style={{ marginTop: 24, paddingTop: 20, borderTop: '1px solid var(--border-color)' }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>
+              Language
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 14 }}>
+              Choose your preferred display language across the entire website
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+              {[
+                { id: 'en' as AppLanguage, label: 'English', sub: 'Default English UI' },
+                { id: 'ta' as AppLanguage, label: 'தமிழ் (Tamil)', sub: 'முழு இணையதளம் தமிழ் மொழியில்' }
+              ].map(opt => {
+                const active = appLanguage === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-no-translate="true"
+                    onClick={() => {
+                      setAppLanguageState(opt.id);
+                      setAppLanguage(opt.id);
+                    }}
+                    style={{
+                      padding: '14px 16px',
+                      borderRadius: 12,
+                      border: active ? '2px solid var(--accent-indigo)' : '1px solid var(--border-color)',
+                      background: active ? 'rgba(99, 102, 241, 0.12)' : 'var(--bg-secondary)',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      transition: 'all 0.18s ease'
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-primary)' }}>{opt.label}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>{opt.sub}</div>
+                    </div>
+                    {active && <CheckCircle size={18} color="#10B981" />}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           </div>
         </div>
