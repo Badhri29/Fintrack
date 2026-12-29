@@ -698,9 +698,9 @@ const normalizeLoanRecord = (l: LoanModel): { loan: LoanModel; changed: boolean 
       Math.abs(bdPrinSum - 59740) > 0.05 ||
       Math.abs(bdIntSum - 25164) > 0.05 ||
       next.tenureMonths !== 36 ||
-      next.startDate !== '2026-05-23' ||
-      next.endDate !== '2029-04-23' ||
-      next.dueDay !== 23 ||
+      next.startDate !== '2026-05-20' ||
+      next.endDate !== '2029-04-20' ||
+      next.dueDay !== 20 ||
       next.interestRate !== 23.94 ||
       next.gstPercent !== 18 ||
       next.repaymentSource !== 'credit_card' ||
@@ -718,9 +718,9 @@ const normalizeLoanRecord = (l: LoanModel): { loan: LoanModel; changed: boolean 
         principal: 59740,
         emiAmount: 2358.44,
         tenureMonths: 36,
-        startDate: '2026-05-23',
-        endDate: '2029-04-23',
-        dueDay: 23,
+        startDate: '2026-05-20',
+        endDate: '2029-04-20',
+        dueDay: 20,
         interestRate: 23.94,
         gstPercent: 18,
         repaymentSource: 'credit_card',
