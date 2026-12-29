@@ -7,7 +7,6 @@ import { loanService, calculateLoanEMIs, generateEmiSchedule } from '../services
 import { cardService } from '../services/cardService';
 import { bankAccountService } from '../services/bankAccountService';
 import { currencyService } from '../services/currencyService';
-import { getUserStorageKey } from '../services/storageHelper';
 
 interface ChatMessage {
   id: string;
@@ -55,7 +54,6 @@ export const AiChatWidget: React.FC = () => {
   const [listening, setListening] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [usage, setUsage] = useState<AiUsage | null>(null);
-  const chatStorageKey = user?.email ? getUserStorageKey('fintrack_ai_chat_history', user.email) : '';
 
   const refreshUsage = async () => {
     try {
@@ -66,36 +64,19 @@ export const AiChatWidget: React.FC = () => {
     } catch {}
   };
 
-  // Load chat history scoped strictly to the logged-in account
+  // Clear any previously stored chat history and never persist messages
   useEffect(() => {
-    if (!chatStorageKey) {
-      setMessages([]);
-      return;
-    }
     try {
-      const raw = localStorage.getItem(chatStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setMessages(parsed.slice(-100));
-          return;
-        }
-      }
+      Object.keys(localStorage)
+        .filter(k => k.includes('fintrack_ai_chat_history'))
+        .forEach(k => localStorage.removeItem(k));
     } catch {}
-    setMessages([]);
-  }, [chatStorageKey]);
+  }, []);
 
-  // Persist chat history whenever messages change (capped at latest 100)
+  // Reset in-memory chat when switching accounts or logging out
   useEffect(() => {
-    if (!chatStorageKey) return;
-    try {
-      if (messages.length === 0) {
-        localStorage.removeItem(chatStorageKey);
-      } else {
-        localStorage.setItem(chatStorageKey, JSON.stringify(messages.slice(-100)));
-      }
-    } catch {}
-  }, [messages, chatStorageKey]);
+    setMessages([]);
+  }, [user?.email]);
   const recognitionRef = useRef<any>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
