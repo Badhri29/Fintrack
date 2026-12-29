@@ -707,39 +707,133 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
   }, [user]);
 
   const cardStats = useMemo(() => {
+    const pad2 = (n: number) => String(n).padStart(2, '0');
+    const fmtYmd = (y: number, m: number, d: number) => {
+      const dt = new Date(y, m, d);
+      return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+    };
+    const shortFmt = (y: number, m: number, d: number) => {
+      const dt = new Date(y, m, d);
+      return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    };
+    const isBillPayTx = (t: any) => {
+      const sub = String(t.subcategory || '').toLowerCase();
+      const desc = String(t.description || '').toLowerCase();
+      const cat = String(t.category || '').toLowerCase();
+      return (
+        sub.includes('credit card bill') ||
+        sub.includes('card bill payment') ||
+        desc.includes('credit card bill') ||
+        desc.includes('card bill payment') ||
+        (desc.includes('payment towards') && desc.includes('bill')) ||
+        (cat.includes('utilities') && sub.includes('bill payment'))
+      );
+    };
+
+    const today = new Date();
+    const todayY = today.getFullYear();
+    const todayM = today.getMonth();
+    const todayD = today.getDate();
+    const todayYmd = fmtYmd(todayY, todayM, todayD);
+    const allLoansList = loanService.getLoans(user?.email);
+
     return creditCards.map(c => {
-      const matchingTxs = transactions.filter(t => {
-        const pm = String(t.paymentMode || '').toLowerCase();
-        const p = parseDate(t.date);
-        if (!p || p.year !== selectedYear) return false;
-        if (!selectedMonths.includes(p.month)) return false;
+      const billingDay = Number(c.billingDay) || 1;
+      const cleanCardName = (c.name || '').toLowerCase().trim();
+      const cleanBank = (c.bank || '').toLowerCase().trim();
+      const cleanLast4 = c.last4 ? String(c.last4).trim() : '';
 
-        const cardField = String(t.card || t.description || '').toLowerCase();
-        const cardNameLower = c.name.toLowerCase();
-        const isCardMatch = cardField.includes(cardNameLower) ||
-          (c.name.includes('Regalia') && cardField.includes('regalia')) ||
-          (c.name.includes('Amazon') && (cardField.includes('amazon') || cardField.includes('icici'))) ||
-          (c.name.includes('SBI') && (cardField.includes('sbi') || cardField.includes('blinkit'))) ||
-          (c.name.includes('Magnus') && (cardField.includes('magnus') || cardField.includes('axis')));
+      // Latest GENERATED statement close date on or before today
+      const stmtEndDate = todayD >= billingDay
+        ? new Date(todayY, todayM, billingDay)
+        : new Date(todayY, todayM - 1, billingDay);
+      const stmtStartDate = new Date(stmtEndDate.getFullYear(), stmtEndDate.getMonth() - 1, billingDay);
+      const cycleStartDisplay = new Date(stmtStartDate.getFullYear(), stmtStartDate.getMonth(), stmtStartDate.getDate() + 1);
+      const cycleStartYmd = fmtYmd(stmtStartDate.getFullYear(), stmtStartDate.getMonth(), stmtStartDate.getDate());
+      const cycleEndYmd = fmtYmd(stmtEndDate.getFullYear(), stmtEndDate.getMonth(), stmtEndDate.getDate());
+      const cycleLabel = `${shortFmt(cycleStartDisplay.getFullYear(), cycleStartDisplay.getMonth(), cycleStartDisplay.getDate())} – ${shortFmt(stmtEndDate.getFullYear(), stmtEndDate.getMonth(), stmtEndDate.getDate())}`;
 
-        return pm === 'credit' && isCardMatch;
+      const matchesCard = (t: any) => {
+        const tCard = String(t.card || '').toLowerCase().trim();
+        const tDesc = String(t.description || '').toLowerCase().trim();
+        const mode = String(t.paymentMode || '').toLowerCase().trim();
+        return (
+          (Boolean(tCard) && (tCard === cleanCardName || tCard.includes(cleanCardName) || cleanCardName.includes(tCard))) ||
+          (Boolean(cleanBank) && (tCard.includes(cleanBank) || tDesc.includes(cleanBank) || mode.includes(cleanBank))) ||
+          (Boolean(cleanLast4) && (tCard.includes(cleanLast4) || tDesc.includes(cleanLast4))) ||
+          (Boolean(cleanCardName) && (tDesc.includes(cleanCardName) || mode.includes(cleanCardName)))
+        );
+      };
+
+      // Check if this generated statement was already paid after its close date
+      const isCyclePaid = transactions.some(t => {
+        if (!t.date || !isBillPayTx(t)) return false;
+        if (!matchesCard(t)) return false;
+        const tDate = String(t.date).slice(0, 10);
+        return tDate > cycleEndYmd && tDate <= todayYmd;
       });
 
-      const spent = matchingTxs.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+      let cycleSpend = 0;
+      if (!isCyclePaid) {
+        // 1. Spends dated strictly inside (stmtStart, stmtEnd]
+        transactions.forEach(t => {
+          if (!t.date || t.type === 'income' || isBillPayTx(t)) return;
+          const pm = String(t.paymentMode || '').toLowerCase();
+          if (pm !== 'credit') return;
+          if (!matchesCard(t)) return;
+          const tDate = String(t.date).slice(0, 10);
+          if (tDate > cycleStartYmd && tDate <= cycleEndYmd) {
+            cycleSpend += Number(t.amount) || 0;
+          }
+        });
+
+        // 2. Linked credit-card loan EMIs dated strictly inside (stmtStart, stmtEnd]
+        const candidateYms = [
+          { y: stmtEndDate.getFullYear(), m: stmtEndDate.getMonth() },
+          { y: stmtStartDate.getFullYear(), m: stmtStartDate.getMonth() }
+        ];
+        const seenEmiKeys = new Set<string>();
+        allLoansList.forEach(l => {
+          if (l.status === 'closed' || l.repaymentSource !== 'credit_card') return;
+          const isLinked = l.linkedCardId === c.id ||
+            (l.linkedCardName && l.linkedCardName.toLowerCase().trim() === cleanCardName) ||
+            (l.lender && cleanCardName.includes(l.lender.toLowerCase().trim()));
+          if (!isLinked) return;
+          const loanDueDay = Number(l.dueDay) || 5;
+          const metrics = calculateLoanEMIs(l);
+          const schedule = generateEmiSchedule(l, metrics);
+          candidateYms.forEach(({ y, m }) => {
+            const item = schedule.find(s => s.year === y && s.month === m);
+            if (!item || (item.emiAmount || 0) <= 0) return;
+            const emiYmd = fmtYmd(y, m, loanDueDay);
+            if (emiYmd > cycleStartYmd && emiYmd <= cycleEndYmd) {
+              const key = `${l.id}-${item.index}`;
+              if (seenEmiKeys.has(key)) return;
+              seenEmiKeys.add(key);
+              cycleSpend += item.emiAmount || 0;
+            }
+          });
+        });
+      }
+
+      const spent = Math.round(cycleSpend * 100) / 100;
       const limit = Number(c.limit) || 100000;
       const usedPct = limit > 0 ? Math.min(100, Math.round((spent / limit) * 1000) / 10) : 0;
-
-      const avail = Math.max(0, limit - spent);
+      const avail = c.availableBalance !== undefined && c.availableBalance !== null && !isNaN(Number(c.availableBalance))
+        ? Math.max(0, Number(c.availableBalance))
+        : Math.max(0, limit - spent);
 
       return {
         ...c,
         spent,
         limit,
         usedPct,
-        avail
+        avail,
+        cycleLabel,
+        isCyclePaid
       };
     });
-  }, [creditCards, transactions, selectedYear, selectedMonths]);
+  }, [creditCards, transactions, user?.email, loansVersion]);
 
   const totalCreditSpent = cardStats.reduce((sum, c) => sum + c.spent, 0);
 
@@ -3047,7 +3141,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                         {card.name}
                       </div>
                       <div style={{ fontSize: 10, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        •• {card.last4}
+                        •• {card.last4} • {card.cycleLabel}{card.isCyclePaid ? ' • Paid' : ''}
                       </div>
                     </div>
                   </div>
