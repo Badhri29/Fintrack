@@ -56,73 +56,60 @@ export const AiChatWidget: React.FC = () => {
   const [voiceLang, setVoiceLang] = useState<'en-IN' | 'ta-IN'>('en-IN');
   const [usage, setUsage] = useState<AiUsage | null>(null);
 
-  // Free drag positioning for both the chat window and the floating robot button
-  const [panelPos, setPanelPos] = useState<{ x: number; y: number } | null>(null);
-  const [fabPos, setFabPos] = useState<{ x: number; y: number } | null>(null);
-  const [isDraggingPanel, setIsDraggingPanel] = useState(false);
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  const panelDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
-  const fabDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; moved: boolean } | null>(null);
+  // Unified drag position so the chat panel and floating robot button ALWAYS move together as one unit
+  const [widgetPos, setWidgetPos] = useState<{ x: number; y: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const widgetRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; moved: boolean; fromFab: boolean } | null>(null);
 
-  const handlePanelPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
-    const rect = panelRef.current?.getBoundingClientRect();
+  const startUnifiedDrag = (e: React.PointerEvent<HTMLElement>, fromFab: boolean) => {
+    if (!fromFab && (e.target as HTMLElement).closest('button')) return;
+    const rect = widgetRef.current?.getBoundingClientRect();
     if (!rect) return;
-    panelDragRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: rect.left,
-      origY: rect.top
-    };
-    setIsDraggingPanel(true);
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  const handlePanelPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const d = panelDragRef.current;
-    if (!d) return;
-    const rect = panelRef.current?.getBoundingClientRect();
-    const w = rect?.width || 370;
-    const h = rect?.height || 495;
-    const nextX = Math.max(8, Math.min(window.innerWidth - w - 8, d.origX + (e.clientX - d.startX)));
-    const nextY = Math.max(8, Math.min(window.innerHeight - h - 8, d.origY + (e.clientY - d.startY)));
-    setPanelPos({ x: nextX, y: nextY });
-  };
-
-  const handlePanelPointerUp = () => {
-    panelDragRef.current = null;
-    setIsDraggingPanel(false);
-  };
-
-  const handleFabPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    fabDragRef.current = {
+    dragRef.current = {
       startX: e.clientX,
       startY: e.clientY,
       origX: rect.left,
       origY: rect.top,
-      moved: false
+      moved: false,
+      fromFab
     };
+    setIsDragging(true);
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
-  const handleFabPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const d = fabDragRef.current;
+  const moveUnifiedDrag = (e: React.PointerEvent<HTMLElement>) => {
+    const d = dragRef.current;
     if (!d) return;
     const dx = e.clientX - d.startX;
     const dy = e.clientY - d.startY;
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) d.moved = true;
-    if (!d.moved) return;
-    const nextX = Math.max(8, Math.min(window.innerWidth - 64, d.origX + dx));
-    const nextY = Math.max(8, Math.min(window.innerHeight - 64, d.origY + dy));
-    setFabPos({ x: nextX, y: nextY });
+    if (d.fromFab && !d.moved) return;
+    const rect = widgetRef.current?.getBoundingClientRect();
+    const w = rect?.width || (open ? 370 : 56);
+    const h = rect?.height || (open ? 563 : 56);
+    const nextX = Math.max(8, Math.min(window.innerWidth - w - 8, d.origX + dx));
+    const nextY = Math.max(8, Math.min(window.innerHeight - h - 8, d.origY + dy));
+    setWidgetPos({ x: nextX, y: nextY });
   };
 
-  const handleFabPointerUp = () => {
-    const d = fabDragRef.current;
-    fabDragRef.current = null;
-    if (d && !d.moved) {
-      setOpen(prev => !prev);
+  const endUnifiedDrag = () => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setIsDragging(false);
+    if (d && d.fromFab && !d.moved) {
+      setOpen(prev => {
+        const nextOpen = !prev;
+        // Clamp position when opening so the full chat panel always stays comfortably on screen
+        if (nextOpen && widgetPos) {
+          const panelW = Math.min(370, window.innerWidth - 24);
+          const panelH = Math.min(495 + 68, window.innerHeight - 24);
+          const clampedX = Math.max(8, Math.min(window.innerWidth - panelW - 8, widgetPos.x - (panelW - 56)));
+          const clampedY = Math.max(8, Math.min(window.innerHeight - panelH - 8, widgetPos.y - (panelH - 56)));
+          setWidgetPos({ x: clampedX, y: clampedY });
+        }
+        return nextOpen;
+      });
     }
   };
 
@@ -570,16 +557,25 @@ export const AiChatWidget: React.FC = () => {
   if (!user) return null;
 
   return (
-    <>
-      {/* Chat Panel (Freely draggable anywhere on screen via header) */}
+    <div
+      ref={widgetRef}
+      style={{
+        position: 'fixed',
+        ...(widgetPos
+          ? { left: widgetPos.x, top: widgetPos.y }
+          : { right: 22, bottom: 22 }),
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-end',
+        gap: 12,
+        zIndex: 960,
+        userSelect: isDragging ? 'none' : 'auto'
+      }}
+    >
+      {/* Chat Panel (Moves together with floating button as one unit) */}
       {open && (
         <div
-          ref={panelRef}
           style={{
-            position: 'fixed',
-            ...(panelPos
-              ? { left: panelPos.x, top: panelPos.y }
-              : { right: 22, bottom: 88 }),
             width: 370,
             maxWidth: 'calc(100vw - 24px)',
             height: 495,
@@ -587,20 +583,18 @@ export const AiChatWidget: React.FC = () => {
             borderRadius: 20,
             background: 'var(--bg-card)',
             border: '1px solid var(--border-color)',
-            boxShadow: isDraggingPanel ? '0 28px 70px rgba(79, 70, 229, 0.35)' : '0 22px 60px rgba(0, 0, 0, 0.38)',
+            boxShadow: isDragging ? '0 28px 70px rgba(79, 70, 229, 0.35)' : '0 22px 60px rgba(0, 0, 0, 0.38)',
             display: 'flex',
             flexDirection: 'column',
-            overflow: 'hidden',
-            zIndex: 960,
-            userSelect: isDraggingPanel ? 'none' : 'auto'
+            overflow: 'hidden'
           }}
         >
           {/* Draggable Header */}
           <div
-            onPointerDown={handlePanelPointerDown}
-            onPointerMove={handlePanelPointerMove}
-            onPointerUp={handlePanelPointerUp}
-            onPointerCancel={handlePanelPointerUp}
+            onPointerDown={e => startUnifiedDrag(e, false)}
+            onPointerMove={moveUnifiedDrag}
+            onPointerUp={endUnifiedDrag}
+            onPointerCancel={endUnifiedDrag}
             title="Drag to move FinTrack AI anywhere"
             style={{
               padding: '12px 14px',
@@ -611,7 +605,7 @@ export const AiChatWidget: React.FC = () => {
               justifyContent: 'space-between',
               gap: 10,
               flexShrink: 0,
-              cursor: isDraggingPanel ? 'grabbing' : 'grab',
+              cursor: isDragging ? 'grabbing' : 'grab',
               touchAction: 'none'
             }}
           >
@@ -985,20 +979,16 @@ export const AiChatWidget: React.FC = () => {
         </div>
       )}
 
-      {/* Floating Circular Robot Button (Click to toggle, drag to move anywhere) */}
+      {/* Floating Circular Robot Button (Always moves together with chat panel) */}
       <button
         type="button"
-        onPointerDown={handleFabPointerDown}
-        onPointerMove={handleFabPointerMove}
-        onPointerUp={handleFabPointerUp}
-        onPointerCancel={handleFabPointerUp}
+        onPointerDown={e => startUnifiedDrag(e, true)}
+        onPointerMove={moveUnifiedDrag}
+        onPointerUp={endUnifiedDrag}
+        onPointerCancel={endUnifiedDrag}
         title="FinTrack AI Assistant (drag to move)"
         aria-label="Open FinTrack AI chat"
         style={{
-          position: 'fixed',
-          ...(fabPos
-            ? { left: fabPos.x, top: fabPos.y }
-            : { right: 22, bottom: 22 }),
           width: 56,
           height: 56,
           borderRadius: '50%',
@@ -1006,11 +996,11 @@ export const AiChatWidget: React.FC = () => {
           background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
           color: '#FFFFFF',
           boxShadow: '0 10px 28px rgba(79, 70, 229, 0.45)',
-          cursor: 'grab',
+          cursor: isDragging ? 'grabbing' : 'grab',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          zIndex: 960,
+          flexShrink: 0,
           touchAction: 'none',
           transition: 'transform 0.18s ease, box-shadow 0.18s ease'
         }}
@@ -1019,6 +1009,6 @@ export const AiChatWidget: React.FC = () => {
       >
         {open ? <X size={24} /> : <Bot size={26} />}
       </button>
-    </>
+    </div>
   );
 };
