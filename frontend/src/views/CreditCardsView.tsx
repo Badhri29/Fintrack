@@ -5266,31 +5266,76 @@ export const CreditCardsView: React.FC = () => {
                           {pctDisplay}% of outstanding
                         </span>
                       </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={1}
-                        value={pctDisplay}
-                        onChange={e => {
-                          const p = Number(e.target.value);
-                          const computed = p >= 100
-                            ? maxPayable
-                            : Math.round(((maxPayable * p) / 100) * 100) / 100;
-                          setPayAmount(computed > 0 ? String(computed) : '0');
-                        }}
-                        aria-label="Payment percentage of outstanding balance"
-                        style={{
-                          width: '100%',
-                          height: 6,
-                          borderRadius: 999,
-                          outline: 'none',
-                          cursor: 'pointer',
-                          accentColor: pctDisplay === 100 ? '#10B981' : '#6366F1',
-                          background: `linear-gradient(90deg, ${pctDisplay === 100 ? '#10B981' : '#6366F1'} ${pctDisplay}%, rgba(148, 163, 184, 0.3) ${pctDisplay}%)`,
-                          transition: 'background 0.12s ease'
-                        }}
-                      />
+                      <div style={{ position: 'relative', width: '100%', height: 22, display: 'flex', alignItems: 'center' }}>
+                        {/* Full-width background track */}
+                        <div
+                          style={{
+                            position: 'relative',
+                            width: '100%',
+                            height: 6,
+                            borderRadius: 999,
+                            background: 'rgba(148, 163, 184, 0.32)'
+                          }}
+                        >
+                          {/* Active filled bar (reaches 100% edge-to-edge with zero gap) */}
+                          <div
+                            style={{
+                              position: 'absolute',
+                              left: 0,
+                              top: 0,
+                              bottom: 0,
+                              width: `${pctDisplay}%`,
+                              borderRadius: 999,
+                              background: pctDisplay === 100 ? '#10B981' : '#6366F1',
+                              transition: 'width 0.08s ease, background 0.15s ease'
+                            }}
+                          />
+                          {/* Smooth circular thumb flush at both 0% and 100% */}
+                          <div
+                            style={{
+                              position: 'absolute',
+                              top: '50%',
+                              left: `${pctDisplay}%`,
+                              transform: `translate(-${pctDisplay}%, -50%)`,
+                              width: 16,
+                              height: 16,
+                              borderRadius: '50%',
+                              background: pctDisplay === 100 ? '#10B981' : '#6366F1',
+                              border: '2px solid #FFFFFF',
+                              boxShadow: '0 2px 6px rgba(15, 23, 42, 0.3)',
+                              pointerEvents: 'none',
+                              transition: 'left 0.08s ease, transform 0.08s ease, background 0.15s ease'
+                            }}
+                          />
+                        </div>
+                        {/* Transparent native range input for smooth drag, touch & keyboard support */}
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={pctDisplay}
+                          onChange={e => {
+                            const p = Number(e.target.value);
+                            const computed = p >= 100
+                              ? maxPayable
+                              : Math.round(((maxPayable * p) / 100) * 100) / 100;
+                            setPayAmount(computed > 0 ? String(computed) : '0');
+                          }}
+                          aria-label="Payment percentage of outstanding balance"
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            width: '100%',
+                            height: '100%',
+                            margin: 0,
+                            padding: 0,
+                            opacity: 0,
+                            cursor: 'pointer',
+                            zIndex: 2
+                          }}
+                        />
+                      </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, marginTop: 8 }}>
                         {[0, 25, 50, 75, 100].map(preset => {
                           const active = pctDisplay === preset;
