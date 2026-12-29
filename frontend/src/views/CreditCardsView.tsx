@@ -862,7 +862,9 @@ export const CreditCardsView: React.FC = () => {
           // Check if this month's / target period's EMI is paid or pending
           const nowMonth = new Date().getMonth();
           const targetMonths = selectedMonths && selectedMonths.length > 0 ? selectedMonths : [nowMonth];
-          const unpaidTargetItems = sch.filter(s => s.month !== undefined && targetMonths.includes(s.month) && s.status !== 'paid');
+          const unpaidTargetItems = sch.filter(
+            s => s.year === selectedYear && s.month !== undefined && targetMonths.includes(s.month) && s.status !== 'paid'
+          );
           if (unpaidTargetItems.length > 0) {
             emiSum += unpaidTargetItems.reduce((sum, s) => sum + (s.emiAmount || m.emi), 0);
           }
@@ -966,7 +968,7 @@ export const CreditCardsView: React.FC = () => {
     });
 
     return map;
-  }, [yearCreditTransactions, cards, allLoans, includeLoansInUtilization, selectedMonths, manualOutstandingMap]);
+  }, [yearCreditTransactions, cards, allLoans, includeLoansInUtilization, selectedMonths, selectedYear, manualOutstandingMap]);
 
   // Aggregate Metrics Across Cards (Add-on cards share primary limit; no duplicate limit added)
   const totalCreditLimit = useMemo(() => {
