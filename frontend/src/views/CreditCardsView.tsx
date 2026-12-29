@@ -969,9 +969,11 @@ export const CreditCardsView: React.FC = () => {
       const fullBlockedLoanPrincipal = map[c.name].blockedLoanPrincipal || 0;
       // When Manual Outstanding is explicitly set to the real current bank app outstanding,
       // display it directly (do NOT subtract old past-month payments from a live snapshot!).
+      // When Manual is 0, keep unpaid target-month EMIs separate so older bill payments
+      // cannot wipe out a live unpaid EMI (e.g. OneCard (Deepa) ₹866) or inflate Available Limit.
       const billedOutstanding = manualOut > 0
         ? Math.max(0, manualOut)
-        : Math.max(0, p + emi - pay);
+        : Math.max(0, Math.max(0, p - pay) + emi);
       const unbilledPrincipal = manualOut > 0
         ? Math.max(0, fullBlockedLoanPrincipal)
         : Math.max(0, fullBlockedLoanPrincipal - billedPrin);
@@ -6100,7 +6102,19 @@ export const CreditCardsView: React.FC = () => {
 
       {manualOutstandingEditCard && (
         <div className="modal-overlay" style={{ zIndex: 1200 }} onClick={() => setManualOutstandingEditCard(null)}>
-          <div className="modal-card" style={{ maxWidth: 380, width: '92%', padding: 22 }} onClick={e => e.stopPropagation()}>
+          <div
+            className="modal-container"
+            style={{
+              maxWidth: 400,
+              width: '92%',
+              padding: 22,
+              borderRadius: 16,
+              background: isLight ? '#FFFFFF' : '#0F172A',
+              border: '1px solid var(--border-color)',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.45)'
+            }}
+            onClick={e => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Update Manual Outstanding</h3>
