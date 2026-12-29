@@ -3319,7 +3319,29 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                                                 type="button"
                                                 disabled={pendingDeleteKeys.has(`tx-${detail.id}`)}
                                                 title="Edit transaction"
-                                                onClick={() => handleEditTransaction(detail)}
+                                                onClick={() => {
+                                                  const exactRaw = rawTransactions.find(
+                                                    (rt) => String(rt.id) === String(detail.id)
+                                                  );
+                                                  if (exactRaw) {
+                                                    handleEditTransaction(exactRaw);
+                                                  } else {
+                                                    const firstVal = Array.isArray(detail.values)
+                                                      ? (detail.values.find((v: number) => Number(v) !== 0) ?? 0)
+                                                      : 0;
+                                                    handleEditTransaction({
+                                                      id: detail.id,
+                                                      type: section,
+                                                      date: detail.date,
+                                                      amount: Math.abs(Number(firstVal) || 0),
+                                                      category: category.name,
+                                                      subcategory: subcategory.name,
+                                                      description: detail.name || '',
+                                                      paymentMode: (detail as any).paymentMode || 'upi',
+                                                      card: (detail as any).card
+                                                    });
+                                                  }
+                                                }}
                                               >
                                                 <Pencil size={12} />
                                               </button>

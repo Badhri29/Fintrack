@@ -384,7 +384,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
   const activeMyLoans = useMemo<LoanModel[]>(() => {
     if (!isOpen) return [];
-    return loanService.getLoans(user?.email).filter(l => l.status !== 'closed' && l.includeInNetWorth !== false);
+    // Only show direct bank My Loans (credit card loans are paid via the card bill, not individually)
+    return loanService.getLoans(user?.email).filter(
+      l => l.status !== 'closed' && l.includeInNetWorth !== false && l.repaymentSource !== 'credit_card'
+    );
   }, [isOpen, user?.email]);
   const [paymentMode, setPaymentMode] = useState<'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit'>('upi');
   const [selectedDebitCard, setSelectedDebitCard] = useState<string>('');
@@ -1147,8 +1150,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             </div>
           </div>
 
-          {/* Quick-Pick Active My Loans (Auto-fills Subcategory, Amount, Card & marks EMI Paid on save) */}
-          {type === 'expense' && activeMyLoans.length > 0 && /debt|loan|emi/i.test(category) && (
+          {/* Quick-Pick Active My Loans (Add mode only — auto-fills Subcategory, Amount & marks EMI Paid on save) */}
+          {!isEditing && type === 'expense' && activeMyLoans.length > 0 && /debt|loan|emi/i.test(category) && (
             <div style={{ padding: '10px 12px', borderRadius: 10, background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(99, 102, 241, 0.25)' }}>
               <div style={{ fontSize: 10.5, fontWeight: 700, color: '#818CF8', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
                 Quick-Pick Active My Loan ({activeMyLoans.length})
