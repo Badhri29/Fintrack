@@ -2662,9 +2662,9 @@ export const CreditCardsView: React.FC = () => {
                         </span>
                       </div>
 
-                  {/* 4 & 5. Front-of-Card Stats: Available Limit, Used Percentage & Progress Bar */}
-                  <div className="cc-front-stats-wrap">
-                    <div className="cc-limit-line" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  {/* 4 & 5. Front-of-Card Stats: Available Limit, Used Percentage & Progress Bar (aligned to match IDFC First SWYP) */}
+                  <div className="cc-front-stats-wrap" style={{ marginTop: 'auto', marginBottom: 6 }}>
+                    <div className="cc-limit-line" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                       <span className="cc-avail-limit-text" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                         <span>
                           Avail: <strong style={{ color: '#10B981' }}>{currencyService.format(availOnCard)}</strong>
@@ -2684,7 +2684,7 @@ export const CreditCardsView: React.FC = () => {
                     </div>
 
                     {/* Utilization Progress bar */}
-                    <div className="cc-progress-bar-track" style={{ width: '100%', background: 'rgba(255, 255, 255, 0.2)', borderRadius: 999, overflow: 'hidden' }}>
+                    <div className="cc-progress-bar-track" style={{ width: '100%', height: 4, background: 'rgba(255, 255, 255, 0.2)', borderRadius: 999, overflow: 'hidden' }}>
                       <div
                         className="cc-progress-bar-fill"
                         style={{
@@ -2904,8 +2904,8 @@ export const CreditCardsView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Simplified Linked Add-on Card Indicator with Animated Bridging Chain */}
-              {linkedAddons.length > 0 && (
+              {/* Simplified Linked Add-on Card Indicator with Animated Bridging Chain (visible on hover only) */}
+              {linkedAddons.length > 0 && isExpanded && (
                 <div className="credit-card-addon-linked-strip">
                   <div className="cc-addon-chain-bridge" aria-hidden="true">
                     <svg
