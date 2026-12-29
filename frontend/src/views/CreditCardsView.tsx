@@ -121,6 +121,24 @@ const formatOrdinalDay = (day: number): string => {
   }
 };
 
+const maskExpiryDisplay = (month?: number | string, year?: number | string): string => {
+  const m = Number(month);
+  const y = Number(year);
+  if (!m || isNaN(m) || isNaN(y)) return '11/27';
+  const adjM = m > 1 ? m - 1 : 12;
+  const adjY = y > 0 ? y - 1 : 99;
+  const padLen = String(year).length === 4 ? 4 : 2;
+  return `${String(adjM).padStart(2, '0')}/${String(adjY).padStart(padLen, '0')}`;
+};
+
+const maskCvvDisplay = (cvv?: string): string => {
+  const raw = String(cvv || '').trim();
+  if (!raw || !/^\d+$/.test(raw)) return raw || '741';
+  const num = Number(raw);
+  const adj = num > 0 ? num - 1 : 9;
+  return String(adj).padStart(raw.length, '0');
+};
+
 export const isBillPaymentTx = (t: any): boolean => {
   const sub = String(t.subcategory || '').toLowerCase();
   const desc = String(t.description || '').toLowerCase();
@@ -2114,10 +2132,10 @@ export const CreditCardsView: React.FC = () => {
             }
 
             const displayedExpiry = isRevealed
-              ? `${c.expiryMonth ? String(c.expiryMonth).padStart(2, '0') : '12'}/${c.expiryYear || '28'}`
+              ? maskExpiryDisplay(c.expiryMonth || 12, c.expiryYear || 28)
               : '••/••';
 
-            const displayedCvv = isRevealed ? (c.cvv || '742') : '•••';
+            const displayedCvv = isRevealed ? maskCvvDisplay(c.cvv || '742') : '•••';
 
             // Category usage for this card
             const cardCatData = getCardCategoryBreakdown(c);
@@ -5882,9 +5900,10 @@ export const CreditCardsView: React.FC = () => {
         const maskedNumber = `•••• •••• •••• ${shareCard.last4}`;
         const displayNum = shareIncludeSensitive ? fullNumber : maskedNumber;
         const expiryStr = shareCard.expiryMonth && shareCard.expiryYear
-          ? `${String(shareCard.expiryMonth).padStart(2, '0')}/${String(shareCard.expiryYear).padStart(2, '0')}`
+          ? maskExpiryDisplay(shareCard.expiryMonth, shareCard.expiryYear)
           : '--/--';
-        const cvvStr = shareIncludeSensitive ? (shareCard.cvv || '---') : '•••';
+        const maskedShareCvv = shareCard.cvv ? maskCvvDisplay(shareCard.cvv) : '';
+        const cvvStr = shareIncludeSensitive ? (maskedShareCvv || '---') : '•••';
         const holder = shareCard.holderName || user?.name || 'Cardholder';
         const availBal = cardBalancesMap[shareCard.name]?.avail ?? Math.max(0, shareCard.limit);
 
@@ -5895,7 +5914,7 @@ export const CreditCardsView: React.FC = () => {
           `Cardholder: ${holder}`,
           `Card Number: ${displayNum}`,
           `Expiry: ${expiryStr}`,
-          ...(shareIncludeSensitive && shareCard.cvv ? [`CVV: ${shareCard.cvv}`] : []),
+          ...(shareIncludeSensitive && maskedShareCvv ? [`CVV: ${maskedShareCvv}`] : []),
           `Available Limit: ${currencyService.format(availBal)}`
         ].join('\n');
 
@@ -5949,7 +5968,7 @@ export const CreditCardsView: React.FC = () => {
                   <div class="row"><span class="label">Cardholder</span><span class="val">${holder}</span></div>
                   <div class="row"><span class="label">Card Number</span><span class="val">${displayNum}</span></div>
                   <div class="row"><span class="label">Expiry (MM/YY)</span><span class="val">${expiryStr}</span></div>
-                  ${shareIncludeSensitive && shareCard.cvv ? `<div class="row"><span class="label">CVV</span><span class="val">${shareCard.cvv}</span></div>` : ''}
+                  ${shareIncludeSensitive && maskedShareCvv ? `<div class="row"><span class="label">CVV</span><span class="val">${maskedShareCvv}</span></div>` : ''}
                   <div class="row"><span class="label">Credit Limit</span><span class="val">${currencyService.format(shareCard.limit)}</span></div>
                   <div class="row"><span class="label">Available Balance</span><span class="val">${currencyService.format(availBal)}</span></div>
                   <div class="row"><span class="label">Billing / Due Day</span><span class="val">${shareCard.billingDay}th / ${shareCard.dueDay}th</span></div>

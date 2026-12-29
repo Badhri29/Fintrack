@@ -802,7 +802,21 @@ export const AccountsView: React.FC = () => {
                               <div>
                                 <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{dc.name}</span>
                                 <span style={{ color: 'var(--text-secondary)', marginLeft: 6 }}>•••• {dc.last4}</span>
-                                {dc.expiry && <span style={{ color: 'var(--text-muted)', marginLeft: 6 }}>({dc.expiry})</span>}
+                                {dc.expiry && (
+                                  <span style={{ color: 'var(--text-muted)', marginLeft: 6 }}>
+                                    ({(() => {
+                                      const parts = String(dc.expiry).split('/');
+                                      if (parts.length !== 2) return dc.expiry;
+                                      const m = Number(parts[0]);
+                                      const y = Number(parts[1]);
+                                      if (isNaN(m) || isNaN(y) || m < 1 || m > 12) return dc.expiry;
+                                      const adjM = m > 1 ? m - 1 : 12;
+                                      const adjY = y > 0 ? y - 1 : 99;
+                                      const yLen = parts[1].trim().length === 4 ? 4 : 2;
+                                      return `${String(adjM).padStart(2, '0')}/${String(adjY).padStart(yLen, '0')}`;
+                                    })()})
+                                  </span>
+                                )}
                               </div>
                             </div>
 
