@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle, AlertTriangle, AlertCircle, Info, X } from 'lucide-react';
 import { playNotificationChime } from '../services/soundService';
+import { useTheme } from '../context/ThemeContext';
 
 export interface ToastPayload {
   id?: string;
@@ -15,6 +16,8 @@ export const showToast = (toast: ToastPayload) => {
 };
 
 export const ToastNotification: React.FC = () => {
+  const { effectiveTheme } = useTheme();
+  const isLight = effectiveTheme === 'light';
   const [toasts, setToasts] = useState<ToastPayload[]>([]);
   const [isMobile, setIsMobile] = useState<boolean>(() => typeof window !== 'undefined' && window.innerWidth <= 640);
 
@@ -77,26 +80,36 @@ export const ToastNotification: React.FC = () => {
 
         const borderColor = isSuccess ? '#10B981' : isWarning ? '#F59E0B' : isError ? '#EF4444' : '#6366F1';
         const iconColor = borderColor;
-        const bgGradient = isSuccess
-          ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, var(--bg-input) 100%)'
+        const solidBg = isLight
+          ? (isSuccess ? '#ECFDF5' : isWarning ? '#FFFBEB' : isError ? '#FEF2F2' : '#EEF2FF')
+          : '#0F172A';
+        const bgGradient = isLight
+          ? `linear-gradient(135deg, ${solidBg} 0%, #FFFFFF 100%)`
+          : isSuccess
+          ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, #0F172A 100%)'
           : isWarning
-          ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, var(--bg-input) 100%)'
+          ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, #0F172A 100%)'
           : isError
-          ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.14) 0%, var(--bg-input) 100%)'
-          : 'linear-gradient(135deg, rgba(99, 102, 241, 0.14) 0%, var(--bg-input) 100%)';
+          ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.18) 0%, #0F172A 100%)'
+          : 'linear-gradient(135deg, rgba(99, 102, 241, 0.18) 0%, #0F172A 100%)';
+        const titleColor = isLight ? '#0F172A' : '#F8FAFC';
+        const msgColor = isLight ? '#334155' : '#CBD5E1';
+        const closeColor = isLight ? '#475569' : '#94A3B8';
 
         return (
           <div
             key={toast.id}
             style={{
               pointerEvents: 'auto',
-              background: 'var(--bg-input)',
+              background: solidBg,
               backgroundImage: bgGradient,
               border: `1.5px solid ${borderColor}`,
               borderRadius: isMobile ? 12 : 14,
               padding: isMobile ? '10px 14px' : '14px 16px',
-              color: 'var(--text-primary)',
-              boxShadow: `var(--glass-shadow), 0 0 16px ${borderColor}26`,
+              color: titleColor,
+              boxShadow: isLight
+                ? `0 12px 30px rgba(15, 23, 42, 0.14), 0 0 0 1px ${borderColor}20`
+                : `0 16px 36px rgba(0, 0, 0, 0.45), 0 0 16px ${borderColor}26`,
               backdropFilter: 'blur(12px)',
               WebkitBackdropFilter: 'blur(12px)',
               display: 'flex',
@@ -114,10 +127,10 @@ export const ToastNotification: React.FC = () => {
             </div>
 
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#FFFFFF', marginBottom: 2 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: titleColor, marginBottom: 2 }}>
                 {toast.title}
               </div>
-              <div style={{ fontSize: 12, color: '#CBD5E1', lineHeight: 1.45 }}>
+              <div style={{ fontSize: 12, color: msgColor, lineHeight: 1.45 }}>
                 {toast.message}
               </div>
             </div>
@@ -128,7 +141,7 @@ export const ToastNotification: React.FC = () => {
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: '#94A3B8',
+                color: closeColor,
                 cursor: 'pointer',
                 padding: 2,
                 display: 'flex',
