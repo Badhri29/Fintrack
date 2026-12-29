@@ -379,136 +379,163 @@ const computeDuesForMonth = (
   const isFutureMonth = year > todayY || (year === todayY && month > todayM);
   const viewPeriodVal = year * 12 + month;
 
-  // 1. Credit Cards dues (Strictly show on card's due date only if due > 0 and unpaid)
+  // 1. Credit Cards dues (Strictly map transactions & EMIs by card billingDay cycle -> dueDay)
+  const todayYmd = formatYmd(todayY, todayM, todayD);
+
   cardsList.forEach(card => {
     if (!card.isActive) return;
     const dueDay = Number(card.dueDay) || 5;
+    const billingDay = Number(card.billingDay) || 1;
 
     const cleanCardName = (card.name || '').toLowerCase().trim();
     const cleanBank = (card.bank || '').toLowerCase().trim();
     const cleanLast4 = card.last4 ? card.last4.trim() : '';
 
-    const billPaymentInViewedMonth = transactionsList.find(t => {
-      if (!t.date) return false;
-      const tDate = String(t.date).slice(0, 10);
-      const [y, m] = tDate.split('-').map(Number);
-      if (y !== year || m !== (month + 1)) return false;
-      if (!isBillPaymentTx(t)) return false;
+    const matchesThisCard = (t: any): boolean => {
       const tCard = String(t.card || '').toLowerCase().trim();
       const tDesc = String(t.description || '').toLowerCase().trim();
       const mode = String(t.paymentMode || '').toLowerCase().trim();
       return (
-        (tCard && (tCard === cleanCardName || tCard.includes(cleanCardName) || cleanCardName.includes(tCard))) ||
-        (cleanBank && (tCard.includes(cleanBank) || tDesc.includes(cleanBank) || mode.includes(cleanBank))) ||
-        (cleanLast4 && (tCard.includes(cleanLast4) || tDesc.includes(cleanLast4))) ||
-        tDesc.includes(cleanCardName) || mode.includes(cleanCardName)
+        (Boolean(tCard) && (tCard === cleanCardName || tCard.includes(cleanCardName) || cleanCardName.includes(tCard))) ||
+        (Boolean(cleanBank) && (tCard.includes(cleanBank) || tDesc.includes(cleanBank) || mode.includes(cleanBank))) ||
+        (Boolean(cleanLast4) && (tCard.includes(cleanLast4) || tDesc.includes(cleanLast4))) ||
+        (Boolean(cleanCardName) && (tDesc.includes(cleanCardName) || mode.includes(cleanCardName)))
       );
+    };
+
+    // Helper: statement cycle window (stmtStart, stmtEnd] for a bill due in (dueY, dueM)
+    // If dueDay < billingDay (e.g. Axis: billing 12, due 1), Jan 1 due comes from Dec 12 stmt (Nov 13 - Dec 12).
+    // If dueDay >= billingDay (e.g. One Card: billing 14, due 30), Jan 30 due comes from Jan 14 stmt (Dec 15 - Jan 14).
+    const getCycleDates = (dueY: number, dueM: number) => {
+      const stmtOffset = dueDay < billingDay ? -1 : 0;
+      const stmtEnd = new Date(dueY, dueM + stmtOffset, billingDay);
+      const stmtStart = new Date(stmtEnd.getFullYear(), stmtEnd.getMonth() - 1, billingDay);
+      return {
+        startYmd: formatYmd(stmtStart.getFullYear(), stmtStart.getMonth(), stmtStart.getDate()),
+        endYmd: formatYmd(stmtEnd.getFullYear(), stmtEnd.getMonth(), stmtEnd.getDate())
+      };
+    };
+
+    const { startYmd: cycleStartYmd, endYmd: cycleEndYmd } = getCycleDates(year, month);
+
+    // Check if the statement for this due date was already paid (payment made strictly after stmtEnd)
+    const dueDateYmd = formatYmd(year, month, dueDay);
+    const hasPaidThisStatement = transactionsList.some(t => {
+      if (!t.date || !isBillPaymentTx(t)) return false;
+      if (!matchesThisCard(t)) return false;
+      const tDate = String(t.date).slice(0, 10);
+      return tDate > cycleEndYmd && tDate <= (dueDateYmd > todayYmd ? dueDateYmd : todayYmd);
     });
 
-    // If bill payment was already made for this month, do NOT display (user requested only pending due > 0)
-    if (billPaymentInViewedMonth) {
-      return;
-    }
-
     const cardBreakdown: DueBreakdownItem[] = [];
-    let monthSpend = 0;
-    let spendUpToMonth = 0;
-    let paidUpToMonth = 0;
+    let cycleSpend = 0;
+    let spendUpToCycle = 0;
+    let paidUpToDue = 0;
     let totalAllTimeSpends = 0;
     let totalAllTimePayments = 0;
 
     transactionsList.forEach(t => {
       if (!t.date) return;
+      if (!matchesThisCard(t)) return;
+
       const tDate = String(t.date).slice(0, 10);
-      const [y, m] = tDate.split('-').map(Number);
-
-      const tCard = String(t.card || '').toLowerCase().trim();
-      const tDesc = String(t.description || '').toLowerCase().trim();
-      const mode = String(t.paymentMode || '').toLowerCase().trim();
-
-      const isThisCard =
-        (tCard && (tCard === cleanCardName || tCard.includes(cleanCardName) || cleanCardName.includes(tCard))) ||
-        (cleanBank && (tCard.includes(cleanBank) || tDesc.includes(cleanBank) || mode.includes(cleanBank))) ||
-        (cleanLast4 && (tCard.includes(cleanLast4) || tDesc.includes(cleanLast4))) ||
-        tDesc.includes(cleanCardName) || mode.includes(cleanCardName);
-
-      if (!isThisCard) return;
-
       const amt = Number(t.amount) || 0;
       const isPayment = isBillPaymentTx(t);
 
       if (isPayment) {
         totalAllTimePayments += amt;
+        if (tDate <= dueDateYmd) paidUpToDue += amt;
       } else if (t.type !== 'income') {
         totalAllTimeSpends += amt;
+        if (tDate <= cycleEndYmd) spendUpToCycle += amt;
       }
 
-      const txPeriodVal = y * 12 + (m - 1);
-      const viewPeriodVal = year * 12 + month;
-
-      if (y === year && m === (month + 1)) {
-        if (!isPayment && t.type !== 'income') {
-          monthSpend += amt;
-          cardBreakdown.push({
-            id: `tx-${t.id || Math.random()}`,
-            label: (t.description || t.subcategory || t.category || 'Card Spend').trim(),
-            sublabel: String(t.date || '').slice(0, 10),
-            amount: amt,
-            kind: 'spend'
-          });
-        } else if (isPayment) {
-          cardBreakdown.push({
-            id: `pay-${t.id || Math.random()}`,
-            label: (t.description || 'Bill Payment').trim(),
-            sublabel: String(t.date || '').slice(0, 10),
-            amount: amt,
-            kind: 'payment'
-          });
-        }
-      }
-
-      if (txPeriodVal <= viewPeriodVal) {
-        if (isPayment) {
-          paidUpToMonth += amt;
-        } else if (t.type !== 'income') {
-          spendUpToMonth += amt;
-        }
+      // Include spends/EMIs strictly by billing cycle window: (cycleStart, cycleEnd]
+      if (!isPayment && t.type !== 'income' && tDate > cycleStartYmd && tDate <= cycleEndYmd) {
+        cycleSpend += amt;
+        cardBreakdown.push({
+          id: `tx-${t.id || Math.random()}`,
+          label: (t.description || t.subcategory || t.category || 'Card Spend').trim(),
+          sublabel: tDate,
+          amount: amt,
+          kind: 'spend'
+        });
+      } else if (isPayment && tDate > cycleEndYmd && tDate <= dueDateYmd) {
+        cardBreakdown.push({
+          id: `pay-${t.id || Math.random()}`,
+          label: (t.description || 'Bill Payment').trim(),
+          sublabel: tDate,
+          amount: amt,
+          kind: 'payment'
+        });
       }
     });
 
-  // Include ALL active linked credit-card EMIs (My Loan + Not My Loan) on this card's bill
-    let linkedLoanEmisInMonth = 0;
-    allLinkedCardLoanSchedules.forEach(({ loan, scheduleMap }) => {
+    // Include ALL active linked credit-card EMIs (My Loan + Not My Loan) whose EMI date falls inside (cycleStart, cycleEnd]
+    let linkedLoanEmisInCycle = 0;
+    const candidateYmKeys: Array<{ y: number; m: number }> = [
+      { y: year, m: month },
+      { y: month === 0 ? year - 1 : year, m: month === 0 ? 11 : month - 1 },
+      { y: month === 1 ? year - 1 : year, m: (month + 10) % 12 }
+    ];
+    const seenEmiIds = new Set<string>();
+
+    allLinkedCardLoanSchedules.forEach(({ loan, dueDay: loanDueDay, scheduleMap }) => {
       if (loan.repaymentSource !== 'credit_card') return;
       const matchesCard = loan.linkedCardId === card.id ||
         (loan.linkedCardName && loan.linkedCardName.toLowerCase().trim() === cleanCardName) ||
         (loan.lender && cleanCardName.includes(loan.lender.toLowerCase().trim()));
-      if (matchesCard) {
-        const item = scheduleMap.get(`${year}-${month}`);
-        if (item && item.status !== 'paid' && item.emiAmount > 0) {
-          linkedLoanEmisInMonth += item.emiAmount;
+      if (!matchesCard) return;
+
+      candidateYmKeys.forEach(({ y: candY, m: candM }) => {
+        const item = scheduleMap.get(`${candY}-${candM}`);
+        if (!item || item.status === 'paid' || item.emiAmount <= 0) return;
+        const emiDateYmd = formatYmd(candY, candM, loanDueDay);
+        if (emiDateYmd > cycleStartYmd && emiDateYmd <= cycleEndYmd) {
+          const emiKey = `emi-${loan.id}-${item.index}`;
+          if (seenEmiIds.has(emiKey)) return;
+          seenEmiIds.add(emiKey);
+          linkedLoanEmisInCycle += item.emiAmount;
           cardBreakdown.push({
-            id: `emi-${loan.id}-${item.index}`,
+            id: emiKey,
             label: loan.name,
-            sublabel: `EMI #${item.index} • ${loan.lender || 'Credit Card EMI'}`,
+            sublabel: `${emiDateYmd} • EMI #${item.index} • ${loan.lender || 'Credit Card EMI'}`,
             amount: item.emiAmount,
             kind: 'emi'
           });
         }
-      }
+      });
     });
 
-    const manualOut = Math.max(0, Number(manualOutstandingMap[card.id] ?? card.manualOutstanding ?? 0) || 0);
-    // The card's single next upcoming due date relative to today (so we show live statement balance once, not on far-future months)
-    const nextDuePeriodVal = dueDay >= todayD
+    // Determine which SINGLE upcoming due date should receive the card's live manualOutstanding:
+    // Start at the first due date >= today; if that statement is already paid after its billing date,
+    // the live unbilled outstanding belongs to the NEXT statement's due date (e.g. Axis paid in Dec -> Feb 1).
+    let targetManualPeriodVal = dueDay >= todayD
       ? (todayY * 12 + todayM)
       : (todayY * 12 + todayM + 1);
-    const isNextUpcomingDue = viewPeriodVal === nextDuePeriodVal;
+    const targetY = Math.floor(targetManualPeriodVal / 12);
+    const targetM = targetManualPeriodVal % 12;
+    const { endYmd: targetStmtEndYmd } = getCycleDates(targetY, targetM);
+    const hasPaidTargetStatement = transactionsList.some(t => {
+      if (!t.date || !isBillPaymentTx(t)) return false;
+      if (!matchesThisCard(t)) return false;
+      const tDate = String(t.date).slice(0, 10);
+      return tDate > targetStmtEndYmd && tDate <= todayYmd;
+    });
+    if (hasPaidTargetStatement) {
+      targetManualPeriodVal += 1;
+    }
+
+    const manualOut = Math.max(0, Number(manualOutstandingMap[card.id] ?? card.manualOutstanding ?? 0) || 0);
+    const isTargetManualDue = viewPeriodVal === targetManualPeriodVal;
 
     let cardDueAmount = 0;
-    const historicalUnpaid = Math.max(0, spendUpToMonth - paidUpToMonth);
+    const historicalUnpaid = Math.max(0, spendUpToCycle - paidUpToDue);
 
-    if (isNextUpcomingDue && manualOut > 0) {
+    if (hasPaidThisStatement) {
+      // Statement for this due date is already paid -> ₹0 due
+      cardDueAmount = 0;
+    } else if (isTargetManualDue && manualOut > 0) {
       cardDueAmount = manualOut;
       const breakdownChargesTotal = cardBreakdown
         .filter(item => item.kind !== 'payment')
@@ -525,12 +552,14 @@ const computeDuesForMonth = (
       }
     } else if (isPastMonth) {
       const liveCurrentOutstanding = Math.max(0, totalAllTimeSpends - totalAllTimePayments);
-      cardDueAmount = (liveCurrentOutstanding === 0 ? monthSpend : historicalUnpaid) + linkedLoanEmisInMonth;
+      cardDueAmount = (liveCurrentOutstanding === 0 ? cycleSpend : historicalUnpaid) + linkedLoanEmisInCycle;
     } else if (isViewingCurrentMonth) {
       const liveOutstanding = Math.max(0, totalAllTimeSpends - totalAllTimePayments);
-      cardDueAmount = Math.max(0, liveOutstanding + linkedLoanEmisInMonth);
+      cardDueAmount = hasPaidTargetStatement && viewPeriodVal < targetManualPeriodVal
+        ? 0
+        : Math.max(0, liveOutstanding + linkedLoanEmisInCycle);
     } else {
-      cardDueAmount = monthSpend + linkedLoanEmisInMonth;
+      cardDueAmount = cycleSpend + linkedLoanEmisInCycle;
     }
 
     // Show every credit card due date & amount — including ₹0 when nothing is due
