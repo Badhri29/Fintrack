@@ -138,11 +138,9 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
         );
       };
 
-      // Check the upcoming due date window: first due >= today (e.g. Dec 30 for OneCard, Jan 4 for SWYP, Jan 1 for Axis)
-      const nextPeriodVal = dueDay >= currentDay
-        ? (currentYear * 12 + currentMonth)
-        : (currentYear * 12 + currentMonth + 1);
-      const dueCandidates = [nextPeriodVal, nextPeriodVal + 1];
+      // Strictly check ONLY the current month's due date (never upcoming months)
+      const curPeriodVal = currentYear * 12 + currentMonth;
+      const dueCandidates = [curPeriodVal];
 
       for (const pv of dueCandidates) {
         const dy = Math.floor(pv / 12);
