@@ -1539,8 +1539,141 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
 
   if (loading && transactions.length === 0) {
     return (
-      <main style={{ padding: '40px 32px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-        Loading dashboard & budget tracking metrics...
+      <main
+        className="fintrack-page-container"
+        style={{
+          minHeight: 'calc(100vh - 140px)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 24,
+          padding: '28px 24px',
+          boxSizing: 'border-box'
+        }}
+      >
+        <style>{`
+          @keyframes ftDashSpin {
+            to { transform: rotate(360deg); }
+          }
+          @keyframes ftDashSpinRev {
+            to { transform: rotate(-360deg); }
+          }
+          @keyframes ftDashPulse {
+            0%, 100% { opacity: 0.55; transform: scale(0.96); }
+            50% { opacity: 1; transform: scale(1.04); }
+          }
+          @keyframes ftDashBar {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(250%); }
+          }
+          @keyframes ftSkeletonShimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+          }
+          .ft-dash-skel {
+            border-radius: 14px;
+            background: ${isLight
+              ? 'linear-gradient(90deg, rgba(226,232,240,0.65) 25%, rgba(241,245,249,0.95) 50%, rgba(226,232,240,0.65) 75%)'
+              : 'linear-gradient(90deg, rgba(30,41,59,0.55) 25%, rgba(51,65,85,0.7) 50%, rgba(30,41,59,0.55) 75%)'};
+            background-size: 200% 100%;
+            animation: ftSkeletonShimmer 1.6s ease-in-out infinite;
+            border: 1px solid var(--border-color);
+          }
+        `}</style>
+
+        {/* Centered Animated Brand Loader */}
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 16,
+            padding: '28px 16px 12px'
+          }}
+        >
+          <div style={{ position: 'relative', width: 68, height: 68, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                borderRadius: '50%',
+                border: '2.5px solid transparent',
+                borderTopColor: '#6366F1',
+                borderRightColor: '#3B82F6',
+                animation: 'ftDashSpin 1.1s linear infinite'
+              }}
+            />
+            <div
+              style={{
+                position: 'absolute',
+                inset: 8,
+                borderRadius: '50%',
+                border: '2px solid transparent',
+                borderBottomColor: '#10B981',
+                borderLeftColor: '#8B5CF6',
+                animation: 'ftDashSpinRev 1.5s linear infinite'
+              }}
+            />
+            <div
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 10,
+                background: 'linear-gradient(135deg, #6366F1 0%, #3B82F6 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#FFFFFF',
+                boxShadow: '0 6px 18px rgba(99, 102, 241, 0.45)',
+                animation: 'ftDashPulse 1.8s ease-in-out infinite'
+              }}
+            >
+              <CreditCard size={18} />
+            </div>
+          </div>
+
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
+              Syncing your financial overview
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+              Loading live balances, billing cycles, loans &amp; budgets...
+            </div>
+          </div>
+
+          {/* Smooth Indeterminate Progress Track */}
+          <div
+            style={{
+              width: 240,
+              maxWidth: '80vw',
+              height: 4,
+              borderRadius: 999,
+              background: isLight ? 'rgba(99,102,241,0.14)' : 'rgba(99,102,241,0.2)',
+              overflow: 'hidden',
+              position: 'relative'
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                width: '40%',
+                borderRadius: 999,
+                background: 'linear-gradient(90deg, #6366F1, #3B82F6, #10B981)',
+                animation: 'ftDashBar 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite'
+              }}
+            />
+          </div>
+        </div>
+
+        {/* Modern Skeleton Preview Grid */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+          {[0, 1, 2, 3].map(i => (
+            <div key={i} className="ft-dash-skel" style={{ height: 104, animationDelay: `${i * 0.12}s` }} />
+          ))}
+        </div>
+        <div className="ft-dash-skel" style={{ height: 220, animationDelay: '0.25s' }} />
       </main>
     );
   }
