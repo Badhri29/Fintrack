@@ -360,6 +360,21 @@ export const CreditCardsView: React.FC = () => {
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [expandedBreakdownCatKey, setExpandedBreakdownCatKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onFocusCard = (e: any) => {
+      const targetId = e?.detail?.cardId;
+      if (!targetId) return;
+      setSelectedCardId(targetId);
+      setExpandedCardId(targetId);
+      setTimeout(() => {
+        const el = document.querySelector(`[data-credit-card-id="${targetId}"]`) as HTMLElement | null;
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 80);
+    };
+    window.addEventListener('fintrack-focus-credit-card', onFocusCard);
+    return () => window.removeEventListener('fintrack-focus-credit-card', onFocusCard);
+  }, []);
   const hoverTimeoutRef = useRef<any>(null);
 
   const handleCardMouseEnter = (cardId: string) => {

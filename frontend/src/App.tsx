@@ -453,6 +453,11 @@ function AppContent() {
         onNavigateToTab={(tab, detailId) => {
           setActiveTab(tab);
           if (tab === 'Loans & EMI' && detailId) setSelectedLoanIdForView(detailId);
+          if (tab === 'Credit Cards' && detailId) {
+            setTimeout(() => {
+              window.dispatchEvent(new CustomEvent('fintrack-focus-credit-card', { detail: { cardId: detailId } }));
+            }, 120);
+          }
         }}
       />
 

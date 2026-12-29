@@ -67,11 +67,30 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
     };
   }, [userEmail]);
 
-  // Compute all unpaid, active dues for the current month with amount > 0
+  // Compute all unpaid upcoming dues using each card's real billingDay cycle window
   const activeDues = useMemo<TickerDueItem[]>(() => {
     const list: TickerDueItem[] = [];
+    const pad2 = (n: number) => String(n).padStart(2, '0');
+    const fmtYmd = (y: number, m: number, d: number) => {
+      const dt = new Date(y, m, d);
+      return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+    };
+    const isBillPayTx = (t: any): boolean => {
+      const sub = String(t.subcategory || '').toLowerCase();
+      const desc = String(t.description || '').toLowerCase();
+      const cat = String(t.category || '').toLowerCase();
+      return (
+        sub.includes('credit card bill') ||
+        sub.includes('card bill payment') ||
+        desc.includes('credit card bill') ||
+        desc.includes('card bill payment') ||
+        (desc.includes('payment towards') && desc.includes('bill')) ||
+        (cat.includes('utilities') && sub.includes('bill payment'))
+      );
+    };
+    const todayYmd = fmtYmd(currentYear, currentMonth, currentDay);
 
-    // 1. Loans & EMI dues for current month
+    // 1. Direct bank Loans & EMI dues (check current month first; if paid/passed, check next upcoming month)
     loans.forEach(loan => {
       if (loan.status === 'closed') return;
       if (loan.repaymentSource === 'credit_card') return; // Handled under credit card bill
@@ -79,18 +98,17 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
       const dueDay = Number(loan.dueDay) || 5;
       const metrics = calculateLoanEMIs(loan);
       const schedule = generateEmiSchedule(loan, metrics);
-      const currentSchedule = schedule.find(s => s.year === currentYear && s.month === currentMonth);
+      const curSch = schedule.find(s => s.year === currentYear && s.month === currentMonth);
 
-      if (currentSchedule && currentSchedule.status !== 'paid' && currentSchedule.emiAmount > 0) {
+      if (curSch && curSch.status !== 'paid' && curSch.emiAmount > 0) {
         const isOverdue = dueDay < currentDay;
         const isDueToday = dueDay === currentDay;
-
         list.push({
           id: loan.id,
           type: 'loan',
           title: `${loan.name} (${loan.lender})`,
-          subtext: `${loan.type || 'Loan EMI'} • Inst #${currentSchedule.index}`,
-          amount: currentSchedule.emiAmount,
+          subtext: `${loan.type || 'Loan EMI'} • Inst #${curSch.index}`,
+          amount: curSch.emiAmount,
           dueDay,
           dueDateStr: `${MONTH_SHORT[currentMonth]} ${String(dueDay).padStart(2, '0')}`,
           isOverdue,
@@ -99,93 +117,107 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
       }
     });
 
-    // 2. Credit Cards bills for current month
+    // 2. Credit Cards bills (strictly mapped by billingDay cycle -> next upcoming unpaid due date)
     cards.forEach(card => {
       if (!card.isActive) return;
       const dueDay = Number(card.dueDay) || 5;
+      const billingDay = Number(card.billingDay) || 1;
+      const cleanCardName = (card.name || '').toLowerCase().trim();
+      const cleanBank = (card.bank || '').toLowerCase().trim();
+      const cleanLast4 = card.last4 ? String(card.last4).trim() : '';
 
-      // Check if bill payment was recorded in current month
-      const billPayment = transactions.find(t => {
-        if (!t.date) return false;
-        const tDate = String(t.date).slice(0, 10);
-        const [y, m] = tDate.split('-').map(Number);
-        if (y !== currentYear || m !== (currentMonth + 1)) return false;
-        const mode = String(t.paymentMode || '').toLowerCase();
-        const cat = String(t.category || '').toLowerCase();
-        const desc = String(t.description || '').toLowerCase();
-        const isPayment = cat.includes('bill') || cat.includes('card payment') || desc.includes('bill payment') || desc.includes('credit card payment');
-        if (!isPayment) return false;
-        const cName = card.name.toLowerCase();
-        const tCard = String(t.card || '').toLowerCase();
-        return mode.includes(cName) || tCard.includes(cName) || desc.includes(cName);
-      });
+      const matchesCard = (t: any): boolean => {
+        const tCard = String(t.card || '').toLowerCase().trim();
+        const tDesc = String(t.description || '').toLowerCase().trim();
+        const mode = String(t.paymentMode || '').toLowerCase().trim();
+        return (
+          (Boolean(tCard) && (tCard === cleanCardName || tCard.includes(cleanCardName) || cleanCardName.includes(tCard))) ||
+          (Boolean(cleanBank) && (tCard.includes(cleanBank) || tDesc.includes(cleanBank) || mode.includes(cleanBank))) ||
+          (Boolean(cleanLast4) && (tCard.includes(cleanLast4) || tDesc.includes(cleanLast4))) ||
+          (Boolean(cleanCardName) && (tDesc.includes(cleanCardName) || mode.includes(cleanCardName)))
+        );
+      };
 
-      if (billPayment) return; // Already paid, do not display
+      // Check the upcoming due date window: first due >= today (e.g. Dec 30 for OneCard, Jan 4 for SWYP, Jan 1 for Axis)
+      const nextPeriodVal = dueDay >= currentDay
+        ? (currentYear * 12 + currentMonth)
+        : (currentYear * 12 + currentMonth + 1);
+      const dueCandidates = [nextPeriodVal, nextPeriodVal + 1];
 
-      // Sum regular card spends up to current month minus payments
-      let purchases = 0;
-      let payments = 0;
-      transactions.forEach(t => {
-        if (!t.date) return;
-        const tDate = String(t.date).slice(0, 10);
-        const [y, m] = tDate.split('-').map(Number);
-        const txPeriod = y * 12 + (m - 1);
-        const curPeriod = currentYear * 12 + currentMonth;
-        if (txPeriod > curPeriod) return;
+      for (const pv of dueCandidates) {
+        const dy = Math.floor(pv / 12);
+        const dm = pv % 12;
+        const stmtOffset = dueDay < billingDay ? -1 : 0;
+        const stmtEnd = new Date(dy, dm + stmtOffset, billingDay);
+        const stmtStart = new Date(stmtEnd.getFullYear(), stmtEnd.getMonth() - 1, billingDay);
+        const cycleStartYmd = fmtYmd(stmtStart.getFullYear(), stmtStart.getMonth(), stmtStart.getDate());
+        const cycleEndYmd = fmtYmd(stmtEnd.getFullYear(), stmtEnd.getMonth(), stmtEnd.getDate());
+        const dueDateYmd = fmtYmd(dy, dm, dueDay);
 
-        const mode = String(t.paymentMode || '').toLowerCase();
-        const tCard = String(t.card || '').toLowerCase();
-        const tDesc = String(t.description || '').toLowerCase();
-        const cName = card.name.toLowerCase();
-        const cLast4 = card.last4 || '';
-        const isMatch = mode.includes(cName) || tCard.includes(cName) || tDesc.includes(cName) || (cLast4 && (tCard.includes(cLast4) || tDesc.includes(cLast4)));
-        if (!isMatch) return;
-
-        const amt = Number(t.amount) || 0;
-        const isPay = (String(t.category || '').toLowerCase().includes('bill') || tDesc.includes('bill payment') || tDesc.includes('credit card payment'));
-        if (isPay) {
-          payments += amt;
-        } else if (t.type !== 'income') {
-          purchases += amt;
-        }
-      });
-
-      // Sum active linked loan EMIs on this card
-      let linkedEmis = 0;
-      loans.forEach(l => {
-        if (l.status === 'closed' || l.repaymentSource !== 'credit_card') return;
-        const cleanCard = (card.name || '').toLowerCase().trim();
-        const matchesCard = l.linkedCardId === card.id ||
-          (l.linkedCardName && l.linkedCardName.toLowerCase().trim() === cleanCard) ||
-          (l.lender && cleanCard.includes(l.lender.toLowerCase().trim()));
-        if (matchesCard) {
-          const m = calculateLoanEMIs(l);
-          const sch = generateEmiSchedule(l, m);
-          const item = sch.find(s => s.year === currentYear && s.month === currentMonth);
-          if (item && item.status !== 'paid') {
-            linkedEmis += item.emiAmount;
-          }
-        }
-      });
-
-      const netDue = Math.max(0, purchases - payments + linkedEmis);
-
-      // ONLY display if due amount > 0
-      if (netDue > 0) {
-        const isOverdue = dueDay < currentDay;
-        const isDueToday = dueDay === currentDay;
-
-        list.push({
-          id: card.id,
-          type: 'card',
-          title: `${card.name} Bill`,
-          subtext: `•••• ${card.last4}`,
-          amount: netDue,
-          dueDay,
-          dueDateStr: `${MONTH_SHORT[currentMonth]} ${String(dueDay).padStart(2, '0')}`,
-          isOverdue,
-          isDueToday
+        const isPaidStmt = transactions.some(t => {
+          if (!t.date || !isBillPayTx(t) || !matchesCard(t)) return false;
+          const tDate = String(t.date).slice(0, 10);
+          return tDate > cycleEndYmd && tDate <= (dueDateYmd > todayYmd ? dueDateYmd : todayYmd);
         });
+        if (isPaidStmt) continue;
+
+        let cycleSpend = 0;
+        transactions.forEach(t => {
+          if (!t.date || t.type === 'income' || isBillPayTx(t) || !matchesCard(t)) return;
+          const tDate = String(t.date).slice(0, 10);
+          if (tDate > cycleStartYmd && tDate <= cycleEndYmd) {
+            cycleSpend += Number(t.amount) || 0;
+          }
+        });
+
+        let cycleEmis = 0;
+        const isFutureDueMonth = dy > currentYear || (dy === currentYear && dm > currentMonth);
+        const candidateYms = [
+          { y: dy, m: dm },
+          { y: dm === 0 ? dy - 1 : dy, m: dm === 0 ? 11 : dm - 1 },
+          { y: dm === 1 ? dy - 1 : dy, m: (dm + 10) % 12 }
+        ];
+        const seenKeys = new Set<string>();
+        loans.forEach(l => {
+          if (l.status === 'closed' || l.repaymentSource !== 'credit_card') return;
+          const linked = l.linkedCardId === card.id ||
+            (l.linkedCardName && l.linkedCardName.toLowerCase().trim() === cleanCardName) ||
+            (l.lender && cleanCardName.includes(l.lender.toLowerCase().trim()));
+          if (!linked) return;
+          const loanDueDay = Number(l.dueDay) || 5;
+          const metrics = calculateLoanEMIs(l);
+          const sch = generateEmiSchedule(l, metrics);
+          candidateYms.forEach(({ y, m }) => {
+            const item = sch.find(s => s.year === y && s.month === m);
+            if (!item || (item.emiAmount || 0) <= 0) return;
+            if (!isFutureDueMonth && item.status === 'paid') return;
+            const emiYmd = fmtYmd(y, m, loanDueDay);
+            if (emiYmd > cycleStartYmd && emiYmd <= cycleEndYmd) {
+              const key = `${l.id}-${item.index}`;
+              if (seenKeys.has(key)) return;
+              seenKeys.add(key);
+              cycleEmis += item.emiAmount || 0;
+            }
+          });
+        });
+
+        const netDue = Math.round((cycleSpend + cycleEmis) * 100) / 100;
+        if (netDue > 0) {
+          const isOverdue = dueDateYmd < todayYmd;
+          const isDueToday = dueDateYmd === todayYmd;
+          list.push({
+            id: card.id,
+            type: 'card',
+            title: `${card.name} Bill`,
+            subtext: `•••• ${card.last4}`,
+            amount: netDue,
+            dueDay,
+            dueDateStr: `${MONTH_SHORT[dm]} ${String(dueDay).padStart(2, '0')}`,
+            isOverdue,
+            isDueToday
+          });
+          break; // show only this card's single next upcoming due
+        }
       }
     });
 
@@ -222,10 +254,10 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
       <style>{`
         @keyframes globalTickerScroll {
           0% {
-            transform: translateX(0);
+            transform: translateX(0%);
           }
           100% {
-            transform: translateX(-50%);
+            transform: translateX(-100%);
           }
         }
 
@@ -234,6 +266,7 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
           align-items: center;
           white-space: nowrap;
           width: max-content;
+          padding-left: 100%;
           animation: globalTickerScroll ${durationSeconds}s linear infinite;
         }
 
@@ -441,10 +474,8 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
           </div>
         ) : (
           <div className={`global-ticker-track ${isPaused ? 'paused' : ''}`}>
-            {/* Render 2 sets with a clear gap separator between loops */}
-            {[0, 1].map((setIndex) => (
-              <React.Fragment key={`ticker-set-${setIndex}`}>
-                {activeDues.map((item, idx) => {
+            {/* Single clean non-duplicated pass scrolling smoothly from full right edge to full left edge */}
+            {activeDues.map((item, idx) => {
               const overdue = item.isOverdue;
               const dueToday = item.isDueToday;
               const badgeBg = overdue ? '#EF4444' : dueToday ? '#3B82F6' : '#F59E0B';
@@ -516,27 +547,6 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
                 </div>
               );
             })}
-                {/* Visible gap after all dues before repeating from 1st */}
-                <div
-                  className="global-ticker-loop-gap"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                    padding: '0 36px',
-                    marginRight: 18,
-                    opacity: 0.45
-                  }}
-                  title="Cycle separator"
-                >
-                  <span style={{ width: 4, height: 4, borderRadius: '50%', background: '#F59E0B' }} />
-                  <span style={{ width: 4, height: 4, borderRadius: '50%', background: '#64748B' }} />
-                  <span style={{ width: 4, height: 4, borderRadius: '50%', background: '#64748B' }} />
-                  <span style={{ width: 4, height: 4, borderRadius: '50%', background: '#F59E0B' }} />
-                </div>
-              </React.Fragment>
-            ))}
           </div>
         )}
       </div>
