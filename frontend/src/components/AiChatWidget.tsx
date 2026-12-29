@@ -563,7 +563,7 @@ export const AiChatWidget: React.FC = () => {
         position: 'fixed',
         ...(widgetPos
           ? { left: widgetPos.x, top: widgetPos.y }
-          : { right: 22, bottom: 22 }),
+          : { right: open ? 22 : -14, bottom: open ? 22 : 28 }),
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'flex-end',
@@ -572,6 +572,21 @@ export const AiChatWidget: React.FC = () => {
         userSelect: isDragging ? 'none' : 'auto'
       }}
     >
+      <style>{`
+        @keyframes ftRoboPeek {
+          0%, 100% { transform: translateX(0px) rotate(-3deg); }
+          50% { transform: translateX(-7px) rotate(-8deg); }
+        }
+        .ft-ai-peek-btn {
+          animation: ftRoboPeek 3.4s ease-in-out infinite;
+          transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
+        }
+        .ft-ai-peek-btn:hover {
+          animation-play-state: paused;
+          transform: translateX(-14px) scale(1.09) rotate(-4deg) !important;
+          filter: drop-shadow(0 12px 24px rgba(56, 189, 248, 0.45)) !important;
+        }
+      `}</style>
       {/* Chat Panel (Moves together with floating button as one unit) */}
       {open && (
         <div
@@ -979,36 +994,76 @@ export const AiChatWidget: React.FC = () => {
         </div>
       )}
 
-      {/* Floating Circular Robot Button (Always moves together with chat panel) */}
-      <button
-        type="button"
-        onPointerDown={e => startUnifiedDrag(e, true)}
-        onPointerMove={moveUnifiedDrag}
-        onPointerUp={endUnifiedDrag}
-        onPointerCancel={endUnifiedDrag}
-        title="FinTrack AI Assistant (drag to move)"
-        aria-label="Open FinTrack AI chat"
-        style={{
-          width: 56,
-          height: 56,
-          borderRadius: '50%',
-          border: '2px solid rgba(255, 255, 255, 0.25)',
-          background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
-          color: '#FFFFFF',
-          boxShadow: '0 10px 28px rgba(79, 70, 229, 0.45)',
-          cursor: isDragging ? 'grabbing' : 'grab',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexShrink: 0,
-          touchAction: 'none',
-          transition: 'transform 0.18s ease, box-shadow 0.18s ease'
-        }}
-        onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.07)'; }}
-        onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; }}
-      >
-        {open ? <X size={24} /> : <Bot size={26} />}
-      </button>
+      {/* Peeking 3D Robot Mascot when closed / Close button when open (Always moves together with chat panel) */}
+      {open ? (
+        <button
+          type="button"
+          onPointerDown={e => startUnifiedDrag(e, true)}
+          onPointerMove={moveUnifiedDrag}
+          onPointerUp={endUnifiedDrag}
+          onPointerCancel={endUnifiedDrag}
+          title="Close or drag FinTrack AI"
+          aria-label="Close FinTrack AI chat"
+          style={{
+            width: 52,
+            height: 52,
+            borderRadius: '50%',
+            border: '2px solid rgba(255, 255, 255, 0.25)',
+            background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+            color: '#FFFFFF',
+            boxShadow: '0 10px 28px rgba(79, 70, 229, 0.45)',
+            cursor: isDragging ? 'grabbing' : 'grab',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            touchAction: 'none',
+            transition: 'transform 0.18s ease, box-shadow 0.18s ease'
+          }}
+          onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.07)'; }}
+          onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; }}
+        >
+          <X size={23} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="ft-ai-peek-btn"
+          onPointerDown={e => startUnifiedDrag(e, true)}
+          onPointerMove={moveUnifiedDrag}
+          onPointerUp={endUnifiedDrag}
+          onPointerCancel={endUnifiedDrag}
+          title="FinTrack AI — Click to chat or drag to move"
+          aria-label="Open FinTrack AI chat"
+          style={{
+            width: 82,
+            height: 82,
+            padding: 0,
+            border: 'none',
+            background: 'transparent',
+            cursor: isDragging ? 'grabbing' : 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            touchAction: 'none',
+            filter: 'drop-shadow(0 8px 16px rgba(15, 23, 42, 0.32))'
+          }}
+        >
+          <img
+            src="/fintrack-ai-mascot.png"
+            alt="FinTrack AI"
+            draggable={false}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'contain',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}
+          />
+        </button>
+      )}
     </div>
   );
 };
