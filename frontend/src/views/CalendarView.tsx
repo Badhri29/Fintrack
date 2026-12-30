@@ -461,17 +461,23 @@ export const computeDuesForMonth = (
       const tDate = String(t.date).slice(0, 10);
       const amt = Number(t.amount) || 0;
       const isPayment = isBillPaymentTx(t);
+      const tModeLow = String(t.paymentMode || '').toLowerCase().trim();
+      const isCardSwipe =
+        tModeLow === 'credit' ||
+        tModeLow.includes('credit') ||
+        tModeLow.startsWith('cc_') ||
+        Boolean(t.card && String(t.card).trim());
 
       if (isPayment) {
         totalAllTimePayments += amt;
         if (tDate <= dueDateYmd) paidUpToDue += amt;
-      } else if (t.type !== 'income') {
+      } else if (t.type !== 'income' && isCardSwipe) {
         totalAllTimeSpends += amt;
         if (tDate <= cycleEndYmd) spendUpToCycle += amt;
       }
 
       // Include spends/EMIs strictly by billing cycle window: (cycleStart, cycleEnd]
-      if (!isPayment && t.type !== 'income' && tDate > cycleStartYmd && tDate <= cycleEndYmd) {
+      if (!isPayment && t.type !== 'income' && isCardSwipe && tDate > cycleStartYmd && tDate <= cycleEndYmd) {
         cycleSpend += amt;
         cardBreakdown.push({
           id: `tx-${t.id || Math.random()}`,
