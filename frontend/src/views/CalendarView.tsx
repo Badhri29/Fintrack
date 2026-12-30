@@ -329,17 +329,20 @@ export const getPlannedTransactionsForMonth = (
           }
 
           let day = NaN;
-          const mpm = Number(t.monthPaymentModes?.[monthIdx]);
-          if (!isNaN(mpm) && mpm >= 1 && mpm <= 31) {
-            day = mpm;
-          } else {
-            const pmNum = Number(t.paymentMode);
-            if (!isNaN(pmNum) && pmNum >= 1 && pmNum <= 31) {
-              day = pmNum;
-            } else if (t.date) {
-              const dateDay = Number(String(t.date).slice(8, 10));
-              if (!isNaN(dateDay) && dateDay >= 1 && dateDay <= 31) {
-                day = dateDay;
+          if (t.date) {
+            const dateDay = Number(String(t.date).slice(8, 10));
+            if (!isNaN(dateDay) && dateDay >= 1 && dateDay <= 31) {
+              day = dateDay;
+            }
+          }
+          if (isNaN(day)) {
+            const mpm = Number(t.monthPaymentModes?.[monthIdx]);
+            if (!isNaN(mpm) && mpm >= 1 && mpm <= 31) {
+              day = mpm;
+            } else {
+              const pmNum = Number(t.paymentMode);
+              if (!isNaN(pmNum) && pmNum >= 1 && pmNum <= 31) {
+                day = pmNum;
               }
             }
           }

@@ -1987,13 +1987,17 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
       }
     }
 
+    const resolvedDate = draft.date || `${selectedYear}-01-01`;
+    const resolvedDayStr = String(parseTransactionDate(resolvedDate)?.day || Number(resolvedDate.slice(8, 10)) || 1).padStart(2, '0');
     const nextTransaction: TransactionDetail = {
       ...draft,
       name: draft.name.trim() || 'Transaction',
-      date: draft.date || `${selectedYear}-01-01`,
+      date: resolvedDate,
       type: foundSection,
       category: foundCategoryName,
       subcategory: subcategory.name,
+      paymentMode: mode === 'budget' ? resolvedDayStr : draft.paymentMode,
+      monthPaymentModes: mode === 'budget' ? new Array(12).fill(resolvedDayStr) : draft.monthPaymentModes,
     };
 
     const cleanKey = subcategory.id.startsWith('sub:') ? subcategory.id : `sub:${subcategory.id}`;
