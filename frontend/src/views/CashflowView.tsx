@@ -73,7 +73,7 @@ interface TimelineEvent {
   subtitle: string;
   flow: 'inflow' | 'outflow';
   amount: number;
-  source: 'card' | 'loan' | 'planned_income' | 'planned_expense' | 'custom';
+  source: 'card' | 'loan' | 'planned_income' | 'planned_expense' | 'borrower_reimbursement' | 'custom';
   isOverdue?: boolean;
   excluded: boolean;
   breakdown?: { label: string; amount: number; sublabel?: string }[];
@@ -386,6 +386,100 @@ export const CashflowView: React.FC = () => {
         }
       });
     });
+
+    // 1b. Borrower Reimbursements for 'Not My Loan' (e.g. Kiruba pays 1 day before Credit Card / Loan due date in CashflowView)
+    const fmtYmd = (y: number, m: number, d: number) =>
+      `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+    allLinkedCardLoanSchedules.forEach(({ loan, dueDay: loanDueDay, scheduleMap }) => {
+      const isProxy = Boolean(loan.isForSomeoneElse || loan.includeInNetWorth === false);
+      if (!isProxy) return;
+
+      const linkedCard = cards.find(c =>
+        (loan.linkedCardId && c.id === loan.linkedCardId) ||
+        (loan.linkedCardName && c.name.toLowerCase().trim() === loan.linkedCardName.toLowerCase().trim())
+      );
+      if (!linkedCard) return;
+
+      const cardDueEvt = cardDueEventsByCardId.get(linkedCard.id);
+      if (!cardDueEvt) return; // Card bill already paid or ₹0
+
+      const cBillingDay = Number(linkedCard.billingDay) || 1;
+      const cDueDay = Number(linkedCard.dueDay) || 5;
+      const stmtOffset = cDueDay < cBillingDay ? -1 : 0;
+      const stmtEnd = new Date(yr, mo + stmtOffset, cBillingDay);
+      const stmtStart = new Date(stmtEnd.getFullYear(), stmtEnd.getMonth() - 1, cBillingDay);
+      const cycleStartYmd = fmtYmd(stmtStart.getFullYear(), stmtStart.getMonth(), stmtStart.getDate());
+      const cycleEndYmd = fmtYmd(stmtEnd.getFullYear(), stmtEnd.getMonth(), stmtEnd.getDate());
+
+      scheduleMap.forEach((item, ymKey) => {
+        if (item.emiAmount <= 0) return;
+        const [ey, em] = ymKey.split('-').map(Number);
+        const emiDateYmd = fmtYmd(ey, em, loanDueDay);
+        if (emiDateYmd <= cycleStartYmd || emiDateYmd > cycleEndYmd) return;
+
+        const alreadyReceived = Array.isArray(loan.receivedScheduleIndices) && loan.receivedScheduleIndices.includes(item.index);
+        if (alreadyReceived) return;
+
+        const partialRec = Number(loan.partialReceivedMap?.[item.index]) || 0;
+        const netExpected = Math.round(Math.max(0, item.emiAmount - partialRec) * 100) / 100;
+        if (netExpected <= 0) return;
+
+        let reimburseDay = Math.max(1, cardDueEvt.day - 1);
+        if (isCurMo && startFromToday && reimburseDay < todayDay) {
+          reimburseDay = todayDay;
+        }
+
+        const borrowerLabel = (loan.borrowerName && loan.borrowerName.trim()) ? loan.borrowerName.trim() : loan.name;
+        const evtId = `borrower-cc-${loan.id}-${yr}-${mo}-${item.index}`;
+        events.push({
+          id: evtId,
+          day: reimburseDay,
+          dateLabel: `${String(reimburseDay).padStart(2, '0')} ${MONTH_SHORT[mo]}`,
+          title: borrowerLabel,
+          subtitle: `Payment for ${loan.name} → ${linkedCard.name} bill (Due ${ordinal(cDueDay)})`,
+          flow: 'inflow',
+          amount: netExpected,
+          source: 'borrower_reimbursement',
+          excluded: excludedSet.has(evtId)
+        });
+      });
+    });
+
+    if (!onlyMyLoans) {
+      precomputedLoanSchedules.forEach(({ loan, dueDay: loanDueDay, scheduleMap }) => {
+        const isProxy = Boolean(loan.isForSomeoneElse || loan.includeInNetWorth === false);
+        if (!isProxy) return;
+        const monthItem = scheduleMap.get(`${yr}-${mo}`);
+        if (!monthItem || monthItem.status === 'paid' || monthItem.emiAmount <= 0) return;
+
+        const alreadyReceived = Array.isArray(loan.receivedScheduleIndices) && loan.receivedScheduleIndices.includes(monthItem.index);
+        if (alreadyReceived) return;
+
+        const partialRec = Number(loan.partialReceivedMap?.[monthItem.index]) || 0;
+        const netExpected = Math.round(Math.max(0, monthItem.emiAmount - partialRec) * 100) / 100;
+        if (netExpected <= 0) return;
+
+        let reimburseDay = Math.max(1, Math.min(daysInMo, loanDueDay) - 1);
+        if (isCurMo && startFromToday && reimburseDay < todayDay) {
+          reimburseDay = todayDay;
+        }
+
+        const borrowerLabel = (loan.borrowerName && loan.borrowerName.trim()) ? loan.borrowerName.trim() : loan.name;
+        const evtId = `borrower-loan-${loan.id}-${yr}-${mo}-${monthItem.index}`;
+        events.push({
+          id: evtId,
+          day: reimburseDay,
+          dateLabel: `${String(reimburseDay).padStart(2, '0')} ${MONTH_SHORT[mo]}`,
+          title: borrowerLabel,
+          subtitle: `Payment for ${loan.name} (EMI Due ${ordinal(loanDueDay)})`,
+          flow: 'inflow',
+          amount: netExpected,
+          source: 'borrower_reimbursement',
+          excluded: excludedSet.has(evtId)
+        });
+      });
+    }
 
     // 2. Planned Inflows & Planned Outflows from Budget Planner
     if (includePlannedItems) {
@@ -2082,7 +2176,9 @@ export const CashflowView: React.FC = () => {
                             ? { text: 'Expected Income', bg: 'rgba(16, 185, 129, 0.14)', color: '#10B981' }
                             : step.source === 'planned_expense'
                               ? { text: 'Planned Spend', bg: 'rgba(59, 130, 246, 0.14)', color: '#3B82F6' }
-                              : { text: 'Custom Flow', bg: 'rgba(148, 163, 184, 0.16)', color: 'var(--text-secondary)' };
+                              : step.source === 'borrower_reimbursement'
+                                ? { text: 'Borrower Inflow', bg: 'rgba(20, 184, 166, 0.16)', color: '#14B8A6' }
+                                : { text: 'Custom Flow', bg: 'rgba(148, 163, 184, 0.16)', color: 'var(--text-secondary)' };
 
                     const rowNegBg = !step.excluded && step.isShortfall
                       ? (isLight ? 'rgba(239, 68, 68, 0.05)' : 'rgba(239, 68, 68, 0.09)')
