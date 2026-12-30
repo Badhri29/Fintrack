@@ -31,9 +31,12 @@ import {
   Smartphone,
   Copy,
   Key,
-  Check
+  Check,
+  Mic,
+  Square
 } from 'lucide-react';
 import { playNotificationChime, NOTIFICATION_SOUNDS, getActiveSoundTone, setActiveSoundTone } from '../services/soundService';
+import { aiVoiceService, GEMINI_PRESET_VOICES, type CustomSavedVoice } from '../services/aiVoiceService';
 import { useAuth } from '../context/AuthContext';
 import { useTheme, type ThemeMode } from '../context/ThemeContext';
 import { currencyService, SUPPORTED_CURRENCIES } from '../services/currencyService';
@@ -132,8 +135,167 @@ export const SettingsView: React.FC = () => {
     { id: 'security', title: 'Security & Password', subtitle: 'Update account password safely', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.14)', icon: <Lock size={17} /> },
     { id: 'resets', title: 'Section Resets', subtitle: 'Reset budgets, ledger or full app', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.14)', icon: <RotateCcw size={17} /> },
     { id: 'sms', title: 'SMS Auto-Track', subtitle: 'iOS / Android webhook automation', color: '#22C55E', bg: 'rgba(34, 197, 94, 0.14)', icon: <Smartphone size={17} /> },
-    { id: 'subscription', title: 'Subscription & Plans', subtitle: 'View quotas & upgrade packages', color: '#A855F7', bg: 'rgba(168, 85, 247, 0.14)', icon: <Shield size={17} /> }
+    { id: 'subscription', title: 'Subscription & Plans', subtitle: 'View quotas & upgrade packages', color: '#A855F7', bg: 'rgba(168, 85, 247, 0.14)', icon: <Shield size={17} /> },
+    { id: 'ai_voice', title: 'AI Voice & Cloning', subtitle: 'Natural Gemini TTS & custom voice cloning', color: '#6366F1', bg: 'rgba(99, 102, 241, 0.14)', icon: <Mic size={17} /> },
+    { id: 'email_sync', title: 'Email Auto-Sync', subtitle: 'Read credit card alerts from external mail', color: '#06B6D4', bg: 'rgba(6, 182, 212, 0.14)', icon: <Mail size={17} /> }
   ];
+
+  // AI Voice & Cloning State
+  const [selectedAiVoice, setSelectedAiVoice] = useState<string>(() => aiVoiceService.getSelectedVoice(user?.email));
+  const [customAiVoices, setCustomAiVoices] = useState<CustomSavedVoice[]>(() => aiVoiceService.getCustomVoices(user?.email));
+  const [voiceDisplayName, setVoiceDisplayName] = useState<string>('');
+  const [recordingTarget, setRecordingTarget] = useState<'sample' | 'consent' | null>(null);
+  const [sampleBlob, setSampleBlob] = useState<Blob | null>(null);
+  const [consentBlob, setConsentBlob] = useState<Blob | null>(null);
+  const [cloningVoice, setCloningVoice] = useState<boolean>(false);
+  const [previewingVoice, setPreviewingVoice] = useState<boolean>(false);
+  const [voiceStatusMsg, setVoiceStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const mediaChunksRef = useRef<BlobPart[]>([]);
+
+  const startVoiceRecording = async (target: 'sample' | 'consent') => {
+    setVoiceStatusMsg(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      mediaChunksRef.current = [];
+      rec.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) mediaChunksRef.current.push(e.data);
+      };
+      rec.onstop = () => {
+        const blob = new Blob(mediaChunksRef.current, { type: rec.mimeType || 'audio/webm' });
+        if (target === 'sample') setSampleBlob(blob);
+        else setConsentBlob(blob);
+        stream.getTracks().forEach(t => t.stop());
+        setRecordingTarget(null);
+      };
+      mediaRecRef.current = rec;
+      setRecordingTarget(target);
+      rec.start();
+    } catch (err: any) {
+      setVoiceStatusMsg({ type: 'error', text: err?.message || 'Microphone permission denied.' });
+    }
+  };
+
+  const stopVoiceRecording = () => {
+    if (mediaRecRef.current && mediaRecRef.current.state !== 'inactive') {
+      try { mediaRecRef.current.stop(); } catch {}
+    }
+  };
+
+  const handleSaveClonedVoice = async () => {
+    if (!sampleBlob || !consentBlob) return;
+    setCloningVoice(true);
+    setVoiceStatusMsg(null);
+    try {
+      const created = await aiVoiceService.createAndSaveCustomVoice(
+        voiceDisplayName.trim() || `My Voice ${customAiVoices.length + 1}`,
+        sampleBlob,
+        consentBlob,
+        user?.email
+      );
+      setCustomAiVoices(aiVoiceService.getCustomVoices(user?.email));
+      setSelectedAiVoice(created.geminiVoiceId || 'Kore');
+      setVoiceDisplayName('');
+      setSampleBlob(null);
+      setConsentBlob(null);
+      setVoiceStatusMsg({ type: 'success', text: `Saved and activated custom voice "${created.displayName}"!` });
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Voice replication failed.';
+      setVoiceStatusMsg({ type: 'error', text: msg });
+    } finally {
+      setCloningVoice(false);
+    }
+  };
+
+  // Email Auto-Sync State (External IMAP)
+  const [emailSyncCfg, setEmailSyncCfg] = useState<{
+    enabled: boolean;
+    emailAddress: string;
+    hasPassword: boolean;
+    imapHost: string;
+    imapPort: number;
+    foldersCsv: string;
+    lastSyncedAt?: string;
+    lastSyncStatus?: string;
+    lastImportedCount?: number;
+  }>({
+    enabled: false,
+    emailAddress: '',
+    hasPassword: false,
+    imapHost: 'imap.gmail.com',
+    imapPort: 993,
+    foldersCsv: 'INBOX'
+  });
+  const [emailAppPassword, setEmailAppPassword] = useState<string>('');
+  const [availableMailFolders, setAvailableMailFolders] = useState<string[]>([]);
+  const [loadingFolders, setLoadingFolders] = useState<boolean>(false);
+  const [savingEmailSync, setSavingEmailSync] = useState<boolean>(false);
+  const [syncingEmailNow, setSyncingEmailNow] = useState<boolean>(false);
+  const [emailSyncMsg, setEmailSyncMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    api.get('/email-sync/config').then(res => {
+      if (res.data?.success && res.data.data) {
+        setEmailSyncCfg(res.data.data);
+      }
+    }).catch(() => {});
+  }, [user?.email]);
+
+  const handleSaveEmailSyncConfig = async () => {
+    setSavingEmailSync(true);
+    setEmailSyncMsg(null);
+    try {
+      await api.put('/email-sync/config', {
+        ...emailSyncCfg,
+        ...(emailAppPassword.trim() ? { appPassword: emailAppPassword.trim() } : {})
+      });
+      setEmailSyncCfg(prev => ({ ...prev, hasPassword: prev.hasPassword || Boolean(emailAppPassword.trim()) }));
+      setEmailAppPassword('');
+      setEmailSyncMsg({ type: 'success', text: 'Email Auto-Sync configuration saved!' });
+    } catch (err: any) {
+      setEmailSyncMsg({ type: 'error', text: err?.response?.data?.message || 'Failed to save configuration.' });
+    } finally {
+      setSavingEmailSync(false);
+    }
+  };
+
+  const handleFetchMailFolders = async () => {
+    setLoadingFolders(true);
+    setEmailSyncMsg(null);
+    try {
+      const res = await api.get('/email-sync/folders');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        setAvailableMailFolders(res.data.data);
+      }
+    } catch (err: any) {
+      setEmailSyncMsg({ type: 'error', text: err?.response?.data?.message || 'Could not list mailbox folders. Save Email & App Password first.' });
+    } finally {
+      setLoadingFolders(false);
+    }
+  };
+
+  const handleSyncEmailNow = async () => {
+    setSyncingEmailNow(true);
+    setEmailSyncMsg(null);
+    try {
+      const res = await api.post('/email-sync/sync-now');
+      if (res.data?.success && res.data.data) {
+        const d = res.data.data;
+        setEmailSyncMsg({ type: 'success', text: d.message || `Imported ${d.importedCount || 0} transaction(s).` });
+        if ((d.importedCount || 0) > 0) {
+          window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
+        }
+        api.get('/email-sync/config').then(r => {
+          if (r.data?.success && r.data.data) setEmailSyncCfg(r.data.data);
+        }).catch(() => {});
+      }
+    } catch (err: any) {
+      setEmailSyncMsg({ type: 'error', text: err?.response?.data?.message || 'Email sync failed.' });
+    } finally {
+      setSyncingEmailNow(false);
+    }
+  };
 
   const handleSelectSettingsSection = (id: string) => {
     setActiveSettingsSection(id);
@@ -1218,7 +1380,9 @@ export const SettingsView: React.FC = () => {
         .ft-settings-right-pane[data-active-section="security"] .settings-grid > .summary-card:nth-child(8),
         .ft-settings-right-pane[data-active-section="resets"] .settings-grid > .summary-card:nth-child(9),
         .ft-settings-right-pane[data-active-section="sms"] > .summary-card:nth-of-type(2),
-        .ft-settings-right-pane[data-active-section="subscription"] > .summary-card:nth-of-type(3) {
+        .ft-settings-right-pane[data-active-section="subscription"] > .summary-card:nth-of-type(3),
+        .ft-settings-right-pane[data-active-section="ai_voice"] > .summary-card:nth-of-type(4),
+        .ft-settings-right-pane[data-active-section="email_sync"] > .summary-card:nth-of-type(5) {
           display: block !important;
         }
         @media (max-width: 860px) {
@@ -3922,6 +4086,390 @@ export const SettingsView: React.FC = () => {
                 );
               });
             })()}
+          </div>
+        </div>
+
+        {/* AI Voice & Custom Voice Cloning Card */}
+        <div className="summary-card" style={{ padding: 28, marginTop: 28 }}>
+          {renderSectionHeader('ai_voice', <Mic size={22} />, 'FinTrack AI Voice & Cloning', 'Choose fluent Gemini voices or record & clone your own voice', 'rgba(99, 102, 241, 0.15)', '#6366F1')}
+          <div style={{ display: (!isMobile || expandedSections.has('ai_voice')) ? 'block' : 'none', marginTop: 18 }}>
+            {voiceStatusMsg && (
+              <div style={{
+                padding: '10px 14px',
+                borderRadius: 10,
+                marginBottom: 14,
+                fontSize: 12.5,
+                fontWeight: 600,
+                background: voiceStatusMsg.type === 'success' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+                border: `1px solid ${voiceStatusMsg.type === 'success' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`,
+                color: voiceStatusMsg.type === 'success' ? '#10B981' : '#EF4444'
+              }}>
+                {voiceStatusMsg.text}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
+                Select Active FinTrack AI Voice
+              </div>
+              <button
+                type="button"
+                disabled={previewingVoice}
+                onClick={() => {
+                  setPreviewingVoice(true);
+                  void aiVoiceService.speak('Hello! Your FinTrack AI assistant is ready with natural fluent voice.', {
+                    voice: selectedAiVoice,
+                    email: user?.email,
+                    onEnd: () => setPreviewingVoice(false)
+                  });
+                }}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  border: '1px solid rgba(99, 102, 241, 0.4)',
+                  background: 'rgba(99, 102, 241, 0.14)',
+                  color: '#6366F1',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}
+              >
+                <Volume2 size={14} />
+                {previewingVoice ? 'Speaking...' : 'Preview Selected Voice'}
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 10, marginBottom: 20 }}>
+              {GEMINI_PRESET_VOICES.map(v => {
+                const active = selectedAiVoice === v.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedAiVoice(v.id);
+                      aiVoiceService.setSelectedVoice(v.id, user?.email);
+                    }}
+                    style={{
+                      textAlign: 'left',
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      border: active ? '1.5px solid #6366F1' : '1px solid var(--border-color)',
+                      background: active ? 'rgba(99, 102, 241, 0.12)' : 'var(--bg-secondary)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <div style={{ fontSize: 13, fontWeight: 700, color: active ? '#6366F1' : 'var(--text-primary)' }}>{v.label}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>{v.description}</div>
+                  </button>
+                );
+              })}
+
+              {customAiVoices.map(cv => {
+                const active = cv.geminiVoiceId && selectedAiVoice === cv.geminiVoiceId;
+                return (
+                  <div
+                    key={cv.id}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      border: active ? '1.5px solid #10B981' : '1px solid var(--border-color)',
+                      background: active ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-secondary)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (cv.geminiVoiceId) {
+                          setSelectedAiVoice(cv.geminiVoiceId);
+                          aiVoiceService.setSelectedVoice(cv.geminiVoiceId, user?.email);
+                        }
+                      }}
+                      style={{ background: 'transparent', border: 'none', textAlign: 'left', cursor: 'pointer', padding: 0, flex: 1 }}
+                    >
+                      <div style={{ fontSize: 13, fontWeight: 700, color: active ? '#10B981' : 'var(--text-primary)' }}>
+                        {cv.displayName} (Cloned)
+                      </div>
+                      <div style={{ fontSize: 10.5, color: 'var(--text-secondary)' }}>
+                        {new Date(cv.createdAt).toLocaleDateString()}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void aiVoiceService.deleteCustomVoice(cv.id, user?.email).then(() => {
+                          setCustomAiVoices(aiVoiceService.getCustomVoices(user?.email));
+                          setSelectedAiVoice(aiVoiceService.getSelectedVoice(user?.email));
+                        });
+                      }}
+                      style={{ background: 'transparent', border: 'none', color: '#EF4444', cursor: 'pointer', padding: 4 }}
+                      title="Delete voice"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Record & Clone New Custom Voice */}
+            <div style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: 14, padding: 16 }}>
+              <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-primary)', marginBottom: 6 }}>
+                Record &amp; Clone Your Own Voice (Multiple Voices Supported)
+              </div>
+              <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.5 }}>
+                Record a 10–30 second natural speech sample and the required consent sentence below. Requires a Paid Tier Gemini API key.
+              </p>
+
+              <div style={{ marginBottom: 12 }}>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                  Voice Name
+                </label>
+                <input
+                  type="text"
+                  value={voiceDisplayName}
+                  onChange={e => setVoiceDisplayName(e.target.value)}
+                  placeholder="e.g. My Tamil Voice"
+                  style={{ width: '100%', maxWidth: 320, padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 13 }}
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 12, marginBottom: 14 }}>
+                <div style={{ padding: 12, borderRadius: 10, border: '1px solid var(--border-color)', background: 'var(--bg-card)' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>
+                    1. Speech Sample (10–30s)
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', fontStyle: 'italic', marginBottom: 8 }}>
+                    Read naturally: &ldquo;Hello FinTrack, today I am reviewing my monthly budget, credit card bills, and upcoming savings goals.&rdquo;
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => recordingTarget === 'sample' ? stopVoiceRecording() : void startVoiceRecording('sample')}
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: 8,
+                      border: 'none',
+                      background: recordingTarget === 'sample' ? '#EF4444' : '#6366F1',
+                      color: '#FFF',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6
+                    }}
+                  >
+                    {recordingTarget === 'sample' ? <><Square size={12} fill="currentColor" /> Stop Recording</> : <><Mic size={13} /> {sampleBlob ? 'Re-record Sample ✓' : 'Record Sample'}</>}
+                  </button>
+                </div>
+
+                <div style={{ padding: 12, borderRadius: 10, border: '1px solid var(--border-color)', background: 'var(--bg-card)' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>
+                    2. Consent Statement
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', fontStyle: 'italic', marginBottom: 8 }}>
+                    Read aloud: &ldquo;I am the owner of this voice and I consent to Google using this voice to create a synthetic voice model.&rdquo;
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => recordingTarget === 'consent' ? stopVoiceRecording() : void startVoiceRecording('consent')}
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: 8,
+                      border: 'none',
+                      background: recordingTarget === 'consent' ? '#EF4444' : '#6366F1',
+                      color: '#FFF',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6
+                    }}
+                  >
+                    {recordingTarget === 'consent' ? <><Square size={12} fill="currentColor" /> Stop Recording</> : <><Mic size={13} /> {consentBlob ? 'Re-record Consent ✓' : 'Record Consent'}</>}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={cloningVoice || !sampleBlob || !consentBlob}
+                onClick={() => void handleSaveClonedVoice()}
+                className="btn-primary"
+                style={{
+                  padding: '9px 18px',
+                  borderRadius: 10,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  opacity: (!sampleBlob || !consentBlob) ? 0.55 : 1,
+                  cursor: (!sampleBlob || !consentBlob || cloningVoice) ? 'not-allowed' : 'pointer'
+                }}
+              >
+                {cloningVoice ? 'Creating Cloned Voice...' : 'Save & Clone Voice'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Email Auto-Sync Card (External IMAP Reader) */}
+        <div className="summary-card" style={{ padding: 28, marginTop: 28 }}>
+          {renderSectionHeader('email_sync', <Mail size={22} />, 'Email Auto-Sync (Credit Card Alerts)', 'Automatically read Axis, OneCard & IDFC spend emails from your mailbox folders', 'rgba(6, 182, 212, 0.15)', '#06B6D4')}
+          <div style={{ display: (!isMobile || expandedSections.has('email_sync')) ? 'block' : 'none', marginTop: 18 }}>
+            {emailSyncMsg && (
+              <div style={{
+                padding: '10px 14px',
+                borderRadius: 10,
+                marginBottom: 14,
+                fontSize: 12.5,
+                fontWeight: 600,
+                background: emailSyncMsg.type === 'success' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+                border: `1px solid ${emailSyncMsg.type === 'success' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`,
+                color: emailSyncMsg.type === 'success' ? '#10B981' : '#EF4444'
+              }}>
+                {emailSyncMsg.text}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, padding: '12px 14px', borderRadius: 12, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>Enable Background Auto-Sync (Every 5 mins)</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                  {emailSyncCfg.lastSyncStatus ? `Last status: ${emailSyncCfg.lastSyncStatus}` : 'Records card alerts under Expense → Loan & Emi → Card Subcategory (Auto Read)'}
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={emailSyncCfg.enabled}
+                onChange={e => setEmailSyncCfg(prev => ({ ...prev, enabled: e.target.checked }))}
+                style={{ width: 18, height: 18, cursor: 'pointer' }}
+              />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 14 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                  External Email ID
+                </label>
+                <input
+                  type="email"
+                  value={emailSyncCfg.emailAddress}
+                  onChange={e => setEmailSyncCfg(prev => ({ ...prev, emailAddress: e.target.value }))}
+                  placeholder="your-alerts@gmail.com"
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 13 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                  IMAP App Password {emailSyncCfg.hasPassword ? '(Saved ✓ — leave blank to keep)' : ''}
+                </label>
+                <input
+                  type="password"
+                  value={emailAppPassword}
+                  onChange={e => setEmailAppPassword(e.target.value)}
+                  placeholder={emailSyncCfg.hasPassword ? '••••••••••••' : '16-character App Password'}
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 13 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                  IMAP Host
+                </label>
+                <input
+                  type="text"
+                  value={emailSyncCfg.imapHost}
+                  onChange={e => setEmailSyncCfg(prev => ({ ...prev, imapHost: e.target.value }))}
+                  placeholder="imap.gmail.com"
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 13 }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                  Folders to Scan (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={emailSyncCfg.foldersCsv}
+                  onChange={e => setEmailSyncCfg(prev => ({ ...prev, foldersCsv: e.target.value }))}
+                  placeholder="INBOX, Axis, OneCard, IDFC"
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 13 }}
+                />
+              </div>
+            </div>
+
+            {availableMailFolders.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                  Click folders to add/remove:
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {availableMailFolders.map(folder => {
+                    const currentList = emailSyncCfg.foldersCsv.split(',').map(s => s.trim()).filter(Boolean);
+                    const selected = currentList.includes(folder);
+                    return (
+                      <button
+                        key={folder}
+                        type="button"
+                        onClick={() => {
+                          const next = selected ? currentList.filter(f => f !== folder) : [...currentList, folder];
+                          setEmailSyncCfg(prev => ({ ...prev, foldersCsv: next.join(', ') || 'INBOX' }));
+                        }}
+                        style={{
+                          padding: '4px 9px',
+                          borderRadius: 999,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          border: `1px solid ${selected ? '#06B6D4' : 'var(--border-color)'}`,
+                          background: selected ? 'rgba(6, 182, 212, 0.16)' : 'var(--bg-secondary)',
+                          color: selected ? '#06B6D4' : 'var(--text-secondary)',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {folder}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <button
+                type="button"
+                disabled={savingEmailSync}
+                onClick={() => void handleSaveEmailSyncConfig()}
+                className="btn-primary"
+                style={{ padding: '9px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700 }}
+              >
+                {savingEmailSync ? 'Saving...' : 'Save Mail Settings'}
+              </button>
+              <button
+                type="button"
+                disabled={loadingFolders}
+                onClick={() => void handleFetchMailFolders()}
+                style={{ padding: '9px 14px', borderRadius: 10, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+              >
+                {loadingFolders ? 'Loading Folders...' : 'Fetch Mailbox Folders'}
+              </button>
+              <button
+                type="button"
+                disabled={syncingEmailNow}
+                onClick={() => void handleSyncEmailNow()}
+                style={{ padding: '9px 16px', borderRadius: 10, border: 'none', background: '#06B6D4', color: '#FFF', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+              >
+                {syncingEmailNow ? 'Syncing...' : 'Sync Emails Now'}
+              </button>
+            </div>
           </div>
         </div>
       </div>

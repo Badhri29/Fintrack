@@ -9,6 +9,7 @@ import { loanService, calculateLoanEMIs, generateEmiSchedule } from '../services
 import { cardService } from '../services/cardService';
 import { bankAccountService } from '../services/bankAccountService';
 import { currencyService } from '../services/currencyService';
+import { aiVoiceService } from '../services/aiVoiceService';
 
 interface ChatMessage {
   id: string;
@@ -199,9 +200,7 @@ export const AiChatWidget: React.FC = () => {
       try { chatAbortRef.current.abort(); } catch {}
       chatAbortRef.current = null;
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try { window.speechSynthesis.cancel(); } catch {}
-    }
+    aiVoiceService.stopSpeaking();
     setSpeaking(false);
     setBusy(false);
   };
@@ -232,31 +231,12 @@ export const AiChatWidget: React.FC = () => {
   }, []);
 
   const speakReply = (text: string) => {
-    if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const clean = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/[*_`#]/g, '').trim();
-      if (!clean) return;
-      const hasTamilScript = /[\u0B80-\u0BFF]/.test(clean);
-      const effectiveLang: 'ta-IN' | 'en-IN' = hasTamilScript ? 'ta-IN' : 'en-IN';
-      const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = effectiveLang;
-      utter.rate = effectiveLang === 'ta-IN' ? 1.24 : 1.08;
-      utter.pitch = 1.02;
-      const voices = window.speechSynthesis.getVoices();
-      const langPrefix = effectiveLang.slice(0, 2).toLowerCase();
-      const matchingVoices = voices.filter(v => v.lang.toLowerCase().startsWith(langPrefix));
-      const bestVoice =
-        matchingVoices.find(v => /google|natural|neural|online/i.test(v.name)) ||
-        matchingVoices[0];
-      if (bestVoice) utter.voice = bestVoice;
-      utter.onstart = () => setSpeaking(true);
-      utter.onend = () => setSpeaking(false);
-      utter.onerror = () => setSpeaking(false);
-      window.speechSynthesis.speak(utter);
-    } catch {
-      setSpeaking(false);
-    }
+    if (!voiceEnabled) return;
+    void aiVoiceService.speak(text, {
+      email: user?.email,
+      onStart: () => setSpeaking(true),
+      onEnd: () => setSpeaking(false)
+    });
   };
 
   const toggleVoiceInput = () => {
