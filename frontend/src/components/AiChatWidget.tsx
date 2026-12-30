@@ -152,8 +152,30 @@ export const AiChatWidget: React.FC = () => {
     setMessages([]);
   }, [user?.email]);
   const recognitionRef = useRef<any>(null);
+  const wantListeningRef = useRef<boolean>(false);
+  const voiceBaseInputRef = useRef<string>('');
+  const voiceSessionFinalRef = useRef<string>('');
+  const usedVoiceForDraftRef = useRef<boolean>(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const stopVoiceInput = () => {
+    wantListeningRef.current = false;
+    if (recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch {}
+      recognitionRef.current = null;
+    }
+    setListening(false);
+  };
+
+  useEffect(() => {
+    return () => {
+      wantListeningRef.current = false;
+      if (recognitionRef.current) {
+        try { recognitionRef.current.stop(); } catch {}
+      }
+    };
+  }, []);
 
   // Preload browser speech voices so Chrome selects the natural Google Tamil voice on the first reply
   useEffect(() => {
@@ -195,37 +217,80 @@ export const AiChatWidget: React.FC = () => {
       return;
     }
 
-    if (listening && recognitionRef.current) {
-      try { recognitionRef.current.stop(); } catch {}
-      setListening(false);
+    if (listening || wantListeningRef.current) {
+      stopVoiceInput();
       return;
     }
 
-    try {
-      const rec = new SpeechRec();
-      rec.lang = voiceLang;
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
-      recognitionRef.current = rec;
-      setListening(true);
+    wantListeningRef.current = true;
+    usedVoiceForDraftRef.current = true;
+    voiceBaseInputRef.current = input.trim();
+    voiceSessionFinalRef.current = '';
+    setListening(true);
 
-      rec.onresult = (event: any) => {
-        const transcript = event?.results?.[0]?.[0]?.transcript?.trim();
-        setListening(false);
-        if (transcript) {
-          handleSend(transcript, true);
-        }
-      };
-      rec.onerror = () => {
-        setListening(false);
-      };
-      rec.onend = () => {
-        setListening(false);
-      };
-      rec.start();
-    } catch {
-      setListening(false);
-    }
+    const startSpeechSession = () => {
+      if (!wantListeningRef.current) return;
+      try {
+        const rec = new SpeechRec();
+        rec.lang = voiceLang;
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.maxAlternatives = 1;
+        recognitionRef.current = rec;
+
+        rec.onresult = (event: any) => {
+          let sessionFinal = '';
+          let interim = '';
+          for (let i = 0; i < event.results.length; i++) {
+            const res = event.results[i];
+            const txt = res?.[0]?.transcript || '';
+            if (res.isFinal) {
+              sessionFinal += txt + ' ';
+            } else {
+              interim += txt;
+            }
+          }
+          voiceSessionFinalRef.current = sessionFinal.trim();
+          const combined = [voiceBaseInputRef.current, voiceSessionFinalRef.current, interim.trim()]
+            .filter(Boolean)
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          setInput(combined);
+        };
+
+        rec.onerror = (event: any) => {
+          const errCode = event?.error;
+          if (errCode === 'not-allowed' || errCode === 'service-not-allowed' || errCode === 'audio-capture') {
+            stopVoiceInput();
+          }
+        };
+
+        rec.onend = () => {
+          if (voiceSessionFinalRef.current) {
+            voiceBaseInputRef.current = [voiceBaseInputRef.current, voiceSessionFinalRef.current]
+              .filter(Boolean)
+              .join(' ')
+              .trim();
+            voiceSessionFinalRef.current = '';
+          }
+          if (wantListeningRef.current) {
+            setTimeout(() => {
+              if (wantListeningRef.current) startSpeechSession();
+            }, 120);
+          } else {
+            recognitionRef.current = null;
+            setListening(false);
+          }
+        };
+
+        rec.start();
+      } catch {
+        stopVoiceInput();
+      }
+    };
+
+    startSpeechSession();
   };
 
   useEffect(() => {
@@ -519,6 +584,14 @@ export const AiChatWidget: React.FC = () => {
     const text = (rawText ?? input).trim();
     if (!text || busy) return;
 
+    const voiceModeActive = fromVoice || usedVoiceForDraftRef.current;
+    if (listening || wantListeningRef.current) {
+      stopVoiceInput();
+    }
+    voiceBaseInputRef.current = '';
+    voiceSessionFinalRef.current = '';
+    usedVoiceForDraftRef.current = false;
+
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
       role: 'user',
@@ -536,8 +609,8 @@ export const AiChatWidget: React.FC = () => {
         history: prevHistory,
         context: {
           ...context,
-          voiceMode: fromVoice,
-          voiceLang: fromVoice ? voiceLang : null
+          voiceMode: voiceModeActive,
+          voiceLang: voiceModeActive ? voiceLang : null
         }
       }, { timeout: 30000 });
 
@@ -556,7 +629,7 @@ export const AiChatWidget: React.FC = () => {
         ...prev,
         { id: `m-${Date.now()}`, role: 'model', text: reply, badge }
       ]);
-      if (fromVoice) {
+      if (voiceModeActive) {
         speakReply(reply, voiceLang);
       }
     } catch (err: any) {
@@ -980,7 +1053,14 @@ export const AiChatWidget: React.FC = () => {
                   : (voiceLang === 'ta-IN' ? 'Message or speak in Tamil...' : 'Message or speak in English...')
               }
               value={input}
-              onChange={e => setInput(e.target.value)}
+              onChange={e => {
+                const v = e.target.value;
+                setInput(v);
+                if (!listening) {
+                  voiceBaseInputRef.current = v.trim();
+                  if (!v.trim()) usedVoiceForDraftRef.current = false;
+                }
+              }}
               disabled={busy}
               style={{
                 flex: 1,
@@ -998,7 +1078,7 @@ export const AiChatWidget: React.FC = () => {
               type="button"
               onClick={toggleVoiceInput}
               disabled={busy}
-              title={listening ? 'Stop listening' : 'Speak in Tamil (Voice Chat)'}
+              title={listening ? 'Stop mic (press Send when ready)' : 'Start voice input (press Send manually)'}
               style={{
                 width: 36,
                 height: 36,
