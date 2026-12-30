@@ -139,7 +139,8 @@ export const SettingsView: React.FC = () => {
     { id: 'sms', title: 'SMS Auto-Track', subtitle: 'iOS / Android webhook automation', color: '#22C55E', bg: 'rgba(34, 197, 94, 0.14)', icon: <Smartphone size={17} /> },
     { id: 'subscription', title: 'Subscription & Plans', subtitle: 'View quotas & upgrade packages', color: '#A855F7', bg: 'rgba(168, 85, 247, 0.14)', icon: <Shield size={17} /> },
     { id: 'ai_voice', title: 'AI Voice & Cloning', subtitle: 'Natural Gemini TTS & custom voice cloning', color: '#6366F1', bg: 'rgba(99, 102, 241, 0.14)', icon: <Mic size={17} /> },
-    { id: 'email_sync', title: 'Email Auto-Sync', subtitle: 'Read credit card alerts from external mail', color: '#06B6D4', bg: 'rgba(6, 182, 212, 0.14)', icon: <Mail size={17} /> }
+    { id: 'email_sync', title: 'Email Auto-Sync', subtitle: 'Read credit card alerts from external mail', color: '#06B6D4', bg: 'rgba(6, 182, 212, 0.14)', icon: <Mail size={17} /> },
+    { id: 'mobile_app', title: 'Android App', subtitle: 'Download FinTrack mobile APK', color: '#10B981', bg: 'rgba(16, 185, 129, 0.14)', icon: <Smartphone size={17} /> }
   ];
 
   // AI Voice & Cloning State
@@ -1580,7 +1581,8 @@ export const SettingsView: React.FC = () => {
         .ft-settings-right-pane[data-active-section="sms"] > .summary-card:nth-of-type(2),
         .ft-settings-right-pane[data-active-section="subscription"] > .summary-card:nth-of-type(3),
         .ft-settings-right-pane[data-active-section="ai_voice"] > .summary-card:nth-of-type(4),
-        .ft-settings-right-pane[data-active-section="email_sync"] > .summary-card:nth-of-type(5) {
+        .ft-settings-right-pane[data-active-section="email_sync"] > .summary-card:nth-of-type(5),
+        .ft-settings-right-pane[data-active-section="mobile_app"] > .summary-card:nth-of-type(6) {
           display: block !important;
         }
         @media (max-width: 860px) {
@@ -5096,6 +5098,69 @@ export const SettingsView: React.FC = () => {
               >
                 {syncingEmailNow ? 'Syncing...' : 'Sync Emails Now'}
               </button>
+            </div>
+          </div>
+        </div>
+
+        {/* FinTrack Android App Download Card */}
+        <div className="summary-card" style={{ padding: 28, marginTop: 28 }}>
+          {renderSectionHeader('mobile_app', <Smartphone size={22} />, 'FinTrack Android Application', 'Download and install the official FinTrack Android app directly on your phone', 'rgba(16, 185, 129, 0.15)', '#10B981')}
+          <div style={{ display: (!isMobile || expandedSections.has('mobile_app')) ? 'block' : 'none', marginTop: 18 }}>
+            <div style={{
+              padding: 18,
+              borderRadius: 14,
+              border: '1px solid rgba(16, 185, 129, 0.35)',
+              background: 'rgba(16, 185, 129, 0.08)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
+                    FinTrack Mobile (Android APK)
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 3 }}>
+                    Package: <code>com.fintrack.personalfinance</code> • Size: ~6.6 MB • HTTPS-Only &amp; 2FA Secured
+                  </div>
+                </div>
+                <a
+                  href="/downloads/FinTrack.apk"
+                  download="FinTrack.apk"
+                  className="btn-primary"
+                  style={{
+                    padding: '11px 18px',
+                    borderRadius: 12,
+                    fontSize: 13.5,
+                    fontWeight: 800,
+                    textDecoration: 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
+                    color: '#FFFFFF',
+                    boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)'
+                  }}
+                >
+                  <Download size={16} />
+                  Download Android App (.apk)
+                </a>
+              </div>
+
+              <div style={{
+                padding: 12,
+                borderRadius: 10,
+                background: 'var(--bg-secondary)',
+                border: '1px solid var(--border-color)',
+                fontSize: 12,
+                color: 'var(--text-secondary)',
+                lineHeight: 1.6
+              }}>
+                <strong style={{ color: 'var(--text-primary)' }}>How to install on Android:</strong><br />
+                1. Open this website on your Android phone and tap <strong>Download Android App (.apk)</strong>.<br />
+                2. Open the downloaded <strong>FinTrack.apk</strong> file and allow <em>Install unknown apps</em> if prompted.<br />
+                3. Sign in with your existing FinTrack account — all your cards, loans, 2FA, and data sync automatically!
+              </div>
             </div>
           </div>
         </div>
