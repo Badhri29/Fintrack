@@ -3,9 +3,12 @@ import { Bot, Send, Square, X, Trash2, CheckCircle2, Sparkles, Mic, MicOff, Volu
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { categoryService } from '../services/categoryService';
+import { budgetService } from '../services/budgetService';
+import { getUserStorageKey } from '../services/storageHelper';
 import { loanService, calculateLoanEMIs, generateEmiSchedule } from '../services/loanService';
 import { cardService } from '../services/cardService';
 import { bankAccountService } from '../services/bankAccountService';
+import { currencyService } from '../services/currencyService';
 
 interface ChatMessage {
   id: string;
@@ -46,6 +49,7 @@ const QUICK_PROMPTS = [
 
 export const AiChatWidget: React.FC = () => {
   const { user } = useAuth();
+  const isViewOnly = Boolean((user as any)?.isViewOnly || (user as any)?.accessLevel === 'view_only');
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -559,6 +563,245 @@ export const AiChatWidget: React.FC = () => {
   };
 
 
+  const executeAction = async (action: any): Promise<string | undefined> => {
+    if (!action || typeof action !== 'object') return undefined;
+    if (isViewOnly) {
+      return 'View-only mode: action not saved.';
+    }
+    if (action.type === 'delete_transactions') {
+      return 'Delete action is disabled for FinTrack AI.';
+    }
+
+    const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+    if (action.type === 'add_expected_budget') {
+      const items = Array.isArray(action.items) ? action.items : [action];
+      const validItems = items.filter((it: any) => (Number(it?.amount) || 0) > 0);
+      if (validItems.length === 0) return undefined;
+
+      const year = Number(action.year) || new Date().getFullYear();
+      let apiCats: any[] = [];
+      let apiSubs: any[] = [];
+      try {
+        const [catRes, subRes] = await Promise.all([
+          api.get('/categories').catch(() => null),
+          api.get('/subcategories').catch(() => null)
+        ]);
+        apiCats = catRes?.data?.success && Array.isArray(catRes.data.data) ? catRes.data.data : [];
+        apiSubs = subRes?.data?.success && Array.isArray(subRes.data.data) ? subRes.data.data : [];
+      } catch {}
+
+      let currentTxMap = budgetService.getBudgetTransactionsMap(year, user?.email);
+      if (Object.keys(currentTxMap).length === 0) {
+        try {
+          const serverBudgets = await budgetService.fetchBudgetFromServer(year, user?.email);
+          currentTxMap = budgetService.splitServerBudgets(serverBudgets).serverTxs;
+        } catch {}
+      }
+
+      const nextTxMap: Record<string, any[]> = { ...currentTxMap };
+      const syncedKeys = new Set<string>();
+      const savedSummaries: string[] = [];
+
+      const findBestMatch = (target: string, candidates: any[]) => {
+        const nt = norm(target);
+        return (
+          candidates.find(c => norm(c.name) === nt) ||
+          candidates.find(c => norm(c.name).includes(nt) || nt.includes(norm(c.name))) ||
+          candidates.find(c => nt.replace(/ies$/, 'y') === norm(c.name) || norm(c.name).replace(/ies$/, 'y') === nt)
+        );
+      };
+
+      for (const item of validItems) {
+        const txType: 'income' | 'expense' | 'savings' =
+          item.txType === 'income' || item.txType === 'savings' ? item.txType : 'expense';
+        const amt = Math.round((Number(item.amount) || 0) * 100) / 100;
+        const monthIdx = Math.max(0, Math.min(11, (Number(item.month) || 1) - 1));
+        const dayNum = Math.max(1, Math.min(31, Number(item.day) || 1));
+        const dayStr = String(dayNum).padStart(2, '0');
+        const itemName = String(item.name || item.description || 'Planned Item').trim();
+        const reqCat = String(item.category || (txType === 'income' ? 'Salary' : 'General')).trim();
+        const reqSub = String(item.subcategory || 'General').trim();
+
+        const catsOfType = apiCats.filter(c => norm(c.type || 'expense') === txType);
+        let matchedCat = findBestMatch(reqCat, catsOfType) || findBestMatch(reqCat, apiCats);
+        if (!matchedCat) {
+          try {
+            await categoryService.addCategory(reqCat, txType, user?.email);
+            const refreshed = await api.get('/categories').catch(() => null);
+            if (refreshed?.data?.success && Array.isArray(refreshed.data.data)) {
+              apiCats = refreshed.data.data;
+              matchedCat = findBestMatch(reqCat, apiCats);
+            }
+          } catch {}
+        }
+
+        const catId = matchedCat?.id;
+        const resolvedCatName = matchedCat?.name || reqCat;
+        const subsOfCat = catId ? apiSubs.filter(s => String(s.categoryId) === String(catId)) : apiSubs;
+        let matchedSub = findBestMatch(reqSub, subsOfCat);
+        if (!matchedSub && catId) {
+          try {
+            await categoryService.addSubcategory(catId, resolvedCatName, reqSub, txType, user?.email);
+            const refreshedSubs = await api.get('/subcategories').catch(() => null);
+            if (refreshedSubs?.data?.success && Array.isArray(refreshedSubs.data.data)) {
+              apiSubs = refreshedSubs.data.data;
+              matchedSub = findBestMatch(reqSub, apiSubs.filter(s => String(s.categoryId) === String(catId)));
+            }
+          } catch {}
+        }
+
+        const resolvedSubName = matchedSub?.name || reqSub;
+        const cleanKey = matchedSub?.id ? `sub:${matchedSub.id}` : `${txType}:${resolvedCatName}:${resolvedSubName}`;
+        const bareKey = matchedSub?.id ? String(matchedSub.id) : cleanKey;
+
+        const existingList = nextTxMap[cleanKey] || nextTxMap[bareKey] || [];
+        const existingIdx = existingList.findIndex((t: any) => norm(String(t.name || '')) === norm(itemName));
+
+        const nextList = [...existingList];
+        if (existingIdx >= 0) {
+          const prev = nextList[existingIdx];
+          const values = Array.isArray(prev.values) && prev.values.length === 12 ? [...prev.values] : new Array(12).fill(0);
+          const monthPaymentModes = Array.isArray(prev.monthPaymentModes) && prev.monthPaymentModes.length === 12
+            ? [...prev.monthPaymentModes]
+            : new Array(12).fill('');
+          values[monthIdx] = amt;
+          monthPaymentModes[monthIdx] = dayStr;
+          nextList[existingIdx] = {
+            ...prev,
+            name: itemName,
+            date: `${year}-${String(monthIdx + 1).padStart(2, '0')}-${dayStr}`,
+            paymentMode: dayStr,
+            monthPaymentModes,
+            values
+          };
+        } else {
+          const values = new Array(12).fill(0);
+          const monthPaymentModes = new Array(12).fill('');
+          values[monthIdx] = amt;
+          monthPaymentModes[monthIdx] = dayStr;
+          nextList.push({
+            id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            name: itemName,
+            date: `${year}-${String(monthIdx + 1).padStart(2, '0')}-${dayStr}`,
+            type: txType,
+            category: resolvedCatName,
+            subcategory: resolvedSubName,
+            paymentMode: dayStr,
+            monthPaymentModes,
+            values
+          });
+        }
+
+        nextTxMap[cleanKey] = nextList;
+        nextTxMap[bareKey] = nextList;
+        syncedKeys.add(cleanKey);
+        budgetService.syncLocalBudgetEntry(year, cleanKey, [bareKey], nextList, user?.email);
+        savedSummaries.push(`${itemName}: ${currencyService.format(amt)} (${dayStr}/${String(monthIdx + 1).padStart(2, '0')}/${year})`);
+      }
+
+      try {
+        localStorage.setItem(getUserStorageKey(`fintrack-budget-transactions-${year}`, user?.email), JSON.stringify(nextTxMap));
+        window.dispatchEvent(new CustomEvent('fintrack-budget-transactions-changed', { detail: { year, source: 'local-tx' } }));
+        window.dispatchEvent(new CustomEvent('fintrack-budget-changed', { detail: { year, source: 'local-tx' } }));
+      } catch {}
+
+      await Promise.all(
+        Array.from(syncedKeys).map(key =>
+          api.post('/budgets', {
+            year,
+            categoryKey: key,
+            monthlyAmounts: nextTxMap[key]
+          }).catch(() => null)
+        )
+      );
+
+      return `Expected Budget (${year}): ${savedSummaries.join(' • ')}`;
+    }
+
+    if (action.type === 'add_transaction') {
+      const items = Array.isArray(action.items) ? action.items : [action];
+      const savedSummaries: string[] = [];
+
+      for (const item of items) {
+        const amount = Number(item?.amount) || 0;
+        if (amount <= 0) continue;
+
+        const txType: 'expense' | 'income' | 'savings' =
+          item.txType === 'income' || item.txType === 'savings' ? item.txType : 'expense';
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(String(item.date || '')) ? String(item.date) : getTodayLocalIso();
+        const paymentMode = String(item.paymentMode || 'upi').toLowerCase();
+        const category = String(item.category || 'Other').trim();
+        const subcategory = String(item.subcategory || 'General').trim();
+        const description = String(item.description || `${category} - ${subcategory}`).trim();
+
+        const payload = {
+          date,
+          type: txType,
+          category,
+          subcategory,
+          amount: Math.round(amount * 100) / 100,
+          paymentMode,
+          card: paymentMode === 'credit' ? (item.card || null) : null,
+          description
+        };
+
+        const res = await api.post('/transactions', payload);
+        if (res.data?.success) {
+          bankAccountService.applyTransactionImpact(payload, false, user?.email);
+          cardService.applyTransactionImpact(payload, false, user?.email);
+          savedSummaries.push(`${txType.toUpperCase()}: ${currencyService.format(payload.amount)} • ${description}`);
+        }
+      }
+
+      if (savedSummaries.length > 0) {
+        window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
+        return `Saved ${savedSummaries.join(' | ')}`;
+      }
+    }
+
+    if (action.type === 'update_transaction') {
+      const targetId = action.id;
+      if (targetId === undefined || targetId === null || String(targetId).trim() === '') {
+        return 'Missing transaction ID to update.';
+      }
+      let existingTxs: any[] = [];
+      try {
+        const listRes = await api.get('/transactions');
+        if (listRes.data?.success && Array.isArray(listRes.data.data)) {
+          existingTxs = listRes.data.data;
+        }
+      } catch {}
+
+      const match = existingTxs.find(t => String(t.id) === String(targetId));
+      if (!match) return 'Could not find that transaction to update.';
+
+      const updatedPayload = {
+        date: /^\d{4}-\d{2}-\d{2}$/.test(String(action.date || '')) ? String(action.date) : match.date,
+        type: action.txType || match.type,
+        category: action.category ? String(action.category).trim() : match.category,
+        subcategory: action.subcategory ? String(action.subcategory).trim() : match.subcategory,
+        amount: Number(action.amount) > 0 ? Math.round(Number(action.amount) * 100) / 100 : Number(match.amount),
+        paymentMode: action.paymentMode ? String(action.paymentMode).toLowerCase() : match.paymentMode,
+        card: match.card || null,
+        description: action.description ? String(action.description).trim() : (match.description || '')
+      };
+
+      bankAccountService.applyTransactionImpact(match, true, user?.email);
+      cardService.applyTransactionImpact(match, true, user?.email);
+      const updRes = await api.put(`/transactions/${match.id}`, updatedPayload);
+      if (updRes.data?.success) {
+        bankAccountService.applyTransactionImpact(updatedPayload, false, user?.email);
+        cardService.applyTransactionImpact(updatedPayload, false, user?.email);
+        window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
+        return `Updated: ${updatedPayload.description || updatedPayload.category} • ${currencyService.format(updatedPayload.amount)}`;
+      }
+      return 'Could not update transaction.';
+    }
+
+    return undefined;
+  };
+
   const handleSend = async (rawText?: string, fromVoice = false) => {
     const text = (rawText ?? input).trim();
     if (!text || busy) return;
@@ -601,10 +844,15 @@ export const AiChatWidget: React.FC = () => {
         setUsage(data.usage);
       }
       const reply = String(data?.reply || 'Done!').trim();
+      let badge: string | undefined;
+
+      if (data?.action) {
+        badge = await executeAction(data.action);
+      }
 
       setMessages(prev => [
         ...prev,
-        { id: `m-${Date.now()}`, role: 'model', text: reply }
+        { id: `m-${Date.now()}`, role: 'model', text: reply, badge }
       ]);
       if (voiceModeActive) {
         speakReply(reply);
@@ -910,10 +1158,10 @@ export const AiChatWidget: React.FC = () => {
                   <Sparkles size={22} />
                 </div>
                 <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)', marginBottom: 4 }}>
-                  Ask About Your Finances (Read-Only)
+                  Ask, Add, or Edit in Tamil / English
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 14, lineHeight: 1.45 }}>
-                  Ask in Tamil, Tanglish, or English about your Net Worth, Bank &amp; Cash balances, Credit Cards, or Loans.
+                  Read balances &amp; Net Worth, or add &amp; edit transactions with exact category, date &amp; amount.
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
                   {QUICK_PROMPTS.map(p => (
