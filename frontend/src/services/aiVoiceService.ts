@@ -26,11 +26,61 @@ export const GEMINI_PRESET_VOICES: GeminiPresetVoice[] = [
   { id: 'Fenrir', label: 'Fenrir (Warm Male)', description: 'Rich & engaging' }
 ];
 
+export const VOICE_PREVIEW_TEXT = 'Hi! I am FinTrack AI, ready to help.';
+
 const getSelectedVoiceKey = (email?: string) => `fintrack_ai_selected_voice_${getActiveUserEmail(email)}`;
 const getCustomVoicesKey = (email?: string) => `fintrack_ai_custom_voices_${getActiveUserEmail(email)}`;
 
 let activeAudio: HTMLAudioElement | null = null;
 let activeAudioUrl: string | null = null;
+const ttsBlobCache = new Map<string, Blob>();
+const inFlightTts = new Map<string, Promise<Blob | null>>();
+
+async function fetchTtsBlob(clean: string, chosenVoice: string): Promise<Blob | null> {
+  const cacheKey = `${chosenVoice}|${clean}`;
+  const cached = ttsBlobCache.get(cacheKey);
+  if (cached) return cached;
+
+  const existing = inFlightTts.get(cacheKey);
+  if (existing) return existing;
+
+  const promise = (async (): Promise<Blob | null> => {
+    try {
+      const res = await api.post('/ai/tts', {
+        text: clean,
+        voice: chosenVoice,
+        style: 'warm, fluent, natural human conversational'
+      }, { timeout: 15000 });
+
+      const audioB64: string | undefined = res.data?.data?.audioBase64;
+      const mimeType: string = res.data?.data?.mimeType || 'audio/wav';
+      if (!audioB64) return null;
+
+      let bytes = base64ToUint8Array(audioB64);
+      let playMime = mimeType;
+      if (mimeType.toLowerCase().includes('l16') || mimeType.toLowerCase().includes('pcm')) {
+        bytes = wrapPcm16ToWav(bytes, 24000, 1);
+        playMime = 'audio/wav';
+      }
+      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: playMime });
+      if (clean.length <= 140) {
+        if (ttsBlobCache.size >= 40) {
+          const oldestKey = ttsBlobCache.keys().next().value;
+          if (oldestKey) ttsBlobCache.delete(oldestKey);
+        }
+        ttsBlobCache.set(cacheKey, blob);
+      }
+      return blob;
+    } catch {
+      return null;
+    } finally {
+      inFlightTts.delete(cacheKey);
+    }
+  })();
+
+  inFlightTts.set(cacheKey, promise);
+  return promise;
+}
 
 function base64ToUint8Array(b64: string): Uint8Array {
   const bin = atob(b64);
@@ -205,6 +255,12 @@ export const aiVoiceService = {
     }
   },
 
+  preloadPreview(voiceId: string, text: string = VOICE_PREVIEW_TEXT): void {
+    const clean = text.trim();
+    if (!clean || !voiceId) return;
+    void fetchTtsBlob(clean, voiceId);
+  },
+
   async speak(
     text: string,
     options?: {
@@ -227,23 +283,8 @@ export const aiVoiceService = {
     const chosenVoice = options?.voice || this.getSelectedVoice(options?.email);
 
     try {
-      const res = await api.post('/ai/tts', {
-        text: clean,
-        voice: chosenVoice,
-        style: 'warm, fluent, natural human conversational'
-      }, { timeout: 25000 });
-
-      const audioB64: string | undefined = res.data?.data?.audioBase64;
-      const mimeType: string = res.data?.data?.mimeType || 'audio/wav';
-
-      if (audioB64) {
-        let bytes = base64ToUint8Array(audioB64);
-        let playMime = mimeType;
-        if (mimeType.toLowerCase().includes('l16') || mimeType.toLowerCase().includes('pcm')) {
-          bytes = wrapPcm16ToWav(bytes, 24000, 1);
-          playMime = 'audio/wav';
-        }
-        const blob = new Blob([bytes.buffer as ArrayBuffer], { type: playMime });
+      const blob = await fetchTtsBlob(clean, chosenVoice);
+      if (blob) {
         const url = URL.createObjectURL(blob);
         activeAudioUrl = url;
         const audio = new Audio(url);

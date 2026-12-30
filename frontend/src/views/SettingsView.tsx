@@ -36,7 +36,7 @@ import {
   Square
 } from 'lucide-react';
 import { playNotificationChime, NOTIFICATION_SOUNDS, getActiveSoundTone, setActiveSoundTone } from '../services/soundService';
-import { aiVoiceService, GEMINI_PRESET_VOICES, type CustomSavedVoice } from '../services/aiVoiceService';
+import { aiVoiceService, GEMINI_PRESET_VOICES, VOICE_PREVIEW_TEXT, type CustomSavedVoice } from '../services/aiVoiceService';
 import { useAuth } from '../context/AuthContext';
 import { useTheme, type ThemeMode } from '../context/ThemeContext';
 import { currencyService, SUPPORTED_CURRENCIES } from '../services/currencyService';
@@ -4118,7 +4118,7 @@ export const SettingsView: React.FC = () => {
                 disabled={previewingVoice}
                 onClick={() => {
                   setPreviewingVoice(true);
-                  void aiVoiceService.speak('Hello! Your FinTrack AI assistant is ready with natural fluent voice.', {
+                  void aiVoiceService.speak(VOICE_PREVIEW_TEXT, {
                     voice: selectedAiVoice,
                     email: user?.email,
                     onEnd: () => setPreviewingVoice(false)
@@ -4139,7 +4139,7 @@ export const SettingsView: React.FC = () => {
                 }}
               >
                 <Volume2 size={14} />
-                {previewingVoice ? 'Speaking...' : 'Preview Selected Voice'}
+                {previewingVoice ? 'Playing...' : 'Preview Selected Voice'}
               </button>
             </div>
 
@@ -4150,9 +4150,11 @@ export const SettingsView: React.FC = () => {
                   <button
                     key={v.id}
                     type="button"
+                    onMouseEnter={() => aiVoiceService.preloadPreview(v.id)}
                     onClick={() => {
                       setSelectedAiVoice(v.id);
                       aiVoiceService.setSelectedVoice(v.id, user?.email);
+                      aiVoiceService.preloadPreview(v.id);
                     }}
                     style={{
                       textAlign: 'left',

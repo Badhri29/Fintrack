@@ -30,6 +30,13 @@ public class GeminiVisionService {
     private int dailyRequests = 0;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final Map<String, Map<String, Object>> ttsPreviewCache = Collections.synchronizedMap(
+            new LinkedHashMap<>(48, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Map<String, Object>> eldest) {
+                    return size() > 40;
+                }
+            });
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
@@ -261,74 +268,88 @@ public class GeminiVisionService {
                 ? style.trim()
                 : "warm, fluent, natural human conversational";
 
-        // 1. Primary: Gemini 3.8 Flash TTS via /v1beta/interactions
-        try {
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("model", "gemini-3.8-flash-tts");
-            body.put("input", List.of(Map.of(
-                    "type", "user_input",
-                    "content", List.of(Map.of(
-                            "type", "text",
-                            "text", cleanText,
-                            "annotations", List.of(Map.of(
-                                    "type", "speech_metadata",
-                                    "style", speechStyle
-                            ))
-                    ))
-            )));
-            body.put("response_format", Map.of("type", "audio"));
-            body.put("generation_config", Map.of(
-                    "speech_config", List.of(Map.of("voice", voice))
-            ));
+        boolean cacheable = cleanText.length() <= 140;
+        String cacheKey = voice + "|" + cleanText;
+        if (cacheable) {
+            Map<String, Object> cached = ttsPreviewCache.get(cacheKey);
+            if (cached != null) {
+                return cached;
+            }
+        }
 
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/interactions"))
-                    .timeout(Duration.ofSeconds(25))
-                    .header("x-goog-api-key", apiKey.trim())
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
-                    .build();
+        boolean isCustomReplicatedVoice = voice.startsWith("voice_") || voice.startsWith("voicekey_");
 
-            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-            if (res.statusCode() >= 200 && res.statusCode() < 300) {
-                JsonNode root = objectMapper.readTree(res.body());
-                JsonNode steps = root.path("steps");
-                String audioB64 = "";
-                String mime = "audio/wav";
-                if (steps.isArray()) {
-                    for (JsonNode step : steps) {
-                        if ("model_output".equals(step.path("type").asText(""))) {
-                            JsonNode contentArr = step.path("content");
-                            if (contentArr.isArray()) {
-                                for (JsonNode c : contentArr) {
-                                    if ("audio".equals(c.path("type").asText(""))) {
-                                        String d = c.path("data").asText("");
-                                        if (!d.isEmpty()) {
-                                            audioB64 = d;
-                                            String m = c.path("mime_type").asText("");
-                                            if (!m.isEmpty()) mime = m;
+        // 1. Custom replicated voices must use Gemini 3.8 Flash TTS via /v1beta/interactions
+        if (isCustomReplicatedVoice) {
+            try {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("model", "gemini-3.8-flash-tts");
+                body.put("input", List.of(Map.of(
+                        "type", "user_input",
+                        "content", List.of(Map.of(
+                                "type", "text",
+                                "text", cleanText,
+                                "annotations", List.of(Map.of(
+                                        "type", "speech_metadata",
+                                        "style", speechStyle
+                                ))
+                        ))
+                )));
+                body.put("response_format", Map.of("type", "audio"));
+                body.put("generation_config", Map.of(
+                        "speech_config", List.of(Map.of("voice", voice))
+                ));
+
+                HttpRequest req = HttpRequest.newBuilder()
+                        .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/interactions"))
+                        .timeout(Duration.ofSeconds(12))
+                        .header("x-goog-api-key", apiKey.trim())
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+                        .build();
+
+                HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+                if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                    JsonNode root = objectMapper.readTree(res.body());
+                    JsonNode steps = root.path("steps");
+                    String audioB64 = "";
+                    String mime = "audio/wav";
+                    if (steps.isArray()) {
+                        for (JsonNode step : steps) {
+                            if ("model_output".equals(step.path("type").asText(""))) {
+                                JsonNode contentArr = step.path("content");
+                                if (contentArr.isArray()) {
+                                    for (JsonNode c : contentArr) {
+                                        if ("audio".equals(c.path("type").asText(""))) {
+                                            String d = c.path("data").asText("");
+                                            if (!d.isEmpty()) {
+                                                audioB64 = d;
+                                                String m = c.path("mime_type").asText("");
+                                                if (!m.isEmpty()) mime = m;
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                    if (!audioB64.isEmpty()) {
+                        Map<String, Object> out = new LinkedHashMap<>();
+                        out.put("audioBase64", audioB64);
+                        out.put("mimeType", mime);
+                        out.put("voice", voice);
+                        if (cacheable) ttsPreviewCache.put(cacheKey, out);
+                        return out;
+                    }
                 }
-                if (!audioB64.isEmpty()) {
-                    Map<String, Object> out = new LinkedHashMap<>();
-                    out.put("audioBase64", audioB64);
-                    out.put("mimeType", mime);
-                    out.put("voice", voice);
-                    return out;
-                }
+            } catch (Exception ignored) {
+                // Fall through to 2.5 Flash Preview TTS if custom voice fails
             }
-        } catch (Exception ignored) {
-            // Fall through to 2.5 Flash Preview TTS for preset voices
         }
 
-        // 2. Fallback: gemini-2.5-flash-preview-tts via generateContent
+        // 2. Fast single-hop TTS for preset voices: gemini-2.5-flash-preview-tts via generateContent
         try {
-            String fallbackVoice = voice.startsWith("voice_") || voice.startsWith("voicekey_") ? "Kore" : voice;
+            String fallbackVoice = isCustomReplicatedVoice ? "Kore" : voice;
             Map<String, Object> genBody = new LinkedHashMap<>();
             genBody.put("contents", List.of(Map.of(
                     "parts", List.of(Map.of("text", "Speak naturally and fluently in a warm conversational tone: " + cleanText))
@@ -344,7 +365,7 @@ public class GeminiVisionService {
 
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=" + apiKey.trim()))
-                    .timeout(Duration.ofSeconds(25))
+                    .timeout(Duration.ofSeconds(12))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(genBody)))
                     .build();
@@ -360,6 +381,7 @@ public class GeminiVisionService {
                     out.put("audioBase64", audioB64);
                     out.put("mimeType", mime);
                     out.put("voice", fallbackVoice);
+                    if (cacheable) ttsPreviewCache.put(cacheKey, out);
                     return out;
                 }
             }
