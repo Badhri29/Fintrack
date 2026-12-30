@@ -1126,18 +1126,24 @@ export const AiChatWidget: React.FC = () => {
     return 'center';
   })();
 
+  const isMobileScreen = typeof window !== 'undefined' && window.innerWidth <= 768;
+
   return (
     <div
       ref={widgetRef}
       style={{
         position: 'fixed',
-        ...(widgetPos
-          ? { left: widgetPos.x, top: widgetPos.y }
-          : { right: open ? 22 : -14, bottom: open ? 22 : 28 }),
+        ...(isMobileScreen
+          ? (open
+              ? { left: '50%', transform: 'translateX(-50%)', bottom: 14, width: 'calc(100vw - 24px)', maxWidth: 360 }
+              : { right: -8, bottom: 18 })
+          : widgetPos
+            ? { left: widgetPos.x, top: widgetPos.y }
+            : { right: open ? 22 : -14, bottom: open ? 22 : 28 }),
         display: 'flex',
         flexDirection: 'column',
-        alignItems: robotZone === 'left' ? 'flex-start' : 'flex-end',
-        gap: 12,
+        alignItems: isMobileScreen ? (open ? 'center' : 'flex-end') : (robotZone === 'left' ? 'flex-start' : 'flex-end'),
+        gap: 10,
         zIndex: 960,
         userSelect: isDragging ? 'none' : 'auto'
       }}
