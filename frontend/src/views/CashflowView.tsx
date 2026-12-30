@@ -131,9 +131,36 @@ export const CashflowView: React.FC = () => {
   const [cashWallet, setCashWallet] = useState<CashWalletModel>(() => bankAccountService.getCashBalance(user?.email));
   const [cards, setCards] = useState<CardModel[]>(() => cardService.getCards(user?.email));
   const [loans, setLoans] = useState<LoanModel[]>(() => loanService.getLoans(user?.email));
-  const [transactions, setTransactions] = useState<any[]>([]);
-  const [apiCategories, setApiCategories] = useState<any[]>([]);
-  const [apiSubcategories, setApiSubcategories] = useState<any[]>([]);
+  const [transactions, setTransactions] = useState<any[]>(() => {
+    try {
+      const raw = localStorage.getItem(`fintrack_cached_transactions_${user?.email || 'guest'}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+  const [apiCategories, setApiCategories] = useState<any[]>(() => {
+    try {
+      const raw = localStorage.getItem(`fintrack_cached_categories_${user?.email || 'guest'}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+  const [apiSubcategories, setApiSubcategories] = useState<any[]>(() => {
+    try {
+      const raw = localStorage.getItem(`fintrack_cached_subcategories_${user?.email || 'guest'}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
 
   // What-if starting balance override (null = use live liquid balance)
   const [customOpeningInput, setCustomOpeningInput] = useState<string>('');
@@ -180,30 +207,33 @@ export const CashflowView: React.FC = () => {
 
   useEffect(() => {
     const onCur = () => setCurrencyTick(t => t + 1);
-    const onDataChange = () => {
+    const onLocalSync = () => {
       setAccounts(bankAccountService.getActiveAccounts(user?.email));
       setCashWallet(bankAccountService.getCashBalance(user?.email));
       setCards(cardService.getCards(user?.email));
       setLoans(loanService.getLoans(user?.email));
+    };
+    const onTxOrBudgetChange = () => {
+      onLocalSync();
       setRefreshTick(t => t + 1);
     };
     window.addEventListener('fintrack-currency-change', onCur);
     window.addEventListener('fintrack-currency-rates-updated', onCur);
-    window.addEventListener('fintrack-accounts-updated', onDataChange);
-    window.addEventListener('fintrack-cash-updated', onDataChange);
-    window.addEventListener('fintrack-cards-changed', onDataChange);
-    window.addEventListener('fintrack-loans-changed', onDataChange);
-    window.addEventListener('fintrack-transactions-changed', onDataChange);
-    window.addEventListener('fintrack-budget-changed', onDataChange);
+    window.addEventListener('fintrack-accounts-updated', onLocalSync);
+    window.addEventListener('fintrack-cash-updated', onLocalSync);
+    window.addEventListener('fintrack-cards-changed', onLocalSync);
+    window.addEventListener('fintrack-loans-changed', onLocalSync);
+    window.addEventListener('fintrack-transactions-changed', onTxOrBudgetChange);
+    window.addEventListener('fintrack-budget-changed', onTxOrBudgetChange);
     return () => {
       window.removeEventListener('fintrack-currency-change', onCur);
       window.removeEventListener('fintrack-currency-rates-updated', onCur);
-      window.removeEventListener('fintrack-accounts-updated', onDataChange);
-      window.removeEventListener('fintrack-cash-updated', onDataChange);
-      window.removeEventListener('fintrack-cards-changed', onDataChange);
-      window.removeEventListener('fintrack-loans-changed', onDataChange);
-      window.removeEventListener('fintrack-transactions-changed', onDataChange);
-      window.removeEventListener('fintrack-budget-changed', onDataChange);
+      window.removeEventListener('fintrack-accounts-updated', onLocalSync);
+      window.removeEventListener('fintrack-cash-updated', onLocalSync);
+      window.removeEventListener('fintrack-cards-changed', onLocalSync);
+      window.removeEventListener('fintrack-loans-changed', onLocalSync);
+      window.removeEventListener('fintrack-transactions-changed', onTxOrBudgetChange);
+      window.removeEventListener('fintrack-budget-changed', onTxOrBudgetChange);
     };
   }, [user?.email]);
 
@@ -222,9 +252,18 @@ export const CashflowView: React.FC = () => {
           loanService.fetchLoansFromServer(user.email).catch(() => loanService.getLoans(user.email))
         ]);
         if (cancelled) return;
-        if (txRes?.data?.success && Array.isArray(txRes.data.data)) setTransactions(txRes.data.data);
-        if (catRes?.data?.success && Array.isArray(catRes.data.data)) setApiCategories(catRes.data.data);
-        if (subRes?.data?.success && Array.isArray(subRes.data.data)) setApiSubcategories(subRes.data.data);
+        if (txRes?.data?.success && Array.isArray(txRes.data.data)) {
+          setTransactions(txRes.data.data);
+          try { localStorage.setItem(`fintrack_cached_transactions_${user.email || 'guest'}`, JSON.stringify(txRes.data.data)); } catch {}
+        }
+        if (catRes?.data?.success && Array.isArray(catRes.data.data)) {
+          setApiCategories(catRes.data.data);
+          try { localStorage.setItem(`fintrack_cached_categories_${user.email || 'guest'}`, JSON.stringify(catRes.data.data)); } catch {}
+        }
+        if (subRes?.data?.success && Array.isArray(subRes.data.data)) {
+          setApiSubcategories(subRes.data.data);
+          try { localStorage.setItem(`fintrack_cached_subcategories_${user.email || 'guest'}`, JSON.stringify(subRes.data.data)); } catch {}
+        }
         if (Array.isArray(fetchedAccs)) setAccounts(fetchedAccs.filter(a => !a.isFrozen));
         if (fetchedCash) setCashWallet(fetchedCash);
         if (Array.isArray(fetchedCards)) setCards(fetchedCards);
