@@ -32,6 +32,7 @@ import { loanService } from './services/loanService';
 import { budgetService } from './services/budgetService';
 import { yearService } from './services/yearService';
 import { initLanguageService } from './services/languageService';
+import { biometricLockService } from './services/biometricLockService';
 
 function AppContent() {
   const { user, loading, maintenanceInfo, isAdmin, refreshUserData, logout } = useAuth();
@@ -52,6 +53,21 @@ function AppContent() {
   const [pendingRequests, setPendingRequests] = useState<string[]>([]);
   const [requestingUpgrade, setRequestingUpgrade] = useState<boolean>(false);
   const [selectedLoanIdForView, setSelectedLoanIdForView] = useState<string | null>(null);
+  const [biometricUnlocked, setBiometricUnlocked] = useState<boolean>(false);
+
+  const needsBiometricUnlock = Boolean(
+    user &&
+    biometricLockService.isNativeAndroid() &&
+    biometricLockService.isEnabled(user.email) &&
+    !biometricUnlocked
+  );
+
+  useEffect(() => {
+    if (!needsBiometricUnlock) return;
+    void biometricLockService.authenticate().then(ok => {
+      if (ok) setBiometricUnlocked(true);
+    });
+  }, [needsBiometricUnlock]);
 
   // Backend readiness gate: prevents 502/503/504 errors after deployment by showing a circular 0-100% loading screen
   const [backendReady, setBackendReady] = useState<boolean>(false);
@@ -398,6 +414,50 @@ function AppContent() {
         <TempPasswordResetModal />
         <InactivityTracker />
         <ToastNotification />
+      {needsBiometricUnlock && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 99999,
+          background: 'rgba(6, 10, 20, 0.96)',
+          backdropFilter: 'blur(12px)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 24,
+          textAlign: 'center',
+          color: '#FFF'
+        }}>
+          <div style={{ width: 64, height: 64, borderRadius: 18, background: 'rgba(99, 102, 241, 0.2)', border: '1px solid rgba(99, 102, 241, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+            <Lock size={30} color="#818CF8" />
+          </div>
+          <h2 style={{ margin: '0 0 8px', fontSize: 22, fontWeight: 800 }}>FinTrack Locked</h2>
+          <p style={{ margin: '0 0 22px', fontSize: 13.5, color: '#94A3B8', maxWidth: 320 }}>
+            Verify with your Fingerprint, Face Unlock, or Device PIN to access your financial dashboard.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              void biometricLockService.authenticate().then(ok => {
+                if (ok) setBiometricUnlocked(true);
+              });
+            }}
+            style={{
+              padding: '12px 24px',
+              borderRadius: 12,
+              border: 'none',
+              background: 'linear-gradient(135deg, #6366F1 0%, #3B82F6 100%)',
+              color: '#FFF',
+              fontSize: 14,
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            Unlock with Fingerprint / Face
+          </button>
+        </div>
+      )}
       </div>
     );
   }
@@ -727,6 +787,50 @@ function AppContent() {
       />
       <InactivityTracker />
       <ToastNotification />
+      {needsBiometricUnlock && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 99999,
+          background: 'rgba(6, 10, 20, 0.96)',
+          backdropFilter: 'blur(12px)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 24,
+          textAlign: 'center',
+          color: '#FFF'
+        }}>
+          <div style={{ width: 64, height: 64, borderRadius: 18, background: 'rgba(99, 102, 241, 0.2)', border: '1px solid rgba(99, 102, 241, 0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+            <Lock size={30} color="#818CF8" />
+          </div>
+          <h2 style={{ margin: '0 0 8px', fontSize: 22, fontWeight: 800 }}>FinTrack Locked</h2>
+          <p style={{ margin: '0 0 22px', fontSize: 13.5, color: '#94A3B8', maxWidth: 320 }}>
+            Verify with your Fingerprint, Face Unlock, or Device PIN to access your financial dashboard.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              void biometricLockService.authenticate().then(ok => {
+                if (ok) setBiometricUnlocked(true);
+              });
+            }}
+            style={{
+              padding: '12px 24px',
+              borderRadius: 12,
+              border: 'none',
+              background: 'linear-gradient(135deg, #6366F1 0%, #3B82F6 100%)',
+              color: '#FFF',
+              fontSize: 14,
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            Unlock with Fingerprint / Face
+          </button>
+        </div>
+      )}
       <AiChatWidget />
     </div>
   );

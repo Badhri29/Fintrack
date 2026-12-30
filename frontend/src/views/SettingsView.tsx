@@ -46,6 +46,7 @@ import { loanService } from '../services/loanService';
 import { bankAccountService } from '../services/bankAccountService';
 import api from '../services/api';
 import { webAuthnService } from '../services/webAuthnService';
+import { biometricLockService } from '../services/biometricLockService';
 import { LegalModal } from '../components/LegalModal';
 import QRCode from 'qrcode';
 
@@ -290,6 +291,29 @@ export const SettingsView: React.FC = () => {
   const [passkeys, setPasskeys] = useState<Array<{ id: number; deviceName: string; createdAt: string; lastUsedAt?: string }>>([]);
   const [newPasskeyName, setNewPasskeyName] = useState('');
   const [activeSessions, setActiveSessions] = useState<Array<{ id: number; deviceName: string; ipAddress?: string; lastUsedAt?: string; createdAt?: string }>>([]);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(() => biometricLockService.isEnabled(user?.email));
+
+  useEffect(() => {
+    void biometricLockService.isHardwareAvailable().then(setBiometricAvailable);
+  }, []);
+
+  const handleToggleBiometricLock = async () => {
+    if (!biometricEnabled) {
+      const ok = await biometricLockService.authenticate('Verify Fingerprint / Face Unlock to enable App Lock');
+      if (ok) {
+        biometricLockService.setEnabled(true, user?.email);
+        setBiometricEnabled(true);
+        setSecurityMsg({ type: 'success', text: 'Android Fingerprint / Face App Lock enabled!' });
+      } else {
+        setSecurityMsg({ type: 'error', text: 'Biometric verification cancelled or failed.' });
+      }
+    } else {
+      biometricLockService.setEnabled(false, user?.email);
+      setBiometricEnabled(false);
+      setSecurityMsg({ type: 'success', text: 'Android Fingerprint / Face App Lock disabled.' });
+    }
+  };
 
   const loadSecurityStatus = async () => {
     try {
@@ -3665,6 +3689,38 @@ export const SettingsView: React.FC = () => {
 
           {/* Active Sessions & Recent Security Activity */}
           <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--border-color)' }}>
+            {/* Android Biometric App Lock */}
+            <div style={{ marginBottom: 14, padding: 14, borderRadius: 12, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                  Android Fingerprint &amp; Face App Lock
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                  {biometricLockService.isNativeAndroid()
+                    ? (biometricAvailable ? 'Require Fingerprint or Face Unlock whenever you open the FinTrack Android app' : 'Biometric lock not configured on this Android device')
+                    : 'Available when signed in inside the FinTrack Android App'}
+                </div>
+              </div>
+              {biometricLockService.isNativeAndroid() && biometricAvailable && (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleBiometricLock()}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: 10,
+                    border: 'none',
+                    background: biometricEnabled ? '#10B981' : '#6366F1',
+                    color: '#FFF',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {biometricEnabled ? 'Enabled (Tap to Disable)' : 'Enable Fingerprint / Face Lock'}
+                </button>
+              )}
+            </div>
+
             {/* FIDO2 Passkeys & Hardware Security Keys */}
             <div style={{ marginBottom: 18, padding: 14, borderRadius: 12, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)' }}>
               <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)', marginBottom: 4 }}>
