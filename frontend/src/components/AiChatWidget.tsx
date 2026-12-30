@@ -1258,7 +1258,7 @@ export const AiChatWidget: React.FC = () => {
                 <div style={{ fontSize: 13.5, fontWeight: 800, lineHeight: 1.1 }}>FinTrack AI</div>
                 <div style={{ fontSize: 10.5, opacity: 0.9, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#34D399' }} />
-                  Live â€¢ Gemini Assistant
+                  Live • Gemini Assistant
                 </div>
               </div>
             </div>
@@ -1528,6 +1528,22 @@ export const AiChatWidget: React.FC = () => {
                           {opt.label}
                         </button>
                       ))}
+                      <button
+                        type="button"
+                        onClick={() => { setTxWizard(null); setMessages([]); }}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: 999,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          background: 'transparent',
+                          border: '1px dashed var(--border-color)',
+                          color: 'var(--text-muted)',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Cancel
+                      </button>
                     </div>
                   )}
                   {m.badge && (
@@ -1571,7 +1587,7 @@ export const AiChatWidget: React.FC = () => {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setTxWizard(null)}
+                    onClick={() => { setTxWizard(null); setMessages([]); }}
                     style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 11, fontWeight: 700 }}
                   >
                     Cancel
@@ -1787,6 +1803,69 @@ export const AiChatWidget: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* Persistent Quick Options Bar (visible after transactions & across ongoing chats) */}
+          {messages.length > 0 && !busy && !txWizard && (
+            <div
+              style={{
+                padding: '7px 10px',
+                borderTop: '1px solid var(--border-color)',
+                background: 'var(--bg-card)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                overflowX: 'auto',
+                flexShrink: 0
+              }}
+            >
+              {!isViewOnly && [
+                { label: '+ Income', type: 'income' as const, color: '#10B981', bg: 'rgba(16, 185, 129, 0.14)' },
+                { label: '+ Expense', type: 'expense' as const, color: '#EF4444', bg: 'rgba(239, 68, 68, 0.14)' },
+                { label: '+ Savings', type: 'savings' as const, color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.14)' }
+              ].map(btn => (
+                <button
+                  key={`bar-${btn.type}`}
+                  type="button"
+                  onClick={() => void startTxWizard(btn.type)}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    background: btn.bg,
+                    border: `1px solid ${btn.color}55`,
+                    color: btn.color,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0
+                  }}
+                >
+                  {btn.label}
+                </button>
+              ))}
+              {QUICK_PROMPTS.map(p => (
+                <button
+                  key={`bar-${p}`}
+                  type="button"
+                  onClick={() => handleSend(p)}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    fontSize: 10.5,
+                    fontWeight: 600,
+                    background: 'var(--bg-secondary)',
+                    border: '1px solid var(--border-color)',
+                    color: 'var(--text-primary)',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0
+                  }}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Input Footer */}
           <form
