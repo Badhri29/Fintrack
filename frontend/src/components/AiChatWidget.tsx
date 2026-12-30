@@ -3,6 +3,8 @@ import { Bot, Send, X, Trash2, CheckCircle2, Sparkles, Mic, MicOff, Volume2, Vol
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { categoryService } from '../services/categoryService';
+import { budgetService } from '../services/budgetService';
+import { getUserStorageKey } from '../services/storageHelper';
 import { loanService, calculateLoanEMIs, generateEmiSchedule } from '../services/loanService';
 import { cardService } from '../services/cardService';
 import { bankAccountService } from '../services/bankAccountService';
@@ -399,6 +401,24 @@ export const AiChatWidget: React.FC = () => {
       last4: c.last4
     }));
 
+    let categoryHierarchy: { id: any; type: string; name: string; subcategories: { id: any; name: string }[] }[] = [];
+    try {
+      const [catRes, subRes] = await Promise.all([
+        api.get('/categories').catch(() => null),
+        api.get('/subcategories').catch(() => null)
+      ]);
+      const apiCats = catRes?.data?.success && Array.isArray(catRes.data.data) ? catRes.data.data : [];
+      const apiSubs = subRes?.data?.success && Array.isArray(subRes.data.data) ? subRes.data.data : [];
+      categoryHierarchy = apiCats.map((c: any) => ({
+        id: c.id,
+        type: c.type,
+        name: c.name,
+        subcategories: apiSubs
+          .filter((s: any) => String(s.categoryId) === String(c.id))
+          .map((s: any) => ({ id: s.id, name: s.name }))
+      }));
+    } catch {}
+
     return {
       today,
       currentMonthSummary: {
@@ -410,6 +430,7 @@ export const AiChatWidget: React.FC = () => {
         expenseByCategory: monthExpenseByCategory
       },
       categories,
+      categoryHierarchy,
       loans,
       cards,
       recentTransactions
@@ -424,35 +445,194 @@ export const AiChatWidget: React.FC = () => {
 
     const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
-    if (action.type === 'add_transaction') {
-      const amount = Number(action.amount) || 0;
-      if (amount <= 0) return undefined;
+    if (action.type === 'add_expected_budget') {
+      const items = Array.isArray(action.items) ? action.items : [action];
+      const validItems = items.filter((it: any) => (Number(it?.amount) || 0) > 0);
+      if (validItems.length === 0) return undefined;
 
-      const txType: 'expense' | 'income' | 'savings' =
-        action.txType === 'income' || action.txType === 'savings' ? action.txType : 'expense';
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(String(action.date || '')) ? String(action.date) : getTodayLocalIso();
-      const paymentMode = String(action.paymentMode || 'upi').toLowerCase();
-      const category = String(action.category || 'Other').trim();
-      const subcategory = String(action.subcategory || 'General').trim();
-      const description = String(action.description || `${category} - ${subcategory}`).trim();
+      const year = Number(action.year) || new Date().getFullYear();
 
-      const payload = {
-        date,
-        type: txType,
-        category,
-        subcategory,
-        amount: Math.round(amount * 100) / 100,
-        paymentMode,
-        card: paymentMode === 'credit' ? (action.card || null) : null,
-        description
+      // Load categories & subcategories from backend to resolve exact sub:<id> keys
+      let apiCats: any[] = [];
+      let apiSubs: any[] = [];
+      try {
+        const [catRes, subRes] = await Promise.all([
+          api.get('/categories').catch(() => null),
+          api.get('/subcategories').catch(() => null)
+        ]);
+        apiCats = catRes?.data?.success && Array.isArray(catRes.data.data) ? catRes.data.data : [];
+        apiSubs = subRes?.data?.success && Array.isArray(subRes.data.data) ? subRes.data.data : [];
+      } catch {}
+
+      // Ensure existing server budgets for that year are hydrated first so we don't overwrite them
+      let currentTxMap = budgetService.getBudgetTransactionsMap(year, user?.email);
+      if (Object.keys(currentTxMap).length === 0) {
+        try {
+          const serverBudgets = await budgetService.fetchBudgetFromServer(year, user?.email);
+          currentTxMap = budgetService.splitServerBudgets(serverBudgets).serverTxs;
+        } catch {}
+      }
+
+      const nextTxMap: Record<string, any[]> = { ...currentTxMap };
+      const syncedKeys = new Set<string>();
+      const savedSummaries: string[] = [];
+
+      const findBestMatch = (target: string, candidates: any[]) => {
+        const nt = norm(target);
+        return (
+          candidates.find(c => norm(c.name) === nt) ||
+          candidates.find(c => norm(c.name).includes(nt) || nt.includes(norm(c.name))) ||
+          candidates.find(c => nt.replace(/ies$/, 'y') === norm(c.name) || norm(c.name).replace(/ies$/, 'y') === nt)
+        );
       };
 
-      const res = await api.post('/transactions', payload);
-      if (res.data?.success) {
-        bankAccountService.applyTransactionImpact(payload, false, user?.email);
-        cardService.applyTransactionImpact(payload, false, user?.email);
+      for (const item of validItems) {
+        const txType: 'income' | 'expense' | 'savings' =
+          item.txType === 'income' || item.txType === 'savings' ? item.txType : 'expense';
+        const amt = Math.round((Number(item.amount) || 0) * 100) / 100;
+        const monthIdx = Math.max(0, Math.min(11, (Number(item.month) || 1) - 1));
+        const dayNum = Math.max(1, Math.min(31, Number(item.day) || 1));
+        const dayStr = String(dayNum).padStart(2, '0');
+        const itemName = String(item.name || item.description || 'Planned Item').trim();
+        const reqCat = String(item.category || (txType === 'income' ? 'Salary' : 'General')).trim();
+        const reqSub = String(item.subcategory || 'General').trim();
+
+        const catsOfType = apiCats.filter(c => norm(c.type || 'expense') === txType);
+        let matchedCat = findBestMatch(reqCat, catsOfType) || findBestMatch(reqCat, apiCats);
+        if (!matchedCat) {
+          try {
+            await categoryService.addCategory(reqCat, txType, user?.email);
+            const refreshed = await api.get('/categories').catch(() => null);
+            if (refreshed?.data?.success && Array.isArray(refreshed.data.data)) {
+              apiCats = refreshed.data.data;
+              matchedCat = findBestMatch(reqCat, apiCats);
+            }
+          } catch {}
+        }
+
+        const catId = matchedCat?.id;
+        const resolvedCatName = matchedCat?.name || reqCat;
+        const subsOfCat = catId ? apiSubs.filter(s => String(s.categoryId) === String(catId)) : apiSubs;
+        let matchedSub = findBestMatch(reqSub, subsOfCat);
+        if (!matchedSub && catId) {
+          try {
+            await categoryService.addSubcategory(catId, resolvedCatName, reqSub, txType, user?.email);
+            const refreshedSubs = await api.get('/subcategories').catch(() => null);
+            if (refreshedSubs?.data?.success && Array.isArray(refreshedSubs.data.data)) {
+              apiSubs = refreshedSubs.data.data;
+              matchedSub = findBestMatch(reqSub, apiSubs.filter(s => String(s.categoryId) === String(catId)));
+            }
+          } catch {}
+        }
+
+        const resolvedSubName = matchedSub?.name || reqSub;
+        const cleanKey = matchedSub?.id
+          ? `sub:${matchedSub.id}`
+          : `${txType}:${resolvedCatName}:${resolvedSubName}`;
+        const bareKey = matchedSub?.id ? String(matchedSub.id) : cleanKey;
+
+        const existingList = nextTxMap[cleanKey] || nextTxMap[bareKey] || [];
+        const existingIdx = existingList.findIndex((t: any) => norm(String(t.name || '')) === norm(itemName));
+
+        const nextList = [...existingList];
+        if (existingIdx >= 0) {
+          const prev = nextList[existingIdx];
+          const values = Array.isArray(prev.values) && prev.values.length === 12 ? [...prev.values] : new Array(12).fill(0);
+          const monthPaymentModes = Array.isArray(prev.monthPaymentModes) && prev.monthPaymentModes.length === 12
+            ? [...prev.monthPaymentModes]
+            : new Array(12).fill('');
+          values[monthIdx] = amt;
+          monthPaymentModes[monthIdx] = dayStr;
+          nextList[existingIdx] = {
+            ...prev,
+            name: itemName,
+            date: `${year}-${String(monthIdx + 1).padStart(2, '0')}-${dayStr}`,
+            paymentMode: dayStr,
+            monthPaymentModes,
+            values
+          };
+        } else {
+          const values = new Array(12).fill(0);
+          const monthPaymentModes = new Array(12).fill('');
+          values[monthIdx] = amt;
+          monthPaymentModes[monthIdx] = dayStr;
+          nextList.push({
+            id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            name: itemName,
+            date: `${year}-${String(monthIdx + 1).padStart(2, '0')}-${dayStr}`,
+            type: txType,
+            category: resolvedCatName,
+            subcategory: resolvedSubName,
+            paymentMode: dayStr,
+            monthPaymentModes,
+            values
+          });
+        }
+
+        nextTxMap[cleanKey] = nextList;
+        nextTxMap[bareKey] = nextList;
+        syncedKeys.add(cleanKey);
+        budgetService.syncLocalBudgetEntry(year, cleanKey, [bareKey], nextList, user?.email);
+        savedSummaries.push(`${itemName}: ${currencyService.format(amt)} (${dayStr}/${String(monthIdx + 1).padStart(2, '0')}/${year})`);
+      }
+
+      try {
+        localStorage.setItem(getUserStorageKey(`fintrack-budget-transactions-${year}`, user?.email), JSON.stringify(nextTxMap));
+        window.dispatchEvent(new CustomEvent('fintrack-budget-transactions-changed', { detail: { year, source: 'local-tx' } }));
+        window.dispatchEvent(new CustomEvent('fintrack-budget-changed', { detail: { year, source: 'local-tx' } }));
+      } catch {}
+
+      await Promise.all(
+        Array.from(syncedKeys).map(key =>
+          api.post('/budgets', {
+            year,
+            categoryKey: key,
+            monthlyAmounts: nextTxMap[key]
+          }).catch(() => null)
+        )
+      );
+
+      return `Expected Budget (${year}): ${savedSummaries.join(' • ')}`;
+    }
+
+    if (action.type === 'add_transaction') {
+      const items = Array.isArray(action.items) ? action.items : [action];
+      const savedSummaries: string[] = [];
+
+      for (const item of items) {
+        const amount = Number(item?.amount) || 0;
+        if (amount <= 0) continue;
+
+        const txType: 'expense' | 'income' | 'savings' =
+          item.txType === 'income' || item.txType === 'savings' ? item.txType : 'expense';
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(String(item.date || '')) ? String(item.date) : getTodayLocalIso();
+        const paymentMode = String(item.paymentMode || 'upi').toLowerCase();
+        const category = String(item.category || 'Other').trim();
+        const subcategory = String(item.subcategory || 'General').trim();
+        const description = String(item.description || `${category} - ${subcategory}`).trim();
+
+        const payload = {
+          date,
+          type: txType,
+          category,
+          subcategory,
+          amount: Math.round(amount * 100) / 100,
+          paymentMode,
+          card: paymentMode === 'credit' ? (item.card || null) : null,
+          description
+        };
+
+        const res = await api.post('/transactions', payload);
+        if (res.data?.success) {
+          bankAccountService.applyTransactionImpact(payload, false, user?.email);
+          cardService.applyTransactionImpact(payload, false, user?.email);
+          savedSummaries.push(`${txType.toUpperCase()}: ${currencyService.format(payload.amount)} • ${description}`);
+        }
+      }
+
+      if (savedSummaries.length > 0) {
         window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
-        return `Saved ${txType.toUpperCase()}: ${currencyService.format(payload.amount)} • ${category} (${subcategory})`;
+        return `Saved ${savedSummaries.join(' | ')}`;
       }
     }
 
