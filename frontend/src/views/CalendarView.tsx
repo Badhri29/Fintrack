@@ -259,8 +259,14 @@ export const getPlannedTransactionsForMonth = (
         subcatLookup.set(`savings:${cat.name}`.toLowerCase().trim(), { type: 'savings', categoryName: cat.name, subcategoryName: cat.name });
       });
 
+      const processedCanonicalKeys = new Set<string>();
+      const seenItemKeys = new Set<string>();
+
       Object.entries(bMap).forEach(([catKey, txList]) => {
         if (!Array.isArray(txList)) return;
+        const canonicalCatKey = catKey.startsWith('sub:') ? catKey.slice(4) : catKey;
+        if (processedCanonicalKeys.has(canonicalCatKey)) return;
+        processedCanonicalKeys.add(canonicalCatKey);
         const lowKey = catKey.toLowerCase().trim();
         
         let itemType: 'income' | 'expense' | 'savings' = 'expense';
@@ -322,15 +328,26 @@ export const getPlannedTransactionsForMonth = (
             }
           }
 
-          let day = 1;
-          if (t.monthPaymentModes?.[monthIdx] && String(t.monthPaymentModes[monthIdx]).trim() !== '') {
-            day = Number(t.monthPaymentModes[monthIdx]);
-          } else if (t.paymentMode && String(t.paymentMode).trim() !== '') {
-            day = Number(t.paymentMode);
-          } else if (t.date) {
-            day = Number(String(t.date).slice(8, 10));
+          let day = NaN;
+          const mpm = Number(t.monthPaymentModes?.[monthIdx]);
+          if (!isNaN(mpm) && mpm >= 1 && mpm <= 31) {
+            day = mpm;
+          } else {
+            const pmNum = Number(t.paymentMode);
+            if (!isNaN(pmNum) && pmNum >= 1 && pmNum <= 31) {
+              day = pmNum;
+            } else if (t.date) {
+              const dateDay = Number(String(t.date).slice(8, 10));
+              if (!isNaN(dateDay) && dateDay >= 1 && dateDay <= 31) {
+                day = dateDay;
+              }
+            }
           }
           if (isNaN(day) || day < 1 || day > 31) day = 1;
+
+          const dedupeKey = `${txType}|${String(t.id || t.name || '').trim().toLowerCase()}|${monthIdx}|${day}|${amt}`;
+          if (seenItemKeys.has(dedupeKey)) return;
+          seenItemKeys.add(dedupeKey);
 
           // Ensure finalCat is never numeric or 'sub:...'
           let finalCat = t.category;
@@ -3206,6 +3223,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           gap: 10,
+                          flexShrink: 0,
                           cursor: 'pointer',
                           transition: 'all 0.15s ease'
                         }}
@@ -3305,6 +3323,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           border: dueBorder,
                           borderRadius: 12,
                           overflow: 'hidden',
+                          flexShrink: 0,
                           transition: 'all 0.15s ease'
                         }}
                       >
@@ -3489,6 +3508,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           gap: 10,
+                          flexShrink: 0,
                           cursor: 'pointer',
                           transition: 'all 0.15s ease'
                         }}
