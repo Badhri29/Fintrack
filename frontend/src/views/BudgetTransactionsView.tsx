@@ -1274,12 +1274,24 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
         category.values[month] += amount;
         subcategory.values[month] += amount;
 
-        subcategory.transactions?.push({
-          id: `transaction:${item.id}`,
-          name: item.description || item.subcategory || 'Transaction',
-          date: parsedDate!.iso,
-          values: MONTHS.map((_, index) => (index === month ? amount : 0)),
-        });
+        const txName = (item.description || item.subcategory || 'Transaction').trim();
+        const txKey = txName.toLowerCase();
+        const existingRow = subcategory.transactions?.find(
+          (row) => row.name.trim().toLowerCase() === txKey
+        );
+        if (existingRow) {
+          existingRow.values[month] = (existingRow.values[month] || 0) + amount;
+          if (parsedDate!.iso && (!existingRow.date || parsedDate!.iso > existingRow.date)) {
+            existingRow.date = parsedDate!.iso;
+          }
+        } else {
+          subcategory.transactions?.push({
+            id: `transaction:${item.id}`,
+            name: txName,
+            date: parsedDate!.iso,
+            values: MONTHS.map((_, index) => (index === month ? amount : 0)),
+          });
+        }
       });
 
     // 8. Lookup cache
