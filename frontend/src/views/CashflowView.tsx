@@ -76,7 +76,7 @@ interface TimelineEvent {
   source: 'card' | 'loan' | 'planned_income' | 'planned_expense' | 'borrower_reimbursement' | 'custom';
   isOverdue?: boolean;
   excluded: boolean;
-  breakdown?: { label: string; amount: number; sublabel?: string }[];
+  breakdown?: { id?: string; label: string; amount: number; sublabel?: string }[];
 }
 
 interface SimulatedStep extends TimelineEvent {
@@ -418,6 +418,7 @@ export const CashflowView: React.FC = () => {
           isOverdue: due.isOverdue,
           excluded: excludedSet.has(due.id),
           breakdown: due.breakdown?.map(b => ({
+            id: b.id,
             label: b.label,
             amount: b.amount,
             sublabel: b.sublabel
@@ -435,14 +436,69 @@ export const CashflowView: React.FC = () => {
       `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
     if (!onlyMyLoans) {
+      const emittedBorrowerCcKeys = new Set<string>();
+
+      // First: match directly against card bill breakdown items (emi-<loanId>-<index>)
+      // so any Not-My-Loan EMI included in a card bill ALWAYS gets its Borrower Inflow credit
+      // right before the card bill debit, regardless of how the card was linked.
+      cardDueEventsByCardId.forEach((cardDueEvt) => {
+        if (!cardDueEvt.breakdown || cardDueEvt.breakdown.length === 0) return;
+        cardDueEvt.breakdown.forEach((b) => {
+          if (!b.id || !b.id.startsWith('emi-')) return;
+          const lastDash = b.id.lastIndexOf('-');
+          if (lastDash <= 4) return;
+          const loanId = b.id.slice(4, lastDash);
+          const emiIdx = Number(b.id.slice(lastDash + 1));
+          if (!loanId || Number.isNaN(emiIdx)) return;
+
+          const entry = allLinkedCardLoanSchedules.find(s => s.loan.id === loanId);
+          if (!entry) return;
+          const { loan } = entry;
+          const isProxy = Boolean(loan.isForSomeoneElse || loan.includeInNetWorth === false);
+          if (!isProxy) return;
+
+          const key = `${loan.id}-${emiIdx}`;
+          if (emittedBorrowerCcKeys.has(key)) return;
+
+          const alreadyReceived = Array.isArray(loan.receivedScheduleIndices) && loan.receivedScheduleIndices.includes(emiIdx);
+          if (alreadyReceived) return;
+
+          const partialRec = Number(loan.partialReceivedMap?.[emiIdx]) || 0;
+          const netExpected = Math.round(Math.max(0, b.amount - partialRec) * 100) / 100;
+          if (netExpected <= 0) return;
+
+          emittedBorrowerCcKeys.add(key);
+          const reimburseDay = cardDueEvt.day;
+          const borrowerLabel = (loan.borrowerName && loan.borrowerName.trim()) ? loan.borrowerName.trim() : loan.name;
+          const evtId = `borrower-cc-${loan.id}-${yr}-${mo}-${emiIdx}`;
+          events.push({
+            id: evtId,
+            day: reimburseDay,
+            dateLabel: `${String(reimburseDay).padStart(2, '0')} ${MONTH_SHORT[mo]}`,
+            title: borrowerLabel,
+            subtitle: `Credit for ${loan.name} → ${cardDueEvt.title} bill`,
+            flow: 'inflow',
+            amount: netExpected,
+            source: 'borrower_reimbursement',
+            excluded: excludedSet.has(evtId)
+          });
+        });
+      });
+
       allLinkedCardLoanSchedules.forEach(({ loan, dueDay: loanDueDay, scheduleMap }) => {
         const isProxy = Boolean(loan.isForSomeoneElse || loan.includeInNetWorth === false);
         if (!isProxy) return;
 
-        const linkedCard = cards.find(c =>
-          (loan.linkedCardId && c.id === loan.linkedCardId) ||
-          (loan.linkedCardName && c.name.toLowerCase().trim() === loan.linkedCardName.toLowerCase().trim())
-        );
+        const linkedCard = cards.find(c => {
+          const cleanCardName = c.name.toLowerCase().trim();
+          const cleanLinkedName = (loan.linkedCardName || '').toLowerCase().trim();
+          const cleanLender = (loan.lender || '').toLowerCase().trim();
+          return (
+            (loan.linkedCardId && c.id === loan.linkedCardId) ||
+            (cleanLinkedName && (cleanCardName === cleanLinkedName || cleanCardName.includes(cleanLinkedName) || cleanLinkedName.includes(cleanCardName))) ||
+            (cleanLender && (cleanCardName.includes(cleanLender) || cleanLender.includes(cleanCardName)))
+          );
+        });
         if (!linkedCard) return;
 
         const cardDueEvt = cardDueEventsByCardId.get(linkedCard.id);
@@ -458,6 +514,9 @@ export const CashflowView: React.FC = () => {
 
         scheduleMap.forEach((item, ymKey) => {
           if (item.emiAmount <= 0) return;
+          const key = `${loan.id}-${item.index}`;
+          if (emittedBorrowerCcKeys.has(key)) return;
+
           const [ey, em] = ymKey.split('-').map(Number);
           const emiDateYmd = fmtYmd(ey, em, loanDueDay);
           if (emiDateYmd <= cycleStartYmd || emiDateYmd > cycleEndYmd) return;
@@ -469,6 +528,7 @@ export const CashflowView: React.FC = () => {
           const netExpected = Math.round(Math.max(0, item.emiAmount - partialRec) * 100) / 100;
           if (netExpected <= 0) return;
 
+          emittedBorrowerCcKeys.add(key);
           const reimburseDay = cardDueEvt.day;
           const borrowerLabel = (loan.borrowerName && loan.borrowerName.trim()) ? loan.borrowerName.trim() : loan.name;
           const evtId = `borrower-cc-${loan.id}-${yr}-${mo}-${item.index}`;
