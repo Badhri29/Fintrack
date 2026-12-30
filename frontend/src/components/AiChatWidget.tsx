@@ -419,8 +419,23 @@ export const AiChatWidget: React.FC = () => {
       }));
     } catch {}
 
+    const bankAccounts = bankAccountService.getAccounts(user?.email).map(a => ({
+      bankName: a.bankName,
+      accountType: a.accountType,
+      last4: a.accountNumberLast4,
+      balance: Math.round((Number(a.balance) || 0) * 100) / 100
+    }));
+    const cashInHand = Math.round((Number(bankAccountService.getCashBalance(user?.email)?.balance) || 0) * 100) / 100;
+    const totalBankBalance = Math.round(bankAccounts.reduce((s, a) => s + a.balance, 0) * 100) / 100;
+
     return {
       today,
+      liquidFunds: {
+        totalBankBalance,
+        cashInHand,
+        totalLiquidFunds: Math.round((totalBankBalance + cashInHand) * 100) / 100,
+        bankAccounts
+      },
       currentMonthSummary: {
         year: curYear,
         month: curMonth,

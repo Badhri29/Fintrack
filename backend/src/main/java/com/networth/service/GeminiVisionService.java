@@ -249,16 +249,34 @@ public class GeminiVisionService {
                 rawJson = rawJson.replaceAll("^```(?:json)?\\s*", "").replaceAll("\\s*```$", "").trim();
             }
 
-            JsonNode parsed = objectMapper.readTree(rawJson);
-            String reply = parsed.path("reply").asText("").trim();
-            if (reply.isEmpty()) {
-                reply = rawJson;
-            }
-
+            String reply = rawJson;
             Object actionObj = null;
-            JsonNode actionNode = parsed.path("action");
-            if (actionNode != null && actionNode.isObject() && !actionNode.isEmpty()) {
-                actionObj = objectMapper.convertValue(actionNode, Map.class);
+
+            try {
+                String jsonCandidate = rawJson;
+                if (!jsonCandidate.startsWith("{")) {
+                    int firstBrace = jsonCandidate.indexOf('{');
+                    int lastBrace = jsonCandidate.lastIndexOf('}');
+                    if (firstBrace >= 0 && lastBrace > firstBrace) {
+                        jsonCandidate = jsonCandidate.substring(firstBrace, lastBrace + 1);
+                    }
+                }
+                JsonNode parsed = objectMapper.readTree(jsonCandidate);
+                if (parsed.isObject()) {
+                    String parsedReply = parsed.path("reply").asText("").trim();
+                    if (!parsedReply.isEmpty()) {
+                        reply = parsedReply;
+                    }
+                    JsonNode actionNode = parsed.path("action");
+                    if (actionNode != null && actionNode.isObject() && !actionNode.isEmpty()) {
+                        actionObj = objectMapper.convertValue(actionNode, Map.class);
+                    }
+                }
+            } catch (Exception ignored) {
+                // Gemini occasionally replies in plain text instead of JSON (e.g., Tamil prose);
+                // fall back gracefully to returning the plain text as `reply`.
+                reply = rawJson;
+                actionObj = null;
             }
 
             Map<String, Object> result = new LinkedHashMap<>();
