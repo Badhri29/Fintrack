@@ -43,6 +43,10 @@ public class SecuritySchemaMigrationRunner implements CommandLineRunner {
             logger.warn("Security migration notice (users.password): {}", e.getMessage());
         }
 
+        // Ensure legacy SMS sync columns exist on users
+        addColumnIfMissing("users", "smsSyncToken", "VARCHAR(128) NULL UNIQUE");
+        addColumnIfMissing("users", "smsAutoTrackEnabled", "BOOLEAN DEFAULT FALSE");
+
         // Add 2FA & security columns to users if missing
         addColumnIfMissing("users", "twoFactorEnabled", "BOOLEAN DEFAULT FALSE");
         addColumnIfMissing("users", "twoFactorSecret", "VARCHAR(512)");

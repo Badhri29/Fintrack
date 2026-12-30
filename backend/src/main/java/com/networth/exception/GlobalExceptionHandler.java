@@ -53,13 +53,10 @@ public class GlobalExceptionHandler {
         }
         String type = root.getClass().getSimpleName();
         logger.error("Unhandled exception ({}): {}", type, root.getMessage());
-        String msg = type.contains("SQLSyntaxError")
-                ? "Database schema error (" + type + "): " + root.getMessage()
-                : "An unexpected internal error occurred (" + type + "). Please try again later.";
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.<Void>builder()
                         .success(false)
-                        .error(msg)
+                        .error("An unexpected internal error occurred. Please try again later.")
                         .build());
     }
 }
