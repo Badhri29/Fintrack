@@ -1270,8 +1270,9 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
       myActiveLoans.forEach((loan) => {
         if (loan.repaymentSource === 'credit_card') {
           desiredSubs.add('Credit Bill');
-        } else if (loan.name && loan.name.trim()) {
-          desiredSubs.add(loan.name.trim());
+        } else {
+          const lenderSub = (loan.lender || loan.name || '').trim();
+          if (lenderSub) desiredSubs.add(lenderSub);
         }
       });
 
@@ -1797,7 +1798,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
 
       const subName = loan.repaymentSource === 'credit_card'
         ? 'Credit Bill'
-        : (loan.name || 'Loan EMI').trim();
+        : (loan.lender || loan.name || 'Loan EMI').trim();
       const subKey = subName.toLowerCase();
       if (!map[subKey]) map[subKey] = [];
 
@@ -3333,7 +3334,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                     const details =
                       mode === 'actual'
                         ? subcategory.transactions || []
-                        : budgetTransactions[subcategory.id] || [];
+                        : getLineBudgetTxs(subcategory);
 
                     const isSubcategoryPending = pendingDeleteKeys.has(`sub-${subcategory.id}`);
                     const pendingSubItem = isSubcategoryPending
