@@ -1,14 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+﻿import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Send, Square, X, Trash2, CheckCircle2, Sparkles, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { categoryService } from '../services/categoryService';
-import { budgetService } from '../services/budgetService';
-import { getUserStorageKey } from '../services/storageHelper';
 import { loanService, calculateLoanEMIs, generateEmiSchedule } from '../services/loanService';
 import { cardService } from '../services/cardService';
 import { bankAccountService } from '../services/bankAccountService';
-import { currencyService } from '../services/currencyService';
 
 interface ChatMessage {
   id: string;
@@ -41,14 +38,14 @@ const getTodayLocalIso = () => {
 };
 
 const QUICK_PROMPTS = [
-  'This month spending?',
-  'My active loans?',
-  'Spent 250 on lunch via UPI'
+  'What is my Net Worth?',
+  'Credit card limits & dues?',
+  'My active loans & EMIs?',
+  'Bank & cash balances?'
 ];
 
 export const AiChatWidget: React.FC = () => {
   const { user } = useAuth();
-  const isViewOnly = Boolean((user as any)?.isViewOnly || (user as any)?.accessLevel === 'view_only');
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -360,14 +357,37 @@ export const AiChatWidget: React.FC = () => {
     let monthExpense = 0;
     let monthSavings = 0;
     const monthExpenseByCategory: Record<string, number> = {};
+    let transactionCashDelta = 0;
+    let totalInvestments = 0;
+    let peerDebts = 0;
+    let ccOutstandingCurMonth = 0;
 
     txs.forEach(t => {
       const d = String(t.date || '').slice(0, 10);
       const [y, m] = d.split('-').map(Number);
       const amt = Number(t.amount) || 0;
+      const type = String(t.type || '').toLowerCase();
+      const catLow = String(t.category || '').toLowerCase();
+      const subLow = String(t.subcategory || '').toLowerCase();
+      const descLow = String(t.description || '').toLowerCase();
+
+      if (type === 'income' || catLow.includes('salary') || catLow.includes('income')) {
+        transactionCashDelta += amt;
+      } else if (type === 'expense') {
+        transactionCashDelta -= amt;
+      } else if (type === 'savings' || catLow.includes('invest') || catLow.includes('mutual') || catLow.includes('emergency')) {
+        totalInvestments += amt;
+      }
+      if (catLow.includes('borrow') || subLow.includes('borrow') || descLow.includes('borrow') || catLow.includes('debt taken')) {
+        peerDebts += amt;
+      }
+
       if (y === curYear && m === curMonth) {
-        if (t.type === 'income') monthIncome += amt;
-        else if (t.type === 'savings') monthSavings += amt;
+        if (String(t.paymentMode || '').toLowerCase() === 'credit') {
+          ccOutstandingCurMonth += amt;
+        }
+        if (type === 'income') monthIncome += amt;
+        else if (type === 'savings') monthSavings += amt;
         else {
           monthExpense += amt;
           const cat = String(t.category || 'Other');
@@ -425,15 +445,50 @@ export const AiChatWidget: React.FC = () => {
         };
       });
 
-    const cards = cardService.getCards(user?.email).map(c => ({
-      id: c.id,
-      name: c.name,
-      bank: c.bank,
-      limit: c.limit,
-      dueDay: c.dueDay,
-      billingDay: c.billingDay,
-      last4: c.last4
-    }));
+    const allLoansRaw = loanService.getLoans(user?.email);
+    let totalLoanDebt = 0;
+    let physicalAssets = 0;
+    allLoansRaw.forEach((l: any) => {
+      if (l.includeInNetWorth === false) return;
+      const p = Number(l.principal) || 0;
+      let remaining = 0;
+      if (typeof l.remainingAmount === 'number' && !isNaN(l.remainingAmount)) {
+        remaining = l.remainingAmount;
+      } else {
+        const tenure = Number(l.tenureMonths) || 1;
+        const paid = Number(l.paidMonths) || 0;
+        remaining = Math.max(0, p * ((tenure - paid) / tenure));
+      }
+      totalLoanDebt += remaining;
+      if (l.type === 'Home Loan') physicalAssets += p * 1.35;
+      else if (l.type === 'Auto Loan') physicalAssets += p * 1.1;
+    });
+
+    let manualOutstandingMap: Record<string, number> = {};
+    try {
+      const raw = localStorage.getItem(`fintrack_card_manual_outstanding_${user?.email || ''}`);
+      if (raw) manualOutstandingMap = JSON.parse(raw);
+    } catch {}
+
+    const cards = cardService.getCards(user?.email).map(c => {
+      const outstanding = Math.max(0, Number(manualOutstandingMap[c.id] ?? c.manualOutstanding ?? 0) || 0);
+      const blockedPrincipal = allLoansRaw
+        .filter(l => l.status !== 'closed' && l.repaymentSource === 'credit_card' && l.creditCardLoanType === 'transaction_emi' && (l.linkedCardId === c.id || (l.linkedCardName || '').toLowerCase() === c.name.toLowerCase()))
+        .reduce((s, l) => s + (Number(l.remainingAmount) || 0), 0);
+      const limit = Number(c.limit) || 0;
+      const availableLimit = Math.max(0, Math.round((limit - outstanding - blockedPrincipal) * 100) / 100);
+      return {
+        id: c.id,
+        name: c.name,
+        bank: c.bank,
+        limit,
+        outstanding,
+        availableLimit,
+        dueDay: c.dueDay,
+        billingDay: c.billingDay,
+        last4: c.last4
+      };
+    });
 
     let categoryHierarchy: { id: any; type: string; name: string; subcategories: { id: any; name: string }[] }[] = [];
     try {
@@ -461,13 +516,30 @@ export const AiChatWidget: React.FC = () => {
     }));
     const cashInHand = Math.round((Number(bankAccountService.getCashBalance(user?.email)?.balance) || 0) * 100) / 100;
     const totalBankBalance = Math.round(bankAccounts.reduce((s, a) => s + a.balance, 0) * 100) / 100;
+    const totalLiquidFunds = Math.round((totalBankBalance + cashInHand) * 100) / 100;
+
+    const totalCashAssets = totalLiquidFunds > 0 ? totalLiquidFunds : Math.max(0, transactionCashDelta);
+    const totalAssets = Math.round(totalCashAssets + totalInvestments + physicalAssets);
+    const totalLiabilities = Math.round(totalLoanDebt + ccOutstandingCurMonth + peerDebts);
+    const totalNetWorth = Math.round(totalAssets - totalLiabilities);
 
     return {
       today,
+      netWorth: {
+        totalNetWorth,
+        totalAssets,
+        totalLiabilities,
+        totalCashAssets: Math.round(totalCashAssets),
+        totalInvestments: Math.round(totalInvestments),
+        physicalAssets: Math.round(physicalAssets),
+        totalLoanDebt: Math.round(totalLoanDebt),
+        ccOutstanding: Math.round(ccOutstandingCurMonth),
+        peerDebts: Math.round(peerDebts)
+      },
       liquidFunds: {
         totalBankBalance,
         cashInHand,
-        totalLiquidFunds: Math.round((totalBankBalance + cashInHand) * 100) / 100,
+        totalLiquidFunds,
         bankAccounts
       },
       currentMonthSummary: {
@@ -486,328 +558,6 @@ export const AiChatWidget: React.FC = () => {
     };
   };
 
-  const executeAction = async (action: any): Promise<string | undefined> => {
-    if (!action || typeof action !== 'object') return undefined;
-    if (isViewOnly) {
-      return 'View-only mode: action not saved.';
-    }
-
-    const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-
-    if (action.type === 'add_expected_budget') {
-      const items = Array.isArray(action.items) ? action.items : [action];
-      const validItems = items.filter((it: any) => (Number(it?.amount) || 0) > 0);
-      if (validItems.length === 0) return undefined;
-
-      const year = Number(action.year) || new Date().getFullYear();
-
-      // Load categories & subcategories from backend to resolve exact sub:<id> keys
-      let apiCats: any[] = [];
-      let apiSubs: any[] = [];
-      try {
-        const [catRes, subRes] = await Promise.all([
-          api.get('/categories').catch(() => null),
-          api.get('/subcategories').catch(() => null)
-        ]);
-        apiCats = catRes?.data?.success && Array.isArray(catRes.data.data) ? catRes.data.data : [];
-        apiSubs = subRes?.data?.success && Array.isArray(subRes.data.data) ? subRes.data.data : [];
-      } catch {}
-
-      // Ensure existing server budgets for that year are hydrated first so we don't overwrite them
-      let currentTxMap = budgetService.getBudgetTransactionsMap(year, user?.email);
-      if (Object.keys(currentTxMap).length === 0) {
-        try {
-          const serverBudgets = await budgetService.fetchBudgetFromServer(year, user?.email);
-          currentTxMap = budgetService.splitServerBudgets(serverBudgets).serverTxs;
-        } catch {}
-      }
-
-      const nextTxMap: Record<string, any[]> = { ...currentTxMap };
-      const syncedKeys = new Set<string>();
-      const savedSummaries: string[] = [];
-
-      const findBestMatch = (target: string, candidates: any[]) => {
-        const nt = norm(target);
-        return (
-          candidates.find(c => norm(c.name) === nt) ||
-          candidates.find(c => norm(c.name).includes(nt) || nt.includes(norm(c.name))) ||
-          candidates.find(c => nt.replace(/ies$/, 'y') === norm(c.name) || norm(c.name).replace(/ies$/, 'y') === nt)
-        );
-      };
-
-      for (const item of validItems) {
-        const txType: 'income' | 'expense' | 'savings' =
-          item.txType === 'income' || item.txType === 'savings' ? item.txType : 'expense';
-        const amt = Math.round((Number(item.amount) || 0) * 100) / 100;
-        const monthIdx = Math.max(0, Math.min(11, (Number(item.month) || 1) - 1));
-        const dayNum = Math.max(1, Math.min(31, Number(item.day) || 1));
-        const dayStr = String(dayNum).padStart(2, '0');
-        const itemName = String(item.name || item.description || 'Planned Item').trim();
-        const reqCat = String(item.category || (txType === 'income' ? 'Salary' : 'General')).trim();
-        const reqSub = String(item.subcategory || 'General').trim();
-
-        const catsOfType = apiCats.filter(c => norm(c.type || 'expense') === txType);
-        let matchedCat = findBestMatch(reqCat, catsOfType) || findBestMatch(reqCat, apiCats);
-        if (!matchedCat) {
-          try {
-            await categoryService.addCategory(reqCat, txType, user?.email);
-            const refreshed = await api.get('/categories').catch(() => null);
-            if (refreshed?.data?.success && Array.isArray(refreshed.data.data)) {
-              apiCats = refreshed.data.data;
-              matchedCat = findBestMatch(reqCat, apiCats);
-            }
-          } catch {}
-        }
-
-        const catId = matchedCat?.id;
-        const resolvedCatName = matchedCat?.name || reqCat;
-        const subsOfCat = catId ? apiSubs.filter(s => String(s.categoryId) === String(catId)) : apiSubs;
-        let matchedSub = findBestMatch(reqSub, subsOfCat);
-        if (!matchedSub && catId) {
-          try {
-            await categoryService.addSubcategory(catId, resolvedCatName, reqSub, txType, user?.email);
-            const refreshedSubs = await api.get('/subcategories').catch(() => null);
-            if (refreshedSubs?.data?.success && Array.isArray(refreshedSubs.data.data)) {
-              apiSubs = refreshedSubs.data.data;
-              matchedSub = findBestMatch(reqSub, apiSubs.filter(s => String(s.categoryId) === String(catId)));
-            }
-          } catch {}
-        }
-
-        const resolvedSubName = matchedSub?.name || reqSub;
-        const cleanKey = matchedSub?.id
-          ? `sub:${matchedSub.id}`
-          : `${txType}:${resolvedCatName}:${resolvedSubName}`;
-        const bareKey = matchedSub?.id ? String(matchedSub.id) : cleanKey;
-
-        const existingList = nextTxMap[cleanKey] || nextTxMap[bareKey] || [];
-        const existingIdx = existingList.findIndex((t: any) => norm(String(t.name || '')) === norm(itemName));
-
-        const nextList = [...existingList];
-        if (existingIdx >= 0) {
-          const prev = nextList[existingIdx];
-          const values = Array.isArray(prev.values) && prev.values.length === 12 ? [...prev.values] : new Array(12).fill(0);
-          const monthPaymentModes = Array.isArray(prev.monthPaymentModes) && prev.monthPaymentModes.length === 12
-            ? [...prev.monthPaymentModes]
-            : new Array(12).fill('');
-          values[monthIdx] = amt;
-          monthPaymentModes[monthIdx] = dayStr;
-          nextList[existingIdx] = {
-            ...prev,
-            name: itemName,
-            date: `${year}-${String(monthIdx + 1).padStart(2, '0')}-${dayStr}`,
-            paymentMode: dayStr,
-            monthPaymentModes,
-            values
-          };
-        } else {
-          const values = new Array(12).fill(0);
-          const monthPaymentModes = new Array(12).fill('');
-          values[monthIdx] = amt;
-          monthPaymentModes[monthIdx] = dayStr;
-          nextList.push({
-            id: `tx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            name: itemName,
-            date: `${year}-${String(monthIdx + 1).padStart(2, '0')}-${dayStr}`,
-            type: txType,
-            category: resolvedCatName,
-            subcategory: resolvedSubName,
-            paymentMode: dayStr,
-            monthPaymentModes,
-            values
-          });
-        }
-
-        nextTxMap[cleanKey] = nextList;
-        nextTxMap[bareKey] = nextList;
-        syncedKeys.add(cleanKey);
-        budgetService.syncLocalBudgetEntry(year, cleanKey, [bareKey], nextList, user?.email);
-        savedSummaries.push(`${itemName}: ${currencyService.format(amt)} (${dayStr}/${String(monthIdx + 1).padStart(2, '0')}/${year})`);
-      }
-
-      try {
-        localStorage.setItem(getUserStorageKey(`fintrack-budget-transactions-${year}`, user?.email), JSON.stringify(nextTxMap));
-        window.dispatchEvent(new CustomEvent('fintrack-budget-transactions-changed', { detail: { year, source: 'local-tx' } }));
-        window.dispatchEvent(new CustomEvent('fintrack-budget-changed', { detail: { year, source: 'local-tx' } }));
-      } catch {}
-
-      await Promise.all(
-        Array.from(syncedKeys).map(key =>
-          api.post('/budgets', {
-            year,
-            categoryKey: key,
-            monthlyAmounts: nextTxMap[key]
-          }).catch(() => null)
-        )
-      );
-
-      return `Expected Budget (${year}): ${savedSummaries.join(' • ')}`;
-    }
-
-    if (action.type === 'add_transaction') {
-      const items = Array.isArray(action.items) ? action.items : [action];
-      const savedSummaries: string[] = [];
-
-      for (const item of items) {
-        const amount = Number(item?.amount) || 0;
-        if (amount <= 0) continue;
-
-        const txType: 'expense' | 'income' | 'savings' =
-          item.txType === 'income' || item.txType === 'savings' ? item.txType : 'expense';
-        const date = /^\d{4}-\d{2}-\d{2}$/.test(String(item.date || '')) ? String(item.date) : getTodayLocalIso();
-        const paymentMode = String(item.paymentMode || 'upi').toLowerCase();
-        const category = String(item.category || 'Other').trim();
-        const subcategory = String(item.subcategory || 'General').trim();
-        const description = String(item.description || `${category} - ${subcategory}`).trim();
-
-        const payload = {
-          date,
-          type: txType,
-          category,
-          subcategory,
-          amount: Math.round(amount * 100) / 100,
-          paymentMode,
-          card: paymentMode === 'credit' ? (item.card || null) : null,
-          description
-        };
-
-        const res = await api.post('/transactions', payload);
-        if (res.data?.success) {
-          bankAccountService.applyTransactionImpact(payload, false, user?.email);
-          cardService.applyTransactionImpact(payload, false, user?.email);
-          savedSummaries.push(`${txType.toUpperCase()}: ${currencyService.format(payload.amount)} • ${description}`);
-        }
-      }
-
-      if (savedSummaries.length > 0) {
-        window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
-        return `Saved ${savedSummaries.join(' | ')}`;
-      }
-    }
-
-    if (action.type === 'update_transaction') {
-      const targetId = action.id;
-      if (targetId === undefined || targetId === null || String(targetId).trim() === '') {
-        return 'Missing transaction ID to update.';
-      }
-      let existingTxs: any[] = [];
-      try {
-        const res = await api.get('/transactions');
-        if (res.data?.success && Array.isArray(res.data.data)) existingTxs = res.data.data;
-      } catch {}
-      const match = existingTxs.find(t => String(t.id) === String(targetId));
-      if (!match) return 'Matching transaction not found.';
-
-      const updatedPayload = {
-        date: /^\d{4}-\d{2}-\d{2}$/.test(String(action.date || '')) ? String(action.date) : String(match.date || '').slice(0, 10),
-        type: action.txType || match.type || 'expense',
-        category: action.category ? String(action.category).trim() : match.category,
-        subcategory: action.subcategory ? String(action.subcategory).trim() : match.subcategory,
-        amount: Number(action.amount) > 0 ? Math.round(Number(action.amount) * 100) / 100 : Number(match.amount),
-        paymentMode: action.paymentMode ? String(action.paymentMode).toLowerCase() : match.paymentMode,
-        card: action.card !== undefined ? action.card : (match.card || null),
-        description: action.description !== undefined && action.description !== null ? String(action.description).trim() : (match.description || '')
-      };
-
-      bankAccountService.applyTransactionImpact(match, true, user?.email);
-      cardService.applyTransactionImpact(match, true, user?.email);
-      await api.put(`/transactions/${encodeURIComponent(String(targetId))}`, updatedPayload);
-      bankAccountService.applyTransactionImpact(updatedPayload, false, user?.email);
-      cardService.applyTransactionImpact(updatedPayload, false, user?.email);
-      window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
-      return `Updated: ${updatedPayload.description || updatedPayload.subcategory} (${currencyService.format(updatedPayload.amount)})`;
-    }
-
-    if (action.type === 'delete_transactions') {
-      const ids: (number | string)[] = Array.isArray(action.ids) ? action.ids : [];
-      if (ids.length === 0) return 'No matching transaction IDs provided.';
-
-      let existingTxs: any[] = [];
-      try {
-        const res = await api.get('/transactions');
-        if (res.data?.success && Array.isArray(res.data.data)) existingTxs = res.data.data;
-      } catch {}
-
-      let deletedCount = 0;
-      for (const rawId of ids) {
-        const match = existingTxs.find(t => String(t.id) === String(rawId));
-        try {
-          await api.delete(`/transactions/${encodeURIComponent(String(rawId))}`);
-          if (match) {
-            bankAccountService.applyTransactionImpact(match, true, user?.email);
-            cardService.applyTransactionImpact(match, true, user?.email);
-          }
-          deletedCount++;
-        } catch (delErr) {
-          console.debug('Failed to delete transaction:', rawId, delErr);
-        }
-      }
-      if (deletedCount > 0) {
-        window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
-        return `Deleted ${deletedCount} transaction${deletedCount > 1 ? 's' : ''}`;
-      }
-      return 'Could not delete those transactions.';
-    }
-
-    if (action.type === 'pay_loan_emi') {
-      const allLoans = loanService.getLoans(user?.email);
-      const loan =
-        allLoans.find(l => l.id === action.loanId) ||
-        allLoans.find(l => action.loanName && norm(l.name) === norm(String(action.loanName)));
-      if (!loan) return 'Matching loan not found.';
-
-      const metrics = calculateLoanEMIs(loan);
-      const schedule = generateEmiSchedule(loan, metrics);
-      const next = schedule.find(s => s.status !== 'paid');
-      const amount = Number(action.amount) > 0 ? Number(action.amount) : (next?.emiAmount || metrics.emi);
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(String(action.date || '')) ? String(action.date) : getTodayLocalIso();
-      const rawPm = String(action.paymentMode || 'upi').toLowerCase();
-      const paymentMode = rawPm === 'credit' || rawPm === 'credit_card' ? 'upi' : rawPm;
-
-      // Resolve "Loan & Emi" category (case-insensitive) and lender subcategory
-      const expenseCats = categoryService.getCachedCategoriesByType(user?.email)?.expense || {};
-      let resolvedCategory = Object.keys(expenseCats).find(k => {
-        const nk = norm(k);
-        return nk === 'loan & emi' || nk === 'loan and emi' || nk === 'loans & emis' || nk === 'loans & emi' || nk === 'loan & emis';
-      });
-      if (!resolvedCategory) {
-        resolvedCategory = 'Loan & Emi';
-        try {
-          await categoryService.addCategory(resolvedCategory, 'expense', user?.email);
-        } catch {}
-      }
-
-      const lenderName = (loan.lender || loan.name || 'Loan EMI').trim();
-      const existingSubs = expenseCats[resolvedCategory] || [];
-      let resolvedSubcategory = existingSubs.find(s => norm(s) === norm(lenderName));
-      if (!resolvedSubcategory) {
-        resolvedSubcategory = lenderName;
-        try {
-          await categoryService.addSubcategory(undefined, resolvedCategory, resolvedSubcategory, 'expense', user?.email);
-        } catch {}
-      }
-
-      const payload = {
-        date,
-        type: 'expense',
-        category: resolvedCategory,
-        subcategory: resolvedSubcategory,
-        amount: Math.round(amount * 100) / 100,
-        paymentMode,
-        description: `EMI payment for ${loan.name} (${loan.lender})`
-      };
-
-      const res = await api.post('/transactions', payload);
-      if (res.data?.success) {
-        bankAccountService.applyTransactionImpact(payload, false, user?.email);
-        loanService.markNextEmiPaid(loan.id, user?.email);
-        window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
-        return `EMI Paid: ${loan.name} • ${currencyService.format(payload.amount)} (${resolvedCategory} → ${resolvedSubcategory})`;
-      }
-    }
-
-    return undefined;
-  };
 
   const handleSend = async (rawText?: string, fromVoice = false) => {
     const text = (rawText ?? input).trim();
@@ -851,15 +601,10 @@ export const AiChatWidget: React.FC = () => {
         setUsage(data.usage);
       }
       const reply = String(data?.reply || 'Done!').trim();
-      let badge: string | undefined;
-
-      if (data?.action) {
-        badge = await executeAction(data.action);
-      }
 
       setMessages(prev => [
         ...prev,
-        { id: `m-${Date.now()}`, role: 'model', text: reply, badge }
+        { id: `m-${Date.now()}`, role: 'model', text: reply }
       ]);
       if (voiceModeActive) {
         speakReply(reply);
@@ -1004,7 +749,7 @@ export const AiChatWidget: React.FC = () => {
                 <div style={{ fontSize: 13.5, fontWeight: 800, lineHeight: 1.1 }}>FinTrack AI</div>
                 <div style={{ fontSize: 10.5, opacity: 0.9, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#34D399' }} />
-                  Live • Gemini Assistant
+                  Live â€¢ Gemini Assistant
                 </div>
               </div>
             </div>
@@ -1028,7 +773,7 @@ export const AiChatWidget: React.FC = () => {
                   justifyContent: 'center'
                 }}
               >
-                {voiceLang === 'en-IN' ? 'EN' : 'தமிழ்'}
+                {voiceLang === 'en-IN' ? 'EN' : 'à®¤à®®à®¿à®´à¯'}
               </button>
               <button
                 type="button"
@@ -1165,10 +910,10 @@ export const AiChatWidget: React.FC = () => {
                   <Sparkles size={22} />
                 </div>
                 <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)', marginBottom: 4 }}>
-                  Ask or Record in Tamil / English
+                  Ask About Your Finances (Read-Only)
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 14, lineHeight: 1.45 }}>
-                  “Innaiku lunch ku 250 spend pannen”, “KreditBee EMI paid”, or “This month spending?”
+                  Ask in Tamil, Tanglish, or English about your Net Worth, Bank &amp; Cash balances, Credit Cards, or Loans.
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
                   {QUICK_PROMPTS.map(p => (
