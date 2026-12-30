@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Plus,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   CalendarDays,
   Landmark,
@@ -166,6 +167,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
   const [ccGraphDuration, setCcGraphDuration] = useState<GraphDuration>('12m');
   const [ccGraphBilledOnly, setCcGraphBilledOnly] = useState<boolean>(true);
   const [selectedCcGraphCardId, setSelectedCcGraphCardId] = useState<string>('all');
+
+  // Mobile responsive view & single-card swipe carousel state
+  const [isMobileView, setIsMobileView] = useState<boolean>(() => typeof window !== 'undefined' && window.innerWidth <= 768);
+  const [mobileCardIdx, setMobileCardIdx] = useState<number>(0);
+  const [mobileCardDir, setMobileCardDir] = useState<'next' | 'prev'>('next');
+  const cardTouchStartX = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    const onResize = () => setIsMobileView(window.innerWidth <= 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // Drag-to-select Months State (Point 1)
   const [isDraggingMonths, setIsDraggingMonths] = useState<boolean>(false);
@@ -1416,12 +1429,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
     plugins: {
       legend: {
         position: 'top',
-        align: 'end',
+        align: isMobileView ? 'center' : 'end',
         labels: {
           color: isLight ? '#475569' : '#94A3B8',
-          font: { family: 'Plus Jakarta Sans', size: 11, weight: '600' },
-          boxWidth: 10,
-          boxHeight: 10,
+          font: { family: 'Plus Jakarta Sans', size: isMobileView ? 9.5 : 11, weight: '600' },
+          boxWidth: isMobileView ? 7 : 10,
+          boxHeight: isMobileView ? 7 : 10,
+          padding: isMobileView ? 8 : 12,
           usePointStyle: true
         }
       },
@@ -1441,14 +1455,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
     scales: {
       x: {
         grid: { display: false },
-        ticks: { color: isLight ? '#64748B' : '#94A3B8', font: { family: 'Plus Jakarta Sans', size: 11, weight: '500' } }
+        ticks: { color: isLight ? '#64748B' : '#94A3B8', font: { family: 'Plus Jakarta Sans', size: isMobileView ? 9 : 11, weight: '500' } }
       },
       y: {
         border: { dash: [4, 4] },
         grid: { color: isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.04)' },
         ticks: {
           color: isLight ? '#64748B' : '#94A3B8',
-          font: { family: 'Plus Jakarta Sans', size: 11 },
+          font: { family: 'Plus Jakarta Sans', size: isMobileView ? 9 : 11 },
           precision: 0,
           callback: (val: any) => currencyService.format(val)
         }
@@ -3320,6 +3334,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
       </div>
 
       {/* 5. CREDIT CARD OVERVIEW PANEL (Section 1: Outer tinted container -> Inner Section 1: Cards Row + Inner Section 2: Expandable Usage Graph) */}
+      <style>{`
+        @keyframes ftCardSlideNext {
+          from { opacity: 0; transform: translateX(28px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes ftCardSlidePrev {
+          from { opacity: 0; transform: translateX(-28px); }
+          to { opacity: 1; transform: translateX(0); }
+        }
+        .ft-cc-hide-scroll::-webkit-scrollbar { display: none; }
+      `}</style>
       <div
         className="credit-card-overview-panel"
         style={{
@@ -3328,7 +3353,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
             : 'linear-gradient(135deg, rgba(99, 102, 241, 0.10) 0%, rgba(15, 23, 42, 0.78) 100%)',
           border: '1px solid rgba(99, 102, 241, 0.25)',
           borderRadius: 16,
-          padding: '18px 22px',
+          padding: isMobileView ? '14px 12px' : '18px 22px',
           marginBottom: 28,
           boxShadow: isLight ? '0 4px 18px rgba(15, 23, 42, 0.05)' : '0 8px 24px rgba(0, 0, 0, 0.22)'
         }}
@@ -3336,16 +3361,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <CreditCard size={18} color="var(--accent-indigo)" />
-            <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
+            <h3 style={{ fontSize: isMobileView ? 14 : 15, fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
               Credit Card Overview
             </h3>
           </div>
-          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: isMobileView ? 12 : 13, color: 'var(--text-muted)' }}>
             Total: <strong style={{ color: 'var(--text-primary)' }}>{currencyService.format(totalCreditSpent)}</strong>
           </div>
         </div>
 
-        {/* Inner Section 1: Horizontal Card Row (each card with its own distinct background) */}
+        {/* Inner Section 1: Horizontal Card Row (Desktop) OR Single-Card Swipe Carousel (Mobile) */}
         {creditCards.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '28px 16px', color: 'var(--text-secondary)', background: 'var(--bg-card)', borderRadius: 12, border: '1px dashed var(--border-color)' }}>
             <p style={{ margin: '0 0 6px', fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>No credit cards added yet</p>
@@ -3355,6 +3380,150 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
           </div>
         ) : (
         <>
+        {isMobileView ? (
+          (() => {
+            const safeIdx = ((mobileCardIdx % cardStats.length) + cardStats.length) % cardStats.length;
+            const activeCard = cardStats[safeIdx];
+            const accent = activeCard.accent || '#3B82F6';
+            const isCardSelectedForGraph = selectedCcGraphCardId === activeCard.id;
+            const stepMobileCard = (delta: number) => {
+              setMobileCardDir(delta > 0 ? 'next' : 'prev');
+              setMobileCardIdx(prev => ((prev + delta) % cardStats.length + cardStats.length) % cardStats.length);
+            };
+            return (
+              <div>
+                <div
+                  onTouchStart={e => { cardTouchStartX.current = e.touches[0]?.clientX ?? null; }}
+                  onTouchEnd={e => {
+                    if (cardTouchStartX.current === null) return;
+                    const endX = e.changedTouches[0]?.clientX ?? cardTouchStartX.current;
+                    const dx = endX - cardTouchStartX.current;
+                    cardTouchStartX.current = null;
+                    if (Math.abs(dx) > 35 && cardStats.length > 1) {
+                      stepMobileCard(dx < 0 ? 1 : -1);
+                    }
+                  }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  {cardStats.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label="Previous card"
+                      onClick={() => stepMobileCard(-1)}
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: '50%',
+                        border: '1px solid var(--border-color)',
+                        background: isLight ? '#FFFFFF' : 'rgba(30, 41, 59, 0.9)',
+                        color: 'var(--text-primary)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                  )}
+
+                  <div
+                    key={`${activeCard.id}-${safeIdx}`}
+                    onClick={() => setSelectedCcGraphCardId(prev => prev === activeCard.id ? 'all' : activeCard.id)}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      background: isLight
+                        ? `linear-gradient(135deg, #FFFFFF 0%, ${accent}12 100%)`
+                        : `linear-gradient(135deg, rgba(30, 41, 59, 0.85) 0%, ${accent}1F 100%)`,
+                      border: isCardSelectedForGraph ? `1.5px solid ${accent}` : '1px solid var(--border-color)',
+                      borderRadius: 12,
+                      padding: '13px 14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                      cursor: 'pointer',
+                      animation: `${mobileCardDir === 'next' ? 'ftCardSlideNext' : 'ftCardSlidePrev'} 0.22s ease-out`
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <div style={{ width: 22, height: 15, borderRadius: 3, background: accent, flexShrink: 0 }} />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {activeCard.name}
+                          </div>
+                          <div style={{ fontSize: 10.5, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            •• {activeCard.last4} • {activeCard.cycleLabel}{activeCard.isCyclePaid ? ' • Paid' : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', flexShrink: 0 }}>
+                        {safeIdx + 1}/{cardStats.length}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 2 }}>
+                      <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-primary)' }}>
+                        {currencyService.format(activeCard.spent)}
+                      </div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>
+                        {activeCard.usedPct}% used
+                      </div>
+                    </div>
+
+                    <div style={{ height: 4, width: '100%', background: isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.08)', borderRadius: 2, overflow: 'hidden' }}>
+                      <div style={{ width: `${Math.min(100, activeCard.usedPct)}%`, height: '100%', background: accent, borderRadius: 2 }} />
+                    </div>
+                  </div>
+
+                  {cardStats.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label="Next card"
+                      onClick={() => stepMobileCard(1)}
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: '50%',
+                        border: '1px solid var(--border-color)',
+                        background: isLight ? '#FFFFFF' : 'rgba(30, 41, 59, 0.9)',
+                        color: 'var(--text-primary)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  )}
+                </div>
+
+                {cardStats.length > 1 && (
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: 5, marginTop: 8 }}>
+                    {cardStats.map((c, idx) => (
+                      <span
+                        key={c.id}
+                        onClick={() => { setMobileCardDir(idx > safeIdx ? 'next' : 'prev'); setMobileCardIdx(idx); }}
+                        style={{
+                          width: idx === safeIdx ? 14 : 6,
+                          height: 6,
+                          borderRadius: 999,
+                          background: idx === safeIdx ? 'var(--accent-indigo)' : 'var(--border-color)',
+                          transition: 'all 0.2s ease',
+                          cursor: 'pointer'
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()
+        ) : (
         <div className="dashboard-credit-cards-grid">
           {cardStats.map(card => {
             const accent = card.accent || '#3B82F6';
@@ -3433,6 +3602,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
             );
           })}
         </div>
+        )}
 
         {/* Inner Section 2: Expandable / Collapsible Credit Card Usage Graph (Collapsed by default) */}
         <div
@@ -3493,17 +3663,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
           </button>
 
           {isCcGraphExpanded && (
-            <div style={{ padding: '4px 16px 16px', borderTop: '1px solid var(--border-color)' }}>
+            <div style={{ padding: isMobileView ? '4px 10px 12px' : '4px 16px 16px', borderTop: '1px solid var(--border-color)' }}>
               {/* Controls: Card Filter + Duration Filter */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, margin: '12px 0 14px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, margin: '10px 0 10px' }}>
+                <div
+                  className="ft-cc-hide-scroll"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    flexWrap: isMobileView ? 'nowrap' : 'wrap',
+                    overflowX: isMobileView ? 'auto' : 'visible',
+                    maxWidth: '100%',
+                    paddingBottom: isMobileView ? 2 : 0
+                  }}
+                >
                   <button
                     type="button"
                     onClick={() => setSelectedCcGraphCardId('all')}
                     style={{
-                      padding: '4px 10px',
+                      padding: isMobileView ? '4px 8px' : '4px 10px',
                       borderRadius: 7,
-                      fontSize: 11.5,
+                      fontSize: isMobileView ? 10.5 : 11.5,
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
                       fontWeight: selectedCcGraphCardId === 'all' ? 700 : 500,
                       cursor: 'pointer',
                       border: selectedCcGraphCardId === 'all' ? '1px solid rgba(99, 102, 241, 0.5)' : '1px solid var(--border-color)',
@@ -3511,7 +3694,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                       color: selectedCcGraphCardId === 'all' ? 'var(--accent-indigo)' : 'var(--text-secondary)'
                     }}
                   >
-                    All Cards (Combined)
+                    {isMobileView ? 'All' : 'All Cards (Combined)'}
                   </button>
                   {cardStats.map(c => {
                     const accent = c.accent || '#3B82F6';
@@ -3522,20 +3705,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                         type="button"
                         onClick={() => setSelectedCcGraphCardId(c.id)}
                         style={{
-                          padding: '4px 10px',
+                          padding: isMobileView ? '4px 8px' : '4px 10px',
                           borderRadius: 7,
-                          fontSize: 11.5,
+                          fontSize: isMobileView ? 10.5 : 11.5,
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
                           fontWeight: active ? 700 : 500,
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: 5,
+                          gap: 4,
                           border: active ? `1px solid ${accent}` : '1px solid var(--border-color)',
                           background: active ? `${accent}20` : 'transparent',
                           color: active ? 'var(--text-primary)' : 'var(--text-secondary)'
                         }}
                       >
-                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: accent }} />
+                        <span style={{ width: 6, height: 6, borderRadius: '50%', background: accent }} />
                         <span>{c.name}</span>
                       </button>
                     );
@@ -3543,19 +3728,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                 </div>
 
                 {/* Billed Only / All Spends Toggle + Duration Filter Pills */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', width: isMobileView ? '100%' : 'auto', justifyContent: isMobileView ? 'space-between' : 'flex-end' }}>
                   <button
                     type="button"
                     onClick={() => setCcGraphBilledOnly(prev => !prev)}
                     title={ccGraphBilledOnly ? 'Showing generated unpaid bills only (click to show all spends including unbilled & paid history)' : 'Showing all spends & EMIs including unbilled and paid history (click for generated bills only)'}
                     style={{
-                      width: 96,
-                      padding: '5px 10px',
+                      padding: isMobileView ? '4px 8px' : '5px 10px',
                       borderRadius: 8,
-                      fontSize: 11,
+                      fontSize: isMobileView ? 10 : 11,
                       fontWeight: 700,
                       cursor: 'pointer',
                       whiteSpace: 'nowrap',
+                      flexShrink: 0,
                       textAlign: 'center',
                       border: ccGraphBilledOnly ? '1.5px solid rgba(16, 185, 129, 0.5)' : '1px solid var(--border-color)',
                       background: ccGraphBilledOnly ? 'rgba(16, 185, 129, 0.14)' : 'transparent',
@@ -3563,19 +3748,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                       transition: 'all 0.15s ease'
                     }}
                   >
-                    {ccGraphBilledOnly ? 'Billed Only' : 'All Spends'}
+                    {ccGraphBilledOnly ? 'Billed' : 'All Spends'}
                   </button>
 
                   <div
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 4,
+                      gap: isMobileView ? 2 : 4,
                       background: isLight ? 'rgba(0, 0, 0, 0.04)' : 'rgba(0, 0, 0, 0.25)',
-                      padding: '3px 4px',
+                      padding: '2px 3px',
                       borderRadius: 8,
                       border: '1px solid var(--border-color)',
-                      flexWrap: 'wrap'
+                      flexWrap: 'nowrap'
                     }}
                   >
                     {[
@@ -3584,7 +3769,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                       { id: '12m', label: '12M' },
                       { id: '3y', label: '3Y' },
                       { id: '5y', label: '5Y' },
-                      { id: 'overall', label: 'Overall' }
+                      { id: 'overall', label: 'All' }
                     ].map(d => {
                       const active = ccGraphDuration === d.id;
                       return (
@@ -3593,17 +3778,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                           type="button"
                           onClick={() => setCcGraphDuration(d.id as GraphDuration)}
                           style={{
-                            padding: '4px 9px',
+                            padding: isMobileView ? '3px 6px' : '4px 9px',
                             borderRadius: 6,
-                            fontSize: 11,
+                            fontSize: isMobileView ? 10 : 11,
                             fontWeight: active ? 700 : 500,
+                            whiteSpace: 'nowrap',
                             border: 'none',
                             cursor: 'pointer',
                             background: active ? 'var(--accent-indigo)' : 'transparent',
                             color: active ? '#FFFFFF' : 'var(--text-secondary)'
                           }}
                         >
-                          {d.label}
+                          {!isMobileView && d.id === 'overall' ? 'Overall' : d.label}
                         </button>
                       );
                     })}
@@ -3611,7 +3797,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                 </div>
               </div>
 
-              <div className="dashboard-chart-canvas-container" style={{ width: '100%', height: 240, position: 'relative' }}>
+              <div className="dashboard-chart-canvas-container" style={{ width: '100%', height: isMobileView ? 210 : 240, position: 'relative' }}>
                 <Line data={ccUsageChartData} options={ccUsageChartOptions} />
               </div>
             </div>
@@ -3628,20 +3814,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
           background: isLight ? 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%)' : 'linear-gradient(180deg, var(--bg-secondary) 0%, rgba(15, 23, 42, 0.75) 100%)',
           borderRadius: 16,
           border: '1px solid var(--border-color)',
-          padding: '24px 28px',
+          padding: isMobileView ? '14px 10px' : '24px 28px',
           boxShadow: '0 8px 32px rgba(0, 0, 0, 0.15)',
           position: 'relative',
           overflow: 'hidden'
         }}
       >
         {/* Panel Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16, marginBottom: 20 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: isMobileView ? 10 : 16, marginBottom: isMobileView ? 12 : 20 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobileView ? 10 : 12, minWidth: 0, width: isMobileView ? '100%' : 'auto' }}>
             <div
               style={{
-                width: 42,
-                height: 42,
-                borderRadius: 12,
+                width: isMobileView ? 34 : 42,
+                height: isMobileView ? 34 : 42,
+                borderRadius: '50%',
+                flexShrink: 0,
                 background: trendMetric === 'income'
                   ? 'rgba(16, 185, 129, 0.15)'
                   : trendMetric === 'expense'
@@ -3654,31 +3841,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                 border: `1px solid ${trendMetric === 'income' ? 'rgba(16, 185, 129, 0.3)' : trendMetric === 'expense' ? 'rgba(239, 68, 68, 0.3)' : 'rgba(59, 130, 246, 0.3)'}`
               }}
             >
-              <TrendingUp size={22} />
+              <TrendingUp size={isMobileView ? 16 : 22} />
             </div>
-            <div>
-              <span style={{ fontSize: 17, fontWeight: 800, color: 'var(--text-primary)', display: 'block', letterSpacing: '-0.01em' }}>
-                Financial Growth & Trajectory Analytics
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <span style={{ fontSize: isMobileView ? 13.5 : 17, fontWeight: 800, color: 'var(--text-primary)', display: 'block', letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                Financial Growth &amp; Trajectory Analytics
               </span>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Continuous {trendMonths.length}-month cumulative progression trajectory ({trendDuration === 'overall' ? 'Overall' : trendDuration.toUpperCase()}) • {dashboardMode.toUpperCase()} MODE
+              <span style={{ fontSize: isMobileView ? 10 : 12, color: 'var(--text-muted)', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {trendMonths.length}-month cumulative trajectory ({trendDuration === 'overall' ? 'Overall' : trendDuration.toUpperCase()}) • {dashboardMode.toUpperCase()} MODE
               </span>
             </div>
           </div>
 
           {/* Quick Category Pills (Income first by default) + Duration Filter Pills */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobileView ? 8 : 10, flexWrap: 'wrap', width: isMobileView ? '100%' : 'auto' }}>
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 6,
+                gap: isMobileView ? 3 : 6,
                 background: isLight ? 'rgba(0, 0, 0, 0.05)' : 'rgba(0, 0, 0, 0.25)',
-                padding: '4px 6px',
+                padding: isMobileView ? '3px 4px' : '4px 6px',
                 borderRadius: 10,
                 border: '1px solid var(--border-color)',
                 backdropFilter: 'blur(8px)',
-                flexWrap: 'wrap'
+                flexWrap: 'nowrap',
+                width: isMobileView ? '100%' : 'auto'
               }}
             >
               {[
@@ -3694,12 +3882,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                     type="button"
                     onClick={() => setTrendMetric(tab.id as any)}
                     style={{
+                      flex: isMobileView ? 1 : undefined,
                       background: isActive ? `${tab.color}25` : 'transparent',
                       border: isActive ? `1px solid ${tab.color}60` : '1px solid transparent',
                       color: isActive ? tab.color : 'var(--text-secondary)',
                       fontWeight: isActive ? 700 : 500,
-                      fontSize: 12,
-                      padding: '6px 14px',
+                      fontSize: isMobileView ? 10.5 : 12,
+                      padding: isMobileView ? '5px 4px' : '6px 14px',
+                      whiteSpace: 'nowrap',
+                      textAlign: 'center',
                       borderRadius: 8,
                       cursor: 'pointer',
                       transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
@@ -3717,12 +3908,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 4,
+                gap: isMobileView ? 2 : 4,
                 background: isLight ? 'rgba(0, 0, 0, 0.05)' : 'rgba(0, 0, 0, 0.25)',
-                padding: '4px 5px',
+                padding: isMobileView ? '3px 4px' : '4px 5px',
                 borderRadius: 10,
                 border: '1px solid var(--border-color)',
-                flexWrap: 'wrap'
+                flexWrap: 'nowrap',
+                width: isMobileView ? '100%' : 'auto',
+                justifyContent: isMobileView ? 'space-between' : 'flex-start'
               }}
             >
               {[
@@ -3740,10 +3933,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                     type="button"
                     onClick={() => setTrendDuration(d.id as GraphDuration)}
                     style={{
-                      padding: '5px 10px',
+                      flex: isMobileView ? 1 : undefined,
+                      padding: isMobileView ? '4px 4px' : '5px 10px',
                       borderRadius: 7,
-                      fontSize: 11.5,
+                      fontSize: isMobileView ? 10.5 : 11.5,
                       fontWeight: active ? 700 : 500,
+                      whiteSpace: 'nowrap',
                       border: 'none',
                       cursor: 'pointer',
                       background: active ? 'var(--accent-indigo)' : 'transparent',
