@@ -2444,6 +2444,24 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               placeholder="Description"
               aria-label="Transaction description"
             />
+
+            {mode === 'budget' && (
+              <button
+                type="button"
+                className="budget-set-all-btn"
+                title="Apply entered amount to all 12 months"
+                disabled={!draft.values.some((v) => Number(v) > 0)}
+                onClick={() => {
+                  const firstAmt = Number(draft.values.find((v) => Number(v) > 0)) || 0;
+                  if (firstAmt <= 0) return;
+                  editBudgetTransactionDraft(subcategory, {
+                    values: new Array(12).fill(firstAmt),
+                  });
+                }}
+              >
+                Set All
+              </button>
+            )}
           </td>
 
           {MONTHS.map((_, month) => (
