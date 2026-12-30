@@ -16,6 +16,8 @@ interface ChatMessage {
   text: string;
   badge?: string;
   isError?: boolean;
+  optionStep?: 'type' | 'category' | 'subcategory';
+  options?: { label: string; value: string; color?: string }[];
 }
 
 interface QuotaMetric {
@@ -60,6 +62,20 @@ export const AiChatWidget: React.FC = () => {
   const [voiceLang, setVoiceLang] = useState<'en-IN' | 'ta-IN'>('en-IN');
   const [usage, setUsage] = useState<AiUsage | null>(null);
   const chatAbortRef = useRef<AbortController | null>(null);
+  const [txWizard, setTxWizard] = useState<{
+    step: 'type' | 'category' | 'subcategory' | 'details';
+    txType: 'income' | 'expense' | 'savings';
+    category: string;
+    subcategory: string;
+    date: string;
+    amount: string;
+    description: string;
+    paymentMode: 'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit';
+    card: string;
+    subAccount: string;
+    saving: boolean;
+  } | null>(null);
+  const wizardCatMapRef = useRef<Record<'income' | 'expense' | 'savings', Record<string, string[]>> | null>(null);
 
   // Unified drag position so the chat panel and floating robot button ALWAYS move together as one unit
   const [widgetPos, setWidgetPos] = useState<{ x: number; y: number } | null>(null);
@@ -334,7 +350,7 @@ export const AiChatWidget: React.FC = () => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, busy, open]);
+  }, [messages, busy, open, txWizard]);
 
   useEffect(() => {
     if (open) {
@@ -571,6 +587,13 @@ export const AiChatWidget: React.FC = () => {
     if (action.type === 'delete_transactions') {
       return 'Delete action is disabled for FinTrack AI.';
     }
+    if (action.type === 'start_transaction_wizard') {
+      const pre = action.txType === 'income' || action.txType === 'expense' || action.txType === 'savings'
+        ? action.txType
+        : undefined;
+      void startTxWizard(pre);
+      return undefined;
+    }
 
     const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -800,6 +823,244 @@ export const AiChatWidget: React.FC = () => {
     }
 
     return undefined;
+  };
+
+  const loadWizardCategories = async () => {
+    const map: Record<'income' | 'expense' | 'savings', Record<string, string[]>> = {
+      income: {},
+      expense: {},
+      savings: {}
+    };
+    const cached = categoryService.getCachedCategoriesByType(user?.email);
+    (['income', 'expense', 'savings'] as const).forEach(t => {
+      if (cached?.[t]) {
+        Object.entries(cached[t]).forEach(([cat, subs]) => {
+          map[t][cat] = Array.isArray(subs) ? [...subs] : [];
+        });
+      }
+    });
+    try {
+      const [catRes, subRes] = await Promise.all([
+        api.get('/categories').catch(() => null),
+        api.get('/subcategories').catch(() => null)
+      ]);
+      const apiCats = catRes?.data?.success && Array.isArray(catRes.data.data) ? catRes.data.data : [];
+      const apiSubs = subRes?.data?.success && Array.isArray(subRes.data.data) ? subRes.data.data : [];
+      apiCats.forEach((c: any) => {
+        const t: 'income' | 'expense' | 'savings' =
+          c.type === 'income' || c.type === 'savings' ? c.type : 'expense';
+        if (!map[t][c.name]) map[t][c.name] = [];
+        apiSubs
+          .filter((s: any) => String(s.categoryId) === String(c.id))
+          .forEach((s: any) => {
+            if (!map[t][c.name].includes(s.name)) map[t][c.name].push(s.name);
+          });
+      });
+    } catch {}
+    wizardCatMapRef.current = map;
+    return map;
+  };
+
+  const startTxWizard = async (preselectedType?: 'income' | 'expense' | 'savings') => {
+    if (isViewOnly) {
+      setMessages(prev => [
+        ...prev,
+        { id: `e-${Date.now()}`, role: 'model', text: 'View-only mode: cannot add transactions.', isError: true }
+      ]);
+      return;
+    }
+    const map = await loadWizardCategories();
+    if (!preselectedType) {
+      setTxWizard({
+        step: 'type',
+        txType: 'expense',
+        category: '',
+        subcategory: '',
+        date: getTodayLocalIso(),
+        amount: '',
+        description: '',
+        paymentMode: 'upi',
+        card: cardService.getActiveCards()[0]?.name || '',
+        subAccount: '',
+        saving: false
+      });
+      setMessages(prev => [
+        ...prev,
+        {
+          id: `wiz-type-${Date.now()}`,
+          role: 'model',
+          text: 'Select the transaction type:',
+          optionStep: 'type',
+          options: [
+            { label: 'Income', value: 'income', color: '#10B981' },
+            { label: 'Expense', value: 'expense', color: '#EF4444' },
+            { label: 'Savings', value: 'savings', color: '#8B5CF6' }
+          ]
+        }
+      ]);
+      return;
+    }
+
+    const cats = Object.keys(map[preselectedType] || {});
+    setTxWizard({
+      step: 'category',
+      txType: preselectedType,
+      category: '',
+      subcategory: '',
+      date: getTodayLocalIso(),
+      amount: '',
+      description: '',
+      paymentMode: 'upi',
+      card: cardService.getActiveCards()[0]?.name || '',
+      subAccount: '',
+      saving: false
+    });
+    const typeLabel = preselectedType.charAt(0).toUpperCase() + preselectedType.slice(1);
+    setMessages(prev => [
+      ...prev,
+      { id: `u-${Date.now()}`, role: 'user', text: typeLabel },
+      {
+        id: `wiz-cat-${Date.now() + 1}`,
+        role: 'model',
+        text: `Select a ${typeLabel} category:`,
+        optionStep: 'category',
+        options: cats.map(c => ({ label: c, value: c }))
+      }
+    ]);
+  };
+
+  const handleWizardOptionClick = async (step: 'type' | 'category' | 'subcategory', value: string) => {
+    const map = wizardCatMapRef.current || (await loadWizardCategories());
+    if (step === 'type') {
+      const txType: 'income' | 'expense' | 'savings' =
+        value === 'income' || value === 'savings' ? value : 'expense';
+      const cats = Object.keys(map[txType] || {});
+      const typeLabel = txType.charAt(0).toUpperCase() + txType.slice(1);
+      setTxWizard(prev => ({
+        ...(prev || {
+          date: getTodayLocalIso(),
+          amount: '',
+          description: '',
+          paymentMode: 'upi',
+          card: cardService.getActiveCards()[0]?.name || '',
+          subAccount: '',
+          saving: false
+        }),
+        step: 'category',
+        txType,
+        category: '',
+        subcategory: ''
+      }));
+      setMessages(prev => [
+        ...prev,
+        { id: `u-${Date.now()}`, role: 'user', text: typeLabel },
+        {
+          id: `wiz-cat-${Date.now() + 1}`,
+          role: 'model',
+          text: `Select a ${typeLabel} category:`,
+          optionStep: 'category',
+          options: cats.map(c => ({ label: c, value: c }))
+        }
+      ]);
+      return;
+    }
+
+    if (step === 'category') {
+      const curType = txWizard?.txType || 'expense';
+      const subs = map[curType]?.[value] || [];
+      if (subs.length > 0) {
+        setTxWizard(prev => prev ? { ...prev, step: 'subcategory', category: value, subcategory: '' } : null);
+        setMessages(prev => [
+          ...prev,
+          { id: `u-${Date.now()}`, role: 'user', text: value },
+          {
+            id: `wiz-sub-${Date.now() + 1}`,
+            role: 'model',
+            text: `Select a subcategory under ${value}:`,
+            optionStep: 'subcategory',
+            options: subs.map(s => ({ label: s, value: s }))
+          }
+        ]);
+      } else {
+        setTxWizard(prev => prev ? { ...prev, step: 'details', category: value, subcategory: 'General' } : null);
+        setMessages(prev => [
+          ...prev,
+          { id: `u-${Date.now()}`, role: 'user', text: value },
+          {
+            id: `wiz-det-${Date.now() + 1}`,
+            role: 'model',
+            text: `Enter Date, Amount, Description (optional), and Payment Mode for ${value}:`
+          }
+        ]);
+      }
+      return;
+    }
+
+    if (step === 'subcategory') {
+      const cat = txWizard?.category || 'Other';
+      setTxWizard(prev => prev ? { ...prev, step: 'details', subcategory: value } : null);
+      setMessages(prev => [
+        ...prev,
+        { id: `u-${Date.now()}`, role: 'user', text: value },
+        {
+          id: `wiz-det-${Date.now() + 1}`,
+          role: 'model',
+          text: `Enter Date, Amount, Description (optional), and Payment Mode for ${cat} → ${value}:`
+        }
+      ]);
+    }
+  };
+
+  const handleSaveWizardTx = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!txWizard || txWizard.saving) return;
+    const amt = Number(txWizard.amount);
+    if (isNaN(amt) || amt <= 0) return;
+
+    setTxWizard(prev => prev ? { ...prev, saving: true } : null);
+    const activeCardsList = cardService.getActiveCards();
+    const chosenCard = txWizard.paymentMode === 'credit'
+      ? (txWizard.card || activeCardsList[0]?.name || '')
+      : null;
+
+    const payload = {
+      date: txWizard.date || getTodayLocalIso(),
+      type: txWizard.txType,
+      category: txWizard.category,
+      subcategory: txWizard.subcategory || 'General',
+      amount: Math.round(amt * 100) / 100,
+      paymentMode: txWizard.subAccount || txWizard.paymentMode,
+      card: chosenCard,
+      description: txWizard.description.trim()
+    };
+
+    try {
+      const res = await api.post('/transactions', payload);
+      if (res.data?.success) {
+        bankAccountService.applyTransactionImpact(payload, false, user?.email);
+        cardService.applyTransactionImpact(payload, false, user?.email);
+        window.dispatchEvent(new CustomEvent('fintrack-transactions-changed'));
+        const badge = `Saved ${txWizard.txType.toUpperCase()}: ${currencyService.format(payload.amount)} • ${txWizard.category} (${payload.subcategory})`;
+        setTxWizard(null);
+        setMessages(prev => [
+          ...prev,
+          {
+            id: `m-${Date.now()}`,
+            role: 'model',
+            text: `Recorded ${txWizard.txType} of ${currencyService.format(payload.amount)} under ${txWizard.category} → ${payload.subcategory} on ${payload.date}.`,
+            badge
+          }
+        ]);
+      } else {
+        setTxWizard(prev => prev ? { ...prev, saving: false } : null);
+      }
+    } catch (err: any) {
+      setTxWizard(prev => prev ? { ...prev, saving: false } : null);
+      setMessages(prev => [
+        ...prev,
+        { id: `e-${Date.now()}`, role: 'model', text: err?.response?.data?.message || 'Failed to save transaction.', isError: true }
+      ]);
+    }
   };
 
   const handleSend = async (rawText?: string, fromVoice = false) => {
@@ -1160,9 +1421,36 @@ export const AiChatWidget: React.FC = () => {
                 <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)', marginBottom: 4 }}>
                   Ask, Add, or Edit in Tamil / English
                 </div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 14, lineHeight: 1.45 }}>
-                  Read balances &amp; Net Worth, or add &amp; edit transactions with exact category, date &amp; amount.
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 12, lineHeight: 1.45 }}>
+                  Tap a quick type to record with guided options, or ask anything about your finances.
                 </div>
+                {!isViewOnly && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', marginBottom: 10 }}>
+                    {[
+                      { label: '+ Income', type: 'income' as const, color: '#10B981', bg: 'rgba(16, 185, 129, 0.14)' },
+                      { label: '+ Expense', type: 'expense' as const, color: '#EF4444', bg: 'rgba(239, 68, 68, 0.14)' },
+                      { label: '+ Savings', type: 'savings' as const, color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.14)' }
+                    ].map(btn => (
+                      <button
+                        key={btn.type}
+                        type="button"
+                        onClick={() => void startTxWizard(btn.type)}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: 999,
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          background: btn.bg,
+                          border: `1px solid ${btn.color}55`,
+                          color: btn.color,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {btn.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
                   {QUICK_PROMPTS.map(p => (
                     <button
@@ -1219,6 +1507,29 @@ export const AiChatWidget: React.FC = () => {
                   >
                     {m.text}
                   </div>
+                  {m.options && m.options.length > 0 && m.optionStep && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 4 }}>
+                      {m.options.map(opt => (
+                        <button
+                          key={`${m.id}-${opt.value}`}
+                          type="button"
+                          onClick={() => void handleWizardOptionClick(m.optionStep!, opt.value)}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: 999,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            background: opt.color ? `${opt.color}1F` : 'var(--bg-secondary)',
+                            border: `1px solid ${opt.color ? `${opt.color}66` : 'var(--border-color)'}`,
+                            color: opt.color || 'var(--text-primary)',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {m.badge && (
                     <div
                       style={{
@@ -1240,6 +1551,224 @@ export const AiChatWidget: React.FC = () => {
                   )}
                 </div>
               ))
+            )}
+            {txWizard && txWizard.step === 'details' && (
+              <form
+                onSubmit={handleSaveWizardTx}
+                style={{
+                  background: 'var(--bg-card)',
+                  border: '1px solid rgba(99, 102, 241, 0.4)',
+                  borderRadius: 14,
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 11, fontWeight: 800, color: '#6366F1', textTransform: 'uppercase' }}>
+                    {txWizard.txType} • {txWizard.category} → {txWizard.subcategory}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTxWizard(null)}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: 11, fontWeight: 700 }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  <input
+                    type="date"
+                    value={txWizard.date}
+                    onChange={e => setTxWizard(prev => prev ? { ...prev, date: e.target.value } : null)}
+                    required
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: 8,
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-secondary)',
+                      color: 'var(--text-primary)',
+                      fontSize: 11.5
+                    }}
+                  />
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    placeholder="Amount (₹)"
+                    value={txWizard.amount}
+                    onChange={e => setTxWizard(prev => prev ? { ...prev, amount: e.target.value } : null)}
+                    autoFocus
+                    required
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: 8,
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-secondary)',
+                      color: 'var(--text-primary)',
+                      fontSize: 12,
+                      fontWeight: 700
+                    }}
+                  />
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="Description (optional)"
+                  value={txWizard.description}
+                  onChange={e => setTxWizard(prev => prev ? { ...prev, description: e.target.value } : null)}
+                  style={{
+                    padding: '6px 8px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-secondary)',
+                    color: 'var(--text-primary)',
+                    fontSize: 11.5
+                  }}
+                />
+
+                <div>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                    PAYMENT MODE
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {([
+                      { id: 'upi', label: 'UPI' },
+                      ...(bankAccountService.isCashFrozen(user?.email) ? [] : [{ id: 'cash', label: 'Cash' }]),
+                      { id: 'bank_transfer', label: 'Bank' },
+                      { id: 'debit', label: 'Debit Card' },
+                      { id: 'credit', label: 'Credit Card' }
+                    ] as { id: 'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit'; label: string }[]).map(pm => (
+                      <button
+                        key={pm.id}
+                        type="button"
+                        onClick={() => setTxWizard(prev => prev ? {
+                          ...prev,
+                          paymentMode: pm.id,
+                          subAccount: '',
+                          card: pm.id === 'credit' ? (prev.card || cardService.getActiveCards()[0]?.name || '') : ''
+                        } : null)}
+                        style={{
+                          padding: '4px 9px',
+                          borderRadius: 999,
+                          fontSize: 11,
+                          fontWeight: 700,
+                          border: `1px solid ${txWizard.paymentMode === pm.id ? '#6366F1' : 'var(--border-color)'}`,
+                          background: txWizard.paymentMode === pm.id ? 'rgba(99, 102, 241, 0.16)' : 'var(--bg-secondary)',
+                          color: txWizard.paymentMode === pm.id ? '#6366F1' : 'var(--text-secondary)',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {pm.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {txWizard.paymentMode === 'credit' && (
+                  <div>
+                    <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                      SELECT CREDIT CARD
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                      {cardService.getActiveCards().map(c => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setTxWizard(prev => prev ? { ...prev, card: c.name } : null)}
+                          style={{
+                            padding: '4px 9px',
+                            borderRadius: 8,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            border: `1px solid ${txWizard.card === c.name ? '#F59E0B' : 'var(--border-color)'}`,
+                            background: txWizard.card === c.name ? 'rgba(245, 158, 11, 0.16)' : 'var(--bg-secondary)',
+                            color: txWizard.card === c.name ? '#F59E0B' : 'var(--text-primary)',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {c.name} ••{c.last4}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {txWizard.paymentMode === 'bank_transfer' && bankAccountService.getActiveAccounts(user?.email).length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {bankAccountService.getActiveAccounts(user?.email).map(acc => {
+                      const val = `bank_${acc.bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${acc.accountNumberLast4}`;
+                      return (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          onClick={() => setTxWizard(prev => prev ? { ...prev, subAccount: val } : null)}
+                          style={{
+                            padding: '4px 9px',
+                            borderRadius: 8,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            border: `1px solid ${txWizard.subAccount === val ? '#3B82F6' : 'var(--border-color)'}`,
+                            background: txWizard.subAccount === val ? 'rgba(59, 130, 246, 0.16)' : 'var(--bg-secondary)',
+                            color: txWizard.subAccount === val ? '#3B82F6' : 'var(--text-primary)',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {acc.bankName} ••{acc.accountNumberLast4}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {txWizard.paymentMode === 'debit' && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {bankAccountService.getActiveAccounts(user?.email).flatMap(acc =>
+                      (acc.debitCards || []).map(dc => {
+                        const val = `debit_${acc.bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${dc.last4}`;
+                        return (
+                          <button
+                            key={dc.id}
+                            type="button"
+                            onClick={() => setTxWizard(prev => prev ? { ...prev, subAccount: val } : null)}
+                            style={{
+                              padding: '4px 9px',
+                              borderRadius: 8,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              border: `1px solid ${txWizard.subAccount === val ? '#3B82F6' : 'var(--border-color)'}`,
+                              background: txWizard.subAccount === val ? 'rgba(59, 130, 246, 0.16)' : 'var(--bg-secondary)',
+                              color: txWizard.subAccount === val ? '#3B82F6' : 'var(--text-primary)',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {dc.name} ••{dc.last4}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={txWizard.saving || !(Number(txWizard.amount) > 0)}
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+                    color: '#FFFFFF',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: txWizard.saving || !(Number(txWizard.amount) > 0) ? 'not-allowed' : 'pointer'
+                  }}
+                >
+                  {txWizard.saving ? 'Saving...' : 'Save Transaction'}
+                </button>
+              </form>
             )}
             {busy && (
               <div

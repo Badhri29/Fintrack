@@ -128,6 +128,8 @@ public class GeminiVisionService {
                 + "- Always return ONLY valid JSON with keys: \"reply\" (string) and \"action\" (object or null).\n"
                 + "- If the user is only asking a question or chatting, set \"action\": null.\n"
                 + "- EXACT FIELD MATCHING: Whenever the user specifies type (income/expense/savings), category, subcategory, date, amount, paymentMode, or description, use their EXACT values (matching exact category/subcategory names from context.categoryHierarchy or context.categories[txType], and keeping their exact description & amount).\n"
+                + "- GUIDED TRANSACTION WIZARD: If the user asks to add/record a transaction WITHOUT specifying all details (e.g., 'I want to add a transaction', 'add expense', 'transaction add pannu'), do NOT guess an amount! Instead return:\n"
+                + "  \"action\": { \"type\": \"start_transaction_wizard\", \"txType\": \"income\" | \"expense\" | \"savings\" | null }\n"
                 + "- EXPECTED / ESTIMATE BUDGET vs ACTUAL TRANSACTION:\n"
                 + "  * If the user says 'expected', 'estimate', 'budget', 'planned', or a future month/year budget entry, use \"add_expected_budget\":\n"
                 + "    \"action\": { \"type\": \"add_expected_budget\", \"year\": 4-digit int, \"items\": [{ \"txType\": \"income\"|\"expense\"|\"savings\", \"category\": string, \"subcategory\": string, \"name\": exact user description, \"month\": 1..12, \"day\": 1..31, \"amount\": positive number }] }\n"
