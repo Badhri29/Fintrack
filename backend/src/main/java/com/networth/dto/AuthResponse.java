@@ -41,4 +41,9 @@ public class AuthResponse {
     private String twoFactorToken;
     private Boolean twoFactorEnabled;
     private Integer backupCodesRemaining;
+
+    // CAPTCHA challenge (server-verified after failed attempts)
+    private Boolean requiresCaptcha;
+    private String captchaQuestion;
+    private String captchaToken;
 }

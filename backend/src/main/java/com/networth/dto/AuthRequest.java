@@ -21,6 +21,9 @@ public class AuthRequest {
     private String backupCode;
     private String newPassword;
     private String twoFactorToken;
+    private String captchaAnswer;
+    private String captchaToken;
+    private String refreshToken;
 
     public String getEffectiveEmail() {
         if (email != null && !email.trim().isEmpty()) {

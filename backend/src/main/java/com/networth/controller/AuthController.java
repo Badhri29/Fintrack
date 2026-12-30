@@ -75,6 +75,23 @@ public class AuthController {
     @Autowired
     private com.networth.service.TotpService totpService;
 
+    @Autowired
+    private com.networth.security.SensitiveDataEncryptor sensitiveDataEncryptor;
+
+    @Autowired
+    private com.networth.service.AuditLogService auditLogService;
+
+    @Autowired
+    private com.networth.service.SecurityHardeningService securityHardeningService;
+
+    @Autowired
+    private com.networth.repository.UserPasskeyRepository userPasskeyRepository;
+
+    @GetMapping("/captcha")
+    public ResponseEntity<?> getCaptcha() {
+        return ResponseEntity.ok(Map.of("success", true, "data", securityHardeningService.generateCaptcha()));
+    }
+
     /**
      * Step 1 of Registration: Send OTP to Email after strict domain and disposable checks.
      */
@@ -332,38 +349,62 @@ public class AuthController {
             }
         }
 
+        // Require server-verified CAPTCHA after 2 failed attempts
+        int currentFails = user.getFailedLoginAttempts() != null ? user.getFailedLoginAttempts() : 0;
+        if (currentFails >= 2) {
+            if (!securityHardeningService.verifyCaptcha(request.getCaptchaAnswer(), request.getCaptchaToken())) {
+                Map<String, String> cap = securityHardeningService.generateCaptcha();
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(AuthResponse.builder()
+                                .success(false)
+                                .requiresCaptcha(true)
+                                .captchaQuestion(cap.get("question"))
+                                .captchaToken(cap.get("token"))
+                                .error("Please solve the security verification challenge to continue.")
+                                .build());
+            }
+        }
+
         // Check password
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            int fails = (user.getFailedLoginAttempts() != null ? user.getFailedLoginAttempts() : 0) + 1;
+            int fails = currentFails + 1;
             user.setFailedLoginAttempts(fails);
             if (fails >= 5) {
                 user.setLoginCooldownUntil(LocalDateTime.now().plusMinutes(5));
             }
             userRepository.save(user);
 
-            userActivityLogRepository.save(UserActivityLog.builder()
-                    .userId(user.getId())
-                    .userEmail(user.getEmail())
-                    .action(fails >= 5 ? "LOGIN_COOLDOWN" : "FAILED_LOGIN")
-                    .details(fails >= 5 ? "5 failed login attempts — 5 minute cooldown activated" : "Failed login attempt (invalid password)")
-                    .ipAddress(httpRequest.getRemoteAddr())
-                    .userAgent(httpRequest.getHeader("User-Agent"))
-                    .build());
+            auditLogService.record(
+                    user.getId(),
+                    user.getEmail(),
+                    fails >= 5 ? "LOGIN_COOLDOWN" : "FAILED_LOGIN",
+                    fails >= 5 ? "5 failed login attempts — 5 minute cooldown activated" : "Failed login attempt (invalid password)",
+                    httpRequest);
 
+            Map<String, String> cap = fails >= 2 ? securityHardeningService.generateCaptcha() : null;
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(AuthResponse.builder().success(false).error(
-                            fails >= 5
+                    .body(AuthResponse.builder()
+                            .success(false)
+                            .requiresCaptcha(fails >= 2)
+                            .captchaQuestion(cap != null ? cap.get("question") : null)
+                            .captchaToken(cap != null ? cap.get("token") : null)
+                            .error(fails >= 5
                                     ? "Too many failed attempts. Login temporarily locked for 5 minutes."
-                                    : "Invalid email or password."
-                    ).build());
+                                    : "Invalid email or password.")
+                            .build());
+        }
+
+        // Transparently upgrade legacy BCrypt password hashes to Argon2id on login
+        if (user.getPassword() != null && !user.getPassword().startsWith("{argon2")) {
+            user.setPassword(passwordEncoder.encode(request.getPassword()));
         }
 
         // Reset failed attempt counter on valid password
-        if ((user.getFailedLoginAttempts() != null && user.getFailedLoginAttempts() > 0) || user.getLoginCooldownUntil() != null) {
+        if (currentFails > 0 || user.getLoginCooldownUntil() != null) {
             user.setFailedLoginAttempts(0);
             user.setLoginCooldownUntil(null);
-            user = userRepository.save(user);
         }
+        user = userRepository.save(user);
 
         boolean isAdminUser = user.getRole() != null &&
                 (user.getRole().equalsIgnoreCase("ADMIN") || user.getRole().equalsIgnoreCase("SUPER_ADMIN"));
@@ -444,21 +485,20 @@ public class AuthController {
             HttpServletResponse response,
             String actionName,
             String actionDetails) {
+        boolean suspicious = securityHardeningService.isNewDeviceOrIp(user.getId(), httpRequest);
         // Update login stats
         user.setLastLoginAt(LocalDateTime.now());
         user.setLastActivityAt(LocalDateTime.now());
         user.setLoginCount((user.getLoginCount() != null ? user.getLoginCount() : 0) + 1);
         user = userRepository.save(user);
 
-        // Record Activity Log
-        userActivityLogRepository.save(UserActivityLog.builder()
-                .userId(user.getId())
-                .userEmail(user.getEmail())
-                .action(actionName)
-                .details(actionDetails)
-                .ipAddress(httpRequest.getRemoteAddr())
-                .userAgent(httpRequest.getHeader("User-Agent"))
-                .build());
+        // Record tamper-resistant hash-chained Activity Log
+        auditLogService.record(
+                user.getId(),
+                user.getEmail(),
+                suspicious ? "SUSPICIOUS_LOGIN" : actionName,
+                suspicious ? (actionDetails + " [New IP/Device detected]") : actionDetails,
+                httpRequest);
 
         // Check temporary password expiry
         boolean isTempPwd = Boolean.TRUE.equals(user.getIsTemporaryPassword());
@@ -474,12 +514,12 @@ public class AuthController {
             }
         }
 
-        // Dispatch Login Alert Email if enabled
+        // Dispatch Login Alert Email if enabled OR if suspicious new device/IP detected
         Optional<UserNotificationSetting> notifOpt = userNotificationSettingRepository.findByUserId(user.getId());
-        if (notifOpt.isPresent() && Boolean.TRUE.equals(notifOpt.get().getLoginMail())) {
+        if (suspicious || (notifOpt.isPresent() && Boolean.TRUE.equals(notifOpt.get().getLoginMail()))) {
             final String uEmail = user.getEmail();
             final String uName = user.getName();
-            final String clientIp = httpRequest.getRemoteAddr();
+            final String clientIp = com.networth.service.AuditLogService.extractClientIp(httpRequest);
             final String timeNow = LocalDateTime.now().toString();
             java.util.concurrent.CompletableFuture.runAsync(() -> {
                 try {
@@ -490,6 +530,7 @@ public class AuthController {
 
         String token = jwtUtil.generateToken(user.getId(), user.getEmail(), user.getTokenVersion());
         setAuthCookie(response, token);
+        securityHardeningService.issueRefreshToken(user, httpRequest, response);
 
         User parent = null;
         if (user.getParentUserId() != null) {
@@ -539,7 +580,7 @@ public class AuthController {
         boolean verified = false;
         boolean usedBackup = false;
         if (totpCode != null && !totpCode.isBlank()) {
-            verified = totpService.verifyCode(user.getTwoFactorSecret(), totpCode);
+            verified = totpService.verifyCode(sensitiveDataEncryptor.decrypt(user.getTwoFactorSecret()), totpCode);
         } else if (backupCode != null && !backupCode.isBlank()) {
             verified = totpService.consumeBackupCode(user, backupCode, passwordEncoder);
             usedBackup = verified;
@@ -980,7 +1021,7 @@ public class AuthController {
         }
 
         String secret = totpService.generateBase32Secret();
-        user.setTwoFactorPendingSecret(secret);
+        user.setTwoFactorPendingSecret(sensitiveDataEncryptor.encrypt(secret));
         userRepository.save(user);
 
         String otpAuthUri = totpService.buildOtpAuthUri(user.getEmail(), secret);
@@ -1007,9 +1048,10 @@ public class AuthController {
         }
 
         String code = body.get("totpCode");
-        String secret = user.getTwoFactorPendingSecret() != null && !user.getTwoFactorPendingSecret().isBlank()
+        String storedSecret = user.getTwoFactorPendingSecret() != null && !user.getTwoFactorPendingSecret().isBlank()
                 ? user.getTwoFactorPendingSecret()
                 : user.getTwoFactorSecret();
+        String secret = sensitiveDataEncryptor.decrypt(storedSecret);
 
         if (secret == null || secret.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Please start 2FA setup first."));
@@ -1019,7 +1061,7 @@ public class AuthController {
         }
 
         java.util.List<String> backupCodes = totpService.generateBackupCodes(8);
-        user.setTwoFactorSecret(secret);
+        user.setTwoFactorSecret(sensitiveDataEncryptor.encrypt(secret));
         user.setTwoFactorPendingSecret(null);
         user.setTwoFactorEnabled(true);
         user.setTwoFactorEnabledAt(LocalDateTime.now());
@@ -1066,7 +1108,7 @@ public class AuthController {
         if (Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
             String totpCode = body.get("totpCode");
             String backupCode = body.get("backupCode");
-            boolean ok = (totpCode != null && totpService.verifyCode(user.getTwoFactorSecret(), totpCode))
+            boolean ok = (totpCode != null && totpService.verifyCode(sensitiveDataEncryptor.decrypt(user.getTwoFactorSecret()), totpCode))
                     || (backupCode != null && totpService.consumeBackupCode(user, backupCode, passwordEncoder));
             if (!ok) {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -1152,24 +1194,213 @@ public class AuthController {
 
         user.setTokenVersion((user.getTokenVersion() != null ? user.getTokenVersion() : 0) + 1);
         user = userRepository.save(user);
+        securityHardeningService.revokeAllForUser(user.getId());
 
         String freshToken = jwtUtil.generateToken(user.getId(), user.getEmail(), user.getTokenVersion());
         setAuthCookie(response, freshToken);
+        securityHardeningService.issueRefreshToken(user, httpRequest, response);
 
-        userActivityLogRepository.save(UserActivityLog.builder()
-                .userId(user.getId())
-                .userEmail(user.getEmail())
-                .action("SESSIONS_REVOKED")
-                .details("Signed out all other active devices & browsers")
-                .ipAddress(httpRequest.getRemoteAddr())
-                .userAgent(httpRequest.getHeader("User-Agent"))
-                .build());
+        auditLogService.record(
+                user.getId(),
+                user.getEmail(),
+                "SESSIONS_REVOKED",
+                "Signed out all other active devices & browsers",
+                httpRequest);
 
         return ResponseEntity.ok(Map.of(
                 "success", true,
                 "message", "All other devices and browser sessions have been signed out.",
                 "token", freshToken
         ));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refreshSession(
+            @RequestBody(required = false) Map<String, String> body,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        String rawRefresh = body != null ? body.get("refreshToken") : null;
+        if ((rawRefresh == null || rawRefresh.isBlank()) && request.getCookies() != null) {
+            for (Cookie c : request.getCookies()) {
+                if ("refresh_token".equals(c.getName())) {
+                    rawRefresh = c.getValue();
+                    break;
+                }
+            }
+        }
+        try {
+            var rotated = securityHardeningService.rotateRefreshToken(rawRefresh, request, response);
+            User user = userRepository.findById(rotated.getUserId()).orElse(null);
+            if (user == null) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "User not found."));
+            }
+            String newAccessToken = jwtUtil.generateToken(user.getId(), user.getEmail(), user.getTokenVersion());
+            setAuthCookie(response, newAccessToken);
+            return ResponseEntity.ok(Map.of("success", true, "token", newAccessToken));
+        } catch (SecurityException se) {
+            securityHardeningService.clearRefreshCookie(response);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", se.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Session expired. Please sign in again."));
+        }
+    }
+
+    @GetMapping("/sessions")
+    public ResponseEntity<?> listSessions(@AuthenticationPrincipal UserPrincipal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
+        }
+        return ResponseEntity.ok(Map.of("success", true, "data", securityHardeningService.listActiveSessions(principal.getId())));
+    }
+
+    @DeleteMapping("/sessions/{id}")
+    public ResponseEntity<?> revokeSingleSession(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id,
+            HttpServletRequest request) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
+        }
+        boolean removed = securityHardeningService.revokeSession(principal.getId(), id);
+        if (!removed) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", "Session not found."));
+        }
+        auditLogService.record(principal.getId(), principal.getEmail(), "SESSION_REMOTE_LOGOUT", "Remotely logged out session #" + id, request);
+        return ResponseEntity.ok(Map.of("success", true, "message", "Device session signed out."));
+    }
+
+    // ==================== FIDO2 / WEBAUTHN PASSKEYS ====================
+
+    @GetMapping("/passkeys")
+    public ResponseEntity<?> listPasskeys(@AuthenticationPrincipal UserPrincipal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
+        }
+        var list = userPasskeyRepository.findByUserIdOrderByCreatedAtDesc(principal.getId());
+        java.util.List<Map<String, Object>> out = new java.util.ArrayList<>();
+        for (var pk : list) {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("id", pk.getId());
+            m.put("deviceName", pk.getDeviceName());
+            m.put("createdAt", pk.getCreatedAt());
+            m.put("lastUsedAt", pk.getLastUsedAt());
+            out.add(m);
+        }
+        return ResponseEntity.ok(Map.of("success", true, "data", out));
+    }
+
+    @PostMapping("/passkeys/register/options")
+    public ResponseEntity<?> passkeyRegisterOptions(@AuthenticationPrincipal UserPrincipal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
+        }
+        String signedChallenge = securityHardeningService.createWebAuthnChallenge(principal.getId(), principal.getEmail());
+        String decoded = new String(java.util.Base64.getUrlDecoder().decode(signedChallenge), java.nio.charset.StandardCharsets.UTF_8);
+        String rawChallenge = decoded.split("\\|")[2];
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "data", Map.of(
+                        "challenge", rawChallenge,
+                        "signedChallengeToken", signedChallenge,
+                        "rpName", "FinTrack Personal Finance",
+                        "userId", java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+                                String.valueOf(principal.getId()).getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                        "userEmail", principal.getEmail(),
+                        "userName", principal.getUser().getName() != null ? principal.getUser().getName() : principal.getEmail()
+                )
+        ));
+    }
+
+    @PostMapping("/passkeys/register/finish")
+    public ResponseEntity<?> passkeyRegisterFinish(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest request) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
+        }
+        User user = userRepository.findById(principal.getId()).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", "User not found."));
+        }
+        var pk = securityHardeningService.registerPasskey(
+                user,
+                body.get("signedChallengeToken"),
+                body.get("credentialId"),
+                body.get("publicKeyBase64"),
+                body.get("clientDataJSON"),
+                body.get("deviceName"),
+                body.get("transports")
+        );
+        auditLogService.record(user.getId(), user.getEmail(), "PASSKEY_REGISTERED", "Registered FIDO2 Passkey / Hardware Key: " + pk.getDeviceName(), request);
+        return ResponseEntity.ok(Map.of("success", true, "message", "Passkey / Security Key registered!"));
+    }
+
+    @DeleteMapping("/passkeys/{id}")
+    public ResponseEntity<?> deletePasskey(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id,
+            HttpServletRequest request) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
+        }
+        var list = userPasskeyRepository.findByUserIdOrderByCreatedAtDesc(principal.getId());
+        var target = list.stream().filter(p -> p.getId().equals(id)).findFirst().orElse(null);
+        if (target == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", "Passkey not found."));
+        }
+        userPasskeyRepository.delete(target);
+        auditLogService.record(principal.getId(), principal.getEmail(), "PASSKEY_REMOVED", "Removed Passkey: " + target.getDeviceName(), request);
+        return ResponseEntity.ok(Map.of("success", true, "message", "Passkey removed."));
+    }
+
+    @PostMapping("/passkeys/login/options")
+    public ResponseEntity<?> passkeyLoginOptions(@RequestBody Map<String, String> body) {
+        String email = body.get("email");
+        if (email == null || email.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Email is required."));
+        }
+        User user = userRepository.findByEmail(email.trim().toLowerCase()).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", "Account not found."));
+        }
+        var keys = userPasskeyRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
+        if (keys.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "No passkey registered for this account."));
+        }
+        String signedChallenge = securityHardeningService.createWebAuthnChallenge(user.getId(), user.getEmail());
+        String decoded = new String(java.util.Base64.getUrlDecoder().decode(signedChallenge), java.nio.charset.StandardCharsets.UTF_8);
+        String rawChallenge = decoded.split("\\|")[2];
+        java.util.List<String> allowIds = keys.stream().map(com.networth.entity.UserPasskey::getCredentialId).toList();
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "data", Map.of(
+                        "challenge", rawChallenge,
+                        "signedChallengeToken", signedChallenge,
+                        "allowCredentialIds", allowIds
+                )
+        ));
+    }
+
+    @PostMapping("/passkeys/login/finish")
+    public ResponseEntity<AuthResponse> passkeyLoginFinish(
+            @RequestBody Map<String, String> body,
+            HttpServletRequest httpRequest,
+            HttpServletResponse response) {
+        User user = securityHardeningService.verifyPasskeyAssertion(
+                body.get("signedChallengeToken"),
+                body.get("credentialId"),
+                body.get("clientDataJSON"),
+                body.get("authenticatorData")
+        );
+        return completeUserLogin(user, httpRequest, response, "LOGIN", "Signed in via FIDO2 Passkey / Hardware Security Key");
+    }
+
+    @GetMapping("/audit-integrity")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+    public ResponseEntity<?> checkAuditIntegrity() {
+        boolean intact = auditLogService.verifyChainIntegrity(200);
+        return ResponseEntity.ok(Map.of("success", true, "intact", intact));
     }
 
     @PostMapping("/change-temp-password")
@@ -1219,6 +1450,7 @@ public class AuthController {
         cookie.setHttpOnly(true);
         cookie.setPath("/");
         cookie.setMaxAge(7 * 24 * 60 * 60); // 7 days
+        cookie.setAttribute("SameSite", "Lax");
         response.addCookie(cookie);
     }
 }

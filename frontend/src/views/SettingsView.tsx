@@ -45,6 +45,7 @@ import { cardService } from '../services/cardService';
 import { loanService } from '../services/loanService';
 import { bankAccountService } from '../services/bankAccountService';
 import api from '../services/api';
+import { webAuthnService } from '../services/webAuthnService';
 import QRCode from 'qrcode';
 
 export interface SubscriptionPlanItem {
@@ -281,14 +282,62 @@ export const SettingsView: React.FC = () => {
   const [regenCodesPassword, setRegenCodesPassword] = useState('');
   const [securityMsg, setSecurityMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [revokingSessions, setRevokingSessions] = useState(false);
+  const [passkeys, setPasskeys] = useState<Array<{ id: number; deviceName: string; createdAt: string; lastUsedAt?: string }>>([]);
+  const [newPasskeyName, setNewPasskeyName] = useState('');
+  const [activeSessions, setActiveSessions] = useState<Array<{ id: number; deviceName: string; ipAddress?: string; lastUsedAt?: string; createdAt?: string }>>([]);
 
   const loadSecurityStatus = async () => {
     try {
-      const res = await api.get('/auth/security-status');
-      if (res.data?.success && res.data.data) {
-        setSecurityStatus(res.data.data);
+      const [secRes, pkRes, sessRes] = await Promise.all([
+        api.get('/auth/security-status'),
+        api.get('/auth/passkeys').catch(() => null),
+        api.get('/auth/sessions').catch(() => null)
+      ]);
+      if (secRes.data?.success && secRes.data.data) {
+        setSecurityStatus(secRes.data.data);
+      }
+      if (pkRes?.data?.success && Array.isArray(pkRes.data.data)) {
+        setPasskeys(pkRes.data.data);
+      }
+      if (sessRes?.data?.success && Array.isArray(sessRes.data.data)) {
+        setActiveSessions(sessRes.data.data);
       }
     } catch {}
+  };
+
+  const handleRegisterPasskey = async () => {
+    setTwoFaLoading(true);
+    setSecurityMsg(null);
+    try {
+      await webAuthnService.registerPasskey(newPasskeyName || 'My Passkey / Security Key');
+      setNewPasskeyName('');
+      setSecurityMsg({ type: 'success', text: 'FIDO2 Passkey / Hardware Security Key registered!' });
+      await loadSecurityStatus();
+    } catch (err: any) {
+      setSecurityMsg({ type: 'error', text: err?.response?.data?.error || err?.message || 'Passkey registration failed.' });
+    } finally {
+      setTwoFaLoading(false);
+    }
+  };
+
+  const handleDeletePasskey = async (id: number) => {
+    try {
+      await api.delete(`/auth/passkeys/${id}`);
+      setSecurityMsg({ type: 'success', text: 'Passkey removed.' });
+      await loadSecurityStatus();
+    } catch (err: any) {
+      setSecurityMsg({ type: 'error', text: err?.response?.data?.error || 'Could not remove passkey.' });
+    }
+  };
+
+  const handleRevokeSingleSession = async (id: number) => {
+    try {
+      await api.delete(`/auth/sessions/${id}`);
+      setSecurityMsg({ type: 'success', text: 'Device session signed out.' });
+      await loadSecurityStatus();
+    } catch (err: any) {
+      setSecurityMsg({ type: 'error', text: err?.response?.data?.error || 'Could not sign out device.' });
+    }
   };
 
   useEffect(() => {
@@ -3609,6 +3658,77 @@ export const SettingsView: React.FC = () => {
 
           {/* Active Sessions & Recent Security Activity */}
           <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--border-color)' }}>
+            {/* FIDO2 Passkeys & Hardware Security Keys */}
+            <div style={{ marginBottom: 18, padding: 14, borderRadius: 12, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)' }}>
+              <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)', marginBottom: 4 }}>
+                FIDO2 Passkeys &amp; Hardware Security Keys
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 10 }}>
+                Sign in passwordlessly using fingerprint, Face ID, Windows Hello, or a YubiKey ({webAuthnService.isSupported() ? 'Supported on this browser' : 'Not supported on this browser'})
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: passkeys.length > 0 ? 10 : 0 }}>
+                <input
+                  type="text"
+                  className="modal-input"
+                  placeholder="Device label (e.g., Pixel Fingerprint / YubiKey)"
+                  value={newPasskeyName}
+                  onChange={e => setNewPasskeyName(e.target.value)}
+                  style={{ flex: 1, minWidth: 200 }}
+                />
+                <button
+                  type="button"
+                  disabled={twoFaLoading || !webAuthnService.isSupported()}
+                  onClick={() => void handleRegisterPasskey()}
+                  className="btn-primary"
+                  style={{ padding: '8px 14px', borderRadius: 10, fontSize: 12.5, fontWeight: 700 }}
+                >
+                  Register Passkey / Key
+                </button>
+              </div>
+              {passkeys.map(pk => (
+                <div key={pk.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', marginTop: 6, fontSize: 12 }}>
+                  <div>
+                    <strong>{pk.deviceName}</strong>
+                    <span style={{ color: 'var(--text-secondary)', marginLeft: 8 }}>
+                      Added {new Date(pk.createdAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeletePasskey(pk.id)}
+                    style={{ background: 'transparent', border: 'none', color: '#EF4444', cursor: 'pointer', fontSize: 12, fontWeight: 700 }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {activeSessions.length > 0 && (
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: 8 }}>
+                  Active Device Sessions ({activeSessions.length})
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {activeSessions.map(s => (
+                    <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', borderRadius: 10, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', fontSize: 12 }}>
+                      <div>
+                        <strong>{s.deviceName}</strong>
+                        <span style={{ color: 'var(--text-secondary)', marginLeft: 8 }}>{s.ipAddress || ''}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleRevokeSingleSession(s.id)}
+                        style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid rgba(239,68,68,0.35)', background: 'rgba(239,68,68,0.08)', color: '#EF4444', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Log Out Device
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
               <div>
                 <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>

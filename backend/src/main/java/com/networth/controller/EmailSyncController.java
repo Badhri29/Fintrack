@@ -19,6 +19,9 @@ import java.util.Map;
 public class EmailSyncController {
 
     @Autowired
+    private com.networth.security.SensitiveDataEncryptor sensitiveDataEncryptor;
+
+    @Autowired
     private EmailAutoSyncConfigRepository configRepository;
 
     @Autowired
@@ -65,7 +68,7 @@ public class EmailSyncController {
         if (body.containsKey("enabled")) cfg.setEnabled(Boolean.TRUE.equals(body.get("enabled")));
         if (body.containsKey("emailAddress")) cfg.setEmailAddress(String.valueOf(body.get("emailAddress")).trim());
         if (body.get("appPassword") != null && !String.valueOf(body.get("appPassword")).trim().isEmpty()) {
-            cfg.setAppPassword(String.valueOf(body.get("appPassword")).trim());
+            cfg.setAppPassword(sensitiveDataEncryptor.encrypt(String.valueOf(body.get("appPassword")).trim()));
         }
         if (body.containsKey("imapHost") && body.get("imapHost") != null) {
             cfg.setImapHost(String.valueOf(body.get("imapHost")).trim());
@@ -90,7 +93,7 @@ public class EmailSyncController {
                     .orElseThrow(() -> new IllegalArgumentException("Save your email & App Password first."));
             List<String> folders = syncService.listMailboxFolders(
                     cfg.getImapHost(), cfg.getImapPort() != null ? cfg.getImapPort() : 993,
-                    cfg.getEmailAddress(), cfg.getAppPassword()
+                    cfg.getEmailAddress(), sensitiveDataEncryptor.decrypt(cfg.getAppPassword())
             );
             return ResponseEntity.ok(Map.of("success", true, "data", folders));
         } catch (Exception e) {

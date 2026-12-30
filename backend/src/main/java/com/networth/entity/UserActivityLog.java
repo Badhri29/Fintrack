@@ -37,6 +37,12 @@ public class UserActivityLog {
     @Column(name = "userAgent", columnDefinition = "TEXT")
     private String userAgent;
 
+    @Column(name = "previousHash", length = 128)
+    private String previousHash;
+
+    @Column(name = "entryHash", length = 128)
+    private String entryHash;
+
     @CreationTimestamp
     @Column(name = "createdAt", updatable = false)
     private LocalDateTime createdAt;

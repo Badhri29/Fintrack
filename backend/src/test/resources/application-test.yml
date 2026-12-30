@@ -1,0 +1,23 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:fintrack_sec_test;MODE=MySQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+  mail:
+    host: localhost
+    port: 2525
+
+jwt:
+  secret: test-only-super-secret-key-for-automated-security-tests-256bits
+  expiration: 86400000
+
+security:
+  encryption:
+    master-key: test-only-aes256-master-key-for-unit-tests

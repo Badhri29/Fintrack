@@ -51,6 +51,9 @@ export interface LoginResult {
   requiresVerification?: boolean;
   requiresTwoFactor?: boolean;
   twoFactorToken?: string;
+  requiresCaptcha?: boolean;
+  captchaQuestion?: string;
+  captchaToken?: string;
   identifier?: string;
   devOtp?: string;
   message?: string;
@@ -108,7 +111,8 @@ interface AuthContextType {
   maintenanceInfo: MaintenanceInfo | null;
   demoTimeRemaining: number | null; // seconds remaining in demo session
   isAdmin: boolean;
-  login: (email: string, pass: string, loginPortal?: "USER" | "ADMIN") => Promise<LoginResult>;
+  login: (email: string, pass: string, loginPortal?: "USER" | "ADMIN", captcha?: { answer: string; token: string }) => Promise<LoginResult>;
+  completeExternalLogin: (data: any) => Promise<LoginResult>;
   verifyTwoFactorLogin: (params: { twoFactorToken: string; totpCode?: string; backupCode?: string }) => Promise<LoginResult>;
   resetPasswordWithBackup: (params: { email: string; backupCode: string; newPassword: string }) => Promise<{ success: boolean; message?: string; backupCodesRemaining?: number }>;
   sendRegistrationOtp: (email: string) => Promise<{ success: boolean; devOtp?: string; message?: string }>;
@@ -330,12 +334,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     });
   };
 
-  const login = async (email: string, pass: string, loginPortal?: "USER" | "ADMIN"): Promise<LoginResult> => {
+  const login = async (
+    email: string,
+    pass: string,
+    loginPortal?: "USER" | "ADMIN",
+    captcha?: { answer: string; token: string }
+  ): Promise<LoginResult> => {
     try {
       const res = await api.post('/auth/login', {
         email: email.trim().toLowerCase(),
         password: pass,
-        loginPortal: loginPortal
+        loginPortal: loginPortal,
+        ...(captcha ? { captchaAnswer: captcha.answer, captchaToken: captcha.token } : {})
       });
 
       if (res.data?.requiresVerification) {
@@ -400,6 +410,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           isMaintenance: d.isMaintenance,
           maintenanceMessage: d.maintenanceMessage,
           maintenanceEnd: d.maintenanceEnd,
+          requiresCaptcha: d.requiresCaptcha,
+          captchaQuestion: d.captchaQuestion,
+          captchaToken: d.captchaToken,
           message: d.error || d.message || err.message
         };
       }
@@ -408,6 +421,27 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         message: err.message || 'Login failed'
       };
     }
+  };
+
+  const completeExternalLogin = async (data: any): Promise<LoginResult> => {
+    if (data?.requiresTwoFactor) {
+      return {
+        success: false,
+        requiresTwoFactor: true,
+        twoFactorToken: data.twoFactorToken,
+        identifier: data.identifier,
+        message: data.message
+      };
+    }
+    if (data && data.success) {
+      if (data.token) localStorage.setItem('token', data.token);
+      const userData: User = data.user;
+      yearService.resetToCurrentYear();
+      localStorage.setItem('fintrack_user_cache', JSON.stringify(userData));
+      setUser(userData);
+      return { success: true };
+    }
+    return { success: false, message: data?.error || 'Authentication failed' };
   };
 
   const verifyTwoFactorLogin = async (params: {
@@ -558,6 +592,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         demoTimeRemaining,
         isAdmin,
         login,
+        completeExternalLogin,
         verifyTwoFactorLogin,
         resetPasswordWithBackup,
         sendRegistrationOtp,

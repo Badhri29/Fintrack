@@ -17,6 +17,9 @@ import java.util.*;
 public class EmailTransactionSyncService {
 
     @Autowired
+    private com.networth.security.SensitiveDataEncryptor sensitiveDataEncryptor;
+
+    @Autowired
     private EmailAutoSyncConfigRepository configRepository;
 
     @Autowired
@@ -108,7 +111,7 @@ public class EmailTransactionSyncService {
         List<String> importedSummaries = new ArrayList<>();
 
         try (Store store = Session.getInstance(props).getStore("imaps")) {
-            store.connect(host, port, cfg.getEmailAddress().trim(), cfg.getAppPassword());
+            store.connect(host, port, cfg.getEmailAddress().trim(), sensitiveDataEncryptor.decrypt(cfg.getAppPassword()));
 
             List<CreditCard> userCards = creditCardRepository.findByUserIdOrderByCreatedAtAsc(cfg.getUserId());
             String loanCatName = resolveLoanCategoryName(cfg.getUserId());

@@ -7,8 +7,14 @@ declare module 'axios' {
   }
 }
 
+const isCapacitorNative =
+  typeof window !== 'undefined' &&
+  (window.location.protocol === 'capacitor:' ||
+    (window as any).Capacitor?.isNativePlatform?.() === true);
+
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL || '/api';
+  import.meta.env.VITE_API_URL ||
+  (isCapacitorNative ? 'https://networth.duckdns.org/api' : '/api');
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -50,6 +56,35 @@ api.interceptors.response.use(
       const delayMs = Math.min(1500 + retryCount * 1000, 5000);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
       return api(config);
+    }
+
+    // Silent refresh-token rotation on 401 (excluding auth endpoints)
+    const url = config.url || '';
+    if (
+      status === 401 &&
+      !config._skipRetry &&
+      !url.includes('/auth/login') &&
+      !url.includes('/auth/refresh') &&
+      !url.includes('/auth/verify-2fa-login')
+    ) {
+      config._skipRetry = true;
+      try {
+        const refreshRes = await axios.post(
+          `${API_BASE_URL}/auth/refresh`,
+          {},
+          { withCredentials: true, timeout: 8000 }
+        );
+        const newToken = refreshRes.data?.token;
+        if (newToken) {
+          localStorage.setItem('token', newToken);
+          if (config.headers) {
+            config.headers.Authorization = `Bearer ${newToken}`;
+          }
+          return api(config);
+        }
+      } catch {
+        // Refresh failed; caller handles unauthenticated state
+      }
     }
 
     return Promise.reject(error);

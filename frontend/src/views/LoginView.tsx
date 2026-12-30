@@ -17,6 +17,7 @@ import {
   Moon
 } from 'lucide-react';
 import { useAuth, type User, type LockInfo } from '../context/AuthContext';
+import { webAuthnService } from '../services/webAuthnService';
 import { useTheme } from '../context/ThemeContext';
 import { AccountLockedScreen } from '../components/AccountLockedScreen';
 
@@ -32,6 +33,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const isLight = effectiveTheme === 'light';
   const {
     login,
+    completeExternalLogin,
     verifyTwoFactorLogin,
     resetPasswordWithBackup,
     logout,
@@ -69,6 +71,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const [resetBackupCode, setResetBackupCode] = useState<string>('');
   const [resetNewPass, setResetNewPass] = useState<string>('');
   const [resetConfirmPass, setResetConfirmPass] = useState<string>('');
+  const [captchaRequired, setCaptchaRequired] = useState<boolean>(false);
+  const [captchaQuestion, setCaptchaQuestion] = useState<string>('');
+  const [captchaToken, setCaptchaToken] = useState<string>('');
+  const [captchaAnswer, setCaptchaAnswer] = useState<string>('');
 
   // Feedback states
   const [loading, setLoading] = useState<boolean>(false);
@@ -206,7 +212,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
       }
 
       // 2. Sign In (User or Admin) with strict portal separation
-      const result = await login(effectiveEmail, effectivePass, isUser ? 'USER' : 'ADMIN');
+      const result = await login(
+        effectiveEmail,
+        effectivePass,
+        isUser ? 'USER' : 'ADMIN',
+        captchaRequired && captchaToken ? { answer: captchaAnswer, token: captchaToken } : undefined
+      );
 
       // Enforce strict portal separation: Admin can only log in from admin tab, user from user tab
       if (result.success && result.role) {
@@ -314,7 +325,16 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         return;
       }
 
+      if (result.requiresCaptcha && result.captchaQuestion && result.captchaToken) {
+        setCaptchaRequired(true);
+        setCaptchaQuestion(result.captchaQuestion);
+        setCaptchaToken(result.captchaToken);
+        setCaptchaAnswer('');
+      }
+
       if (result.success) {
+        setCaptchaRequired(false);
+        setCaptchaAnswer('');
         onLoginSuccess();
       } else {
         setError(result.message || 'Invalid email or password.');
@@ -1639,6 +1659,40 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                 )}
               </div>
 
+              {/* Server-Verified CAPTCHA Challenge (triggered after failed attempts) */}
+              {captchaRequired && authMode === 'signin' && (
+                <div style={{
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  border: '1px solid rgba(245, 158, 11, 0.45)',
+                  background: 'rgba(245, 158, 11, 0.1)'
+                }}>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: '#FCD34D', display: 'block', marginBottom: 6 }}>
+                    Security Verification: {captchaQuestion}
+                  </label>
+                  <input
+                    className="auth-input"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Enter answer"
+                    value={captchaAnswer}
+                    onChange={e => setCaptchaAnswer(e.target.value)}
+                    required
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '10px 12px',
+                      borderRadius: 8,
+                      border: '1px solid #1E2638',
+                      background: '#090C13',
+                      color: '#FFF',
+                      fontSize: 14,
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+              )}
+
               {/* Primary Action Button */}
               <button
                 className="ft-primary-btn"
@@ -1680,6 +1734,57 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     : 'Sign in securely'}
                 </span>
               </button>
+
+              {authMode === 'signin' && webAuthnService.isSupported() && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={async () => {
+                    const targetEmail = (activeTab === 'user' ? email : adminEmail).trim();
+                    if (!targetEmail) {
+                      setError('Enter your email first to sign in with Passkey / Security Key.');
+                      return;
+                    }
+                    setError(null);
+                    setLoading(true);
+                    try {
+                      const data = await webAuthnService.loginWithPasskey(targetEmail);
+                      const res = await completeExternalLogin(data);
+                      if (res.success) {
+                        onLoginSuccess();
+                      } else if (res.requiresTwoFactor && res.twoFactorToken) {
+                        setTwoFactorToken(res.twoFactorToken);
+                        setTwoFactorEmail(res.identifier || targetEmail);
+                        setStep('2fa_challenge');
+                      } else {
+                        setError(res.message || 'Passkey sign-in failed.');
+                      }
+                    } catch (err: any) {
+                      setError(err?.response?.data?.error || err?.message || 'Passkey sign-in failed.');
+                    } finally {
+                      setLoading(false);
+                    }
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '11px',
+                    borderRadius: 10,
+                    border: '1px solid rgba(99, 102, 241, 0.35)',
+                    background: 'rgba(99, 102, 241, 0.1)',
+                    color: '#A5B4FC',
+                    fontWeight: 700,
+                    fontSize: 13,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8
+                  }}
+                >
+                  <ShieldCheck size={16} />
+                  <span>Sign in with Passkey / Hardware Key</span>
+                </button>
+              )}
 
               {/* Toggle User Mode (Sign In vs Register) */}
               {activeTab === 'user' && (
