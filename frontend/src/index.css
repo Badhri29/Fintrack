@@ -6208,10 +6208,22 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   .summary-card,
   .glass-card,
   .glass-panel,
-  .kpi-card {
+  .kpi-card,
+  .settings-grid {
     max-width: 100% !important;
     min-width: 0 !important;
     box-sizing: border-box !important;
+  }
+
+  .page-header {
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+    max-width: 100% !important;
+  }
+
+  .page-header > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
   }
 
   main {

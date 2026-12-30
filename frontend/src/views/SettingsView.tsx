@@ -594,7 +594,7 @@ export const SettingsView: React.FC = () => {
             {icon}
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-primary)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <h2 style={{ fontSize: isMobile ? 15 : 17, fontWeight: 700, color: 'var(--text-primary)', margin: 0, whiteSpace: isMobile ? 'normal' : 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.3 }}>
               {title}
             </h2>
             <span style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: isMobile ? 'normal' : 'nowrap' }}>
@@ -1615,22 +1615,41 @@ export const SettingsView: React.FC = () => {
           display: block !important;
         }
         @media (max-width: 860px) {
+          main.dashboard-container {
+            height: auto !important;
+            overflow: visible !important;
+            max-width: 100% !important;
+          }
           .ft-settings-split-shell {
-            grid-template-columns: 1fr;
-            height: auto;
-            overflow: visible;
+            grid-template-columns: minmax(0, 1fr) !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            height: auto !important;
+            overflow: visible !important;
           }
           .ft-settings-left-pane {
             display: none;
           }
           .ft-settings-right-pane {
-            height: auto;
-            overflow: visible;
-            padding: 0;
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            height: auto !important;
+            overflow: visible !important;
+            padding: 0 !important;
+          }
+          .ft-settings-right-pane .settings-grid {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
           }
           .ft-settings-right-pane .settings-grid > .summary-card,
           .ft-settings-right-pane > .summary-card {
             display: block !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
           }
         }
       `}</style>
