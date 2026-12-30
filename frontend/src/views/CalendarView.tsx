@@ -460,14 +460,6 @@ const computeDuesForMonth = (
           amount: amt,
           kind: 'spend'
         });
-      } else if (isPayment && tDate > cycleEndYmd && tDate <= dueDateYmd) {
-        cardBreakdown.push({
-          id: `pay-${t.id || Math.random()}`,
-          label: (t.description || 'Bill Payment').trim(),
-          sublabel: tDate,
-          amount: amt,
-          kind: 'payment'
-        });
       }
     });
 
