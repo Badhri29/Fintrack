@@ -567,11 +567,17 @@ html {
   padding: 0;
 }
 
+html {
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
 body {
   font-family: var(--font-main);
   background: linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
   color: var(--text-primary);
   min-height: 100vh;
+  max-width: 100vw;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
 }
@@ -6185,5 +6191,60 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
   .loan-card-description {
     display: none !important;
+  }
+}
+
+/* Global Mobile Viewport, Alignment & Typography Hardening (Android & Mobile Web) */
+@media (max-width: 768px) {
+  html, body, #root {
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+    font-size: 13.5px !important;
+  }
+
+  main,
+  .dashboard-container,
+  .summary-card,
+  .glass-card,
+  .glass-panel,
+  .kpi-card {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  main {
+    padding: 12px 10px 84px !important;
+  }
+
+  main h1 {
+    font-size: 20px !important;
+    line-height: 1.25 !important;
+  }
+
+  main h2 {
+    font-size: 17px !important;
+    line-height: 1.3 !important;
+  }
+
+  main h3 {
+    font-size: 14.5px !important;
+  }
+
+  .summary-card,
+  .glass-card {
+    padding: 14px 12px !important;
+    border-radius: 14px !important;
+  }
+
+  table {
+    font-size: 12px !important;
+  }
+
+  .navbar {
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+    max-width: 100vw !important;
   }
 }

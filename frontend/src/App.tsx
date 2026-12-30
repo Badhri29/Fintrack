@@ -33,6 +33,7 @@ import { budgetService } from './services/budgetService';
 import { yearService } from './services/yearService';
 import { initLanguageService } from './services/languageService';
 import { biometricLockService } from './services/biometricLockService';
+import { mobileNotificationService } from './services/mobileNotificationService';
 
 function AppContent() {
   const { user, loading, maintenanceInfo, isAdmin, refreshUserData, logout } = useAuth();
@@ -228,8 +229,22 @@ function AppContent() {
     }
   }, [user, activeTab]);
 
+  useEffect(() => {
+    if (!user?.email) return;
+    const timer = setTimeout(() => {
+      const cards = cardService.getCards(user.email);
+      const loans = loanService.getLoans(user.email);
+      void mobileNotificationService.checkAndNotifyUpcomingDues(cards, loans);
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [user?.email]);
+
   const handleTransactionSuccess = () => {
     setRefreshKey(prev => prev + 1);
+    void mobileNotificationService.notifyTransactionAdded({
+      type: transactionDefaults.type,
+      category: transactionDefaults.category
+    });
   };
 
   const isViewOnly = Boolean(user?.isReadOnly || (user?.isMember && user?.memberPermission === 'VIEW_ONLY'));
