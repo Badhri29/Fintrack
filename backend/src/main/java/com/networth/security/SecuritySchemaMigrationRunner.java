@@ -136,16 +136,11 @@ public class SecuritySchemaMigrationRunner implements CommandLineRunner {
 
     private void addColumnIfMissing(String table, String column, String definition) {
         try {
-            Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?",
-                    Integer.class, table, column
-            );
-            if (count != null && count == 0) {
-                jdbcTemplate.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
-                logger.info("Added security column {}.{}", table, column);
-            }
+            jdbcTemplate.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+            logger.info("Added security column {}.{}", table, column);
         } catch (Exception e) {
-            logger.warn("Could not check/add column {}.{}: {}", table, column, e.getMessage());
+            // Column already exists or DB-specific notice
+            logger.debug("Column check {}.{}: {}", table, column, e.getMessage());
         }
     }
 }

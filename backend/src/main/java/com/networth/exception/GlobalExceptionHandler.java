@@ -47,8 +47,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGeneralException(Exception ex) {
-        logger.error("Unhandled exception: {}", ex.getMessage());
+        Throwable root = ex;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        logger.error("Unhandled exception ({}): {}", root.getClass().getSimpleName(), root.getMessage());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.<Void>builder().success(false).error("An unexpected internal error occurred. Please try again later.").build());
+                .body(ApiResponse.<Void>builder()
+                        .success(false)
+                        .error("An unexpected internal error occurred (" + root.getClass().getSimpleName() + "). Please try again later.")
+                        .build());
     }
 }
