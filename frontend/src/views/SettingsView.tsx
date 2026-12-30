@@ -4088,6 +4088,7 @@ export const SettingsView: React.FC = () => {
             })()}
           </div>
         </div>
+        </div>
 
         {/* AI Voice & Custom Voice Cloning Card */}
         <div className="summary-card" style={{ padding: 28, marginTop: 28 }}>
@@ -4472,7 +4473,6 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
         </div>
-      </div>
       </div>
       </div>
     </main>
