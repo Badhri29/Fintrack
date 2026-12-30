@@ -46,6 +46,7 @@ import { loanService } from '../services/loanService';
 import { bankAccountService } from '../services/bankAccountService';
 import api from '../services/api';
 import { webAuthnService } from '../services/webAuthnService';
+import { LegalModal } from '../components/LegalModal';
 import QRCode from 'qrcode';
 
 export interface SubscriptionPlanItem {
@@ -140,8 +141,11 @@ export const SettingsView: React.FC = () => {
     { id: 'subscription', title: 'Subscription & Plans', subtitle: 'View quotas & upgrade packages', color: '#A855F7', bg: 'rgba(168, 85, 247, 0.14)', icon: <Shield size={17} /> },
     { id: 'ai_voice', title: 'AI Voice & Cloning', subtitle: 'Natural Gemini TTS & custom voice cloning', color: '#6366F1', bg: 'rgba(99, 102, 241, 0.14)', icon: <Mic size={17} /> },
     { id: 'email_sync', title: 'Email Auto-Sync', subtitle: 'Read credit card alerts from external mail', color: '#06B6D4', bg: 'rgba(6, 182, 212, 0.14)', icon: <Mail size={17} /> },
-    { id: 'mobile_app', title: 'Android App', subtitle: 'Download FinTrack mobile APK', color: '#10B981', bg: 'rgba(16, 185, 129, 0.14)', icon: <Smartphone size={17} /> }
+    { id: 'mobile_app', title: 'Android App', subtitle: 'Download FinTrack mobile APK', color: '#10B981', bg: 'rgba(16, 185, 129, 0.14)', icon: <Smartphone size={17} /> },
+    { id: 'legal', title: 'Privacy & Terms', subtitle: 'DPDP 2023 Policy, Terms & Compliance', color: '#64748B', bg: 'rgba(100, 116, 139, 0.16)', icon: <Shield size={17} /> }
   ];
+
+  const [legalModal, setLegalModal] = useState<{ open: boolean; tab: 'privacy' | 'terms' }>({ open: false, tab: 'privacy' });
 
   // AI Voice & Cloning State
   const [selectedAiVoice, setSelectedAiVoice] = useState<string>(() => aiVoiceService.getSelectedVoice(user?.email));
@@ -1582,7 +1586,8 @@ export const SettingsView: React.FC = () => {
         .ft-settings-right-pane[data-active-section="subscription"] > .summary-card:nth-of-type(3),
         .ft-settings-right-pane[data-active-section="ai_voice"] > .summary-card:nth-of-type(4),
         .ft-settings-right-pane[data-active-section="email_sync"] > .summary-card:nth-of-type(5),
-        .ft-settings-right-pane[data-active-section="mobile_app"] > .summary-card:nth-of-type(6) {
+        .ft-settings-right-pane[data-active-section="mobile_app"] > .summary-card:nth-of-type(6),
+        .ft-settings-right-pane[data-active-section="legal"] > .summary-card:nth-of-type(7) {
           display: block !important;
         }
         @media (max-width: 860px) {
@@ -5164,8 +5169,42 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Legal, Privacy Policy & Terms Card */}
+        <div className="summary-card" style={{ padding: 28, marginTop: 28 }}>
+          {renderSectionHeader('legal', <Shield size={22} />, 'Privacy Policy, Terms & Compliance', 'India DPDP Act 2023, IT Act / CERT-In & Google Play Data Safety', 'rgba(100, 116, 139, 0.16)', '#94A3B8')}
+          <div style={{ display: (!isMobile || expandedSections.has('legal')) ? 'block' : 'none', marginTop: 18 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+              <button
+                type="button"
+                onClick={() => setLegalModal({ open: true, tab: 'privacy' })}
+                className="btn-primary"
+                style={{ padding: '9px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700 }}
+              >
+                Read Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => setLegalModal({ open: true, tab: 'terms' })}
+                style={{ padding: '9px 16px', borderRadius: 10, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Read Terms &amp; Conditions
+              </button>
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+              • <strong>Public URLs for Play Console:</strong> <code>/privacy-policy.html</code> &amp; <code>/terms.html</code><br />
+              • <strong>Grievance &amp; Privacy Contact:</strong> <code>fintracktool@gmail.com</code><br />
+              • <strong>Regulatory Notice:</strong> FinTrack is a personal expense &amp; net-worth tracking tool (not an RBI-licensed bank/NBFC or SEBI investment adviser).
+            </div>
+          </div>
+        </div>
       </div>
       </div>
+      <LegalModal
+        isOpen={legalModal.open}
+        initialTab={legalModal.tab}
+        onClose={() => setLegalModal(prev => ({ ...prev, open: false }))}
+      />
     </main>
   );
 };

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useAuth, type User, type LockInfo } from '../context/AuthContext';
 import { webAuthnService } from '../services/webAuthnService';
+import { LegalModal } from '../components/LegalModal';
 import { useTheme } from '../context/ThemeContext';
 import { AccountLockedScreen } from '../components/AccountLockedScreen';
 
@@ -75,6 +76,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const [captchaQuestion, setCaptchaQuestion] = useState<string>('');
   const [captchaToken, setCaptchaToken] = useState<string>('');
   const [captchaAnswer, setCaptchaAnswer] = useState<string>('');
+  const [legalModal, setLegalModal] = useState<{ open: boolean; tab: 'privacy' | 'terms' }>({ open: false, tab: 'privacy' });
 
   // Feedback states
   const [loading, setLoading] = useState<boolean>(false);
@@ -1833,6 +1835,27 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                 </div>
               )}
 
+              {/* Legal & Government Compliance Footer */}
+              <div style={{ textAlign: 'center', marginTop: 10, fontSize: 11.5, color: '#94A3B8', lineHeight: 1.5 }}>
+                By continuing, you agree to FinTrack&apos;s{' '}
+                <button
+                  type="button"
+                  onClick={() => setLegalModal({ open: true, tab: 'terms' })}
+                  style={{ background: 'none', border: 'none', padding: 0, color: '#818CF8', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                >
+                  Terms &amp; Conditions
+                </button>{' '}
+                and{' '}
+                <button
+                  type="button"
+                  onClick={() => setLegalModal({ open: true, tab: 'privacy' })}
+                  style={{ background: 'none', border: 'none', padding: 0, color: '#818CF8', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                >
+                  Privacy Policy (DPDP 2023)
+                </button>
+                .
+              </div>
+
               {/* Demo Account Access Tip (Hidden from UI, kept intact for future use) */}
               {false && activeTab === 'user' && (
                 <div
@@ -2183,6 +2206,11 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           </div>
         </div>
       )}
+      <LegalModal
+        isOpen={legalModal.open}
+        initialTab={legalModal.tab}
+        onClose={() => setLegalModal(prev => ({ ...prev, open: false }))}
+      />
     </div>
   );
 };
