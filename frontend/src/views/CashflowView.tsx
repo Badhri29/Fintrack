@@ -59,6 +59,9 @@ interface CustomCashflowItem {
   title: string;
   amount: number;
   flow: 'inflow' | 'outflow';
+  paymentMethod?: 'liquid' | 'credit_card';
+  cardId?: string;
+  cardName?: string;
   notes?: string;
 }
 
@@ -149,6 +152,8 @@ export const CashflowView: React.FC = () => {
   const [newTitle, setNewTitle] = useState<string>('');
   const [newAmount, setNewAmount] = useState<string>('');
   const [newFlow, setNewFlow] = useState<'inflow' | 'outflow'>('outflow');
+  const [newPaymentMethod, setNewPaymentMethod] = useState<'liquid' | 'credit_card'>('liquid');
+  const [newCardId, setNewCardId] = useState<string>('');
   const [editingCustomId, setEditingCustomId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -246,6 +251,18 @@ export const CashflowView: React.FC = () => {
   // First day of simulation window
   const simStartDay = isViewingCurrentMonth && startFromToday ? todayDay : 1;
 
+  const readCustomItemsForMonth = (yr: number, mo: number): CustomCashflowItem[] => {
+    if (yr === viewYear && mo === viewMonth) return customItems;
+    try {
+      const raw = localStorage.getItem(`fintrack_cashflow_custom_${user?.email || 'guest'}_${yr}_${mo}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  };
+
   // Precompute loan schedules for dues
   const precomputedLoanSchedules = useMemo<PrecomputedLoanSchedule[]>(() => {
     return loans
@@ -299,14 +316,31 @@ export const CashflowView: React.FC = () => {
     }
   }, [user?.email, cards, refreshTick]);
 
-  // Build chronological cashflow events for the selected month
-  const rawEvents = useMemo<TimelineEvent[]>(() => {
+  const getCardDuePeriodForTx = (txYear: number, txMonth: number, txDay: number, card: CardModel) => {
+    const billingDay = Number(card.billingDay) || 1;
+    const dueDay = Number(card.dueDay) || 5;
+    const stmtDate = txDay <= billingDay
+      ? new Date(txYear, txMonth, billingDay)
+      : new Date(txYear, txMonth + 1, billingDay);
+    const dueMonthOffset = dueDay < billingDay ? 1 : 0;
+    const dueDate = new Date(stmtDate.getFullYear(), stmtDate.getMonth() + dueMonthOffset, dueDay);
+    return {
+      dueYear: dueDate.getFullYear(),
+      dueMonth: dueDate.getMonth(),
+      dueDay
+    };
+  };
+
+  // Build chronological cashflow events for ANY (yr, mo) so months can chain continuously
+  const buildEventsForMonth = (yr: number, mo: number, excludedSet: Set<string>): TimelineEvent[] => {
     const events: TimelineEvent[] = [];
+    const isCurMo = yr === todayYear && mo === todayMonth;
+    const daysInMo = new Date(yr, mo + 1, 0).getDate();
 
     // 1. Credit Card Bills & Loan EMIs from Calendar logic
     const duesMap = computeDuesForMonth(
-      viewYear,
-      viewMonth,
+      yr,
+      mo,
       cards,
       precomputedLoanSchedules,
       allLinkedCardLoanSchedules,
@@ -317,19 +351,20 @@ export const CashflowView: React.FC = () => {
       todayDay
     );
 
+    const cardDueEventsByCardId = new Map<string, TimelineEvent>();
+
     Object.entries(duesMap).forEach(([dayStr, dayList]) => {
       const dNum = Number(dayStr);
       dayList.forEach((due: DueItem) => {
         if (due.isPaid || due.amount <= 0) return;
-        // If simulating from today in current month, move unpaid overdue items onto todayDay so they must be paid from current liquid fund
-        const effectiveDay = (isViewingCurrentMonth && startFromToday && dNum < todayDay)
+        const effectiveDay = (isCurMo && startFromToday && dNum < todayDay)
           ? todayDay
-          : Math.min(daysInViewMonth, Math.max(1, dNum));
+          : Math.min(daysInMo, Math.max(1, dNum));
 
-        events.push({
+        const evt: TimelineEvent = {
           id: due.id,
           day: effectiveDay,
-          dateLabel: `${String(effectiveDay).padStart(2, '0')} ${MONTH_SHORT[viewMonth]}`,
+          dateLabel: `${String(effectiveDay).padStart(2, '0')} ${MONTH_SHORT[mo]}`,
           title: due.name,
           subtitle: due.isOverdue && effectiveDay === todayDay && dNum < todayDay
             ? `Overdue from ${ordinal(dNum)} • ${due.subtext}`
@@ -338,44 +373,45 @@ export const CashflowView: React.FC = () => {
           amount: Math.round(due.amount * 100) / 100,
           source: due.type === 'card' ? 'card' : 'loan',
           isOverdue: due.isOverdue,
-          excluded: excludedIds.has(due.id),
+          excluded: excludedSet.has(due.id),
           breakdown: due.breakdown?.map(b => ({
             label: b.label,
             amount: b.amount,
             sublabel: b.sublabel
           }))
-        });
+        };
+        events.push(evt);
+        if (due.type === 'card' && due.cardId) {
+          cardDueEventsByCardId.set(due.cardId, evt);
+        }
       });
     });
 
     // 2. Planned Inflows & Planned Outflows from Budget Planner
     if (includePlannedItems) {
       const planned = getPlannedTransactionsForMonth(
-        viewYear,
-        viewMonth,
+        yr,
+        mo,
         user?.email,
         apiCategories,
         apiSubcategories
       );
 
-      // Build list of actual transactions recorded in (viewYear, viewMonth) so already-realized items aren't double-counted in "From Today" mode
-      const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`;
+      const monthPrefix = `${yr}-${String(mo + 1).padStart(2, '0')}`;
       const actualsInMonth = transactions.filter(t => String(t.date || '').slice(0, 7) === monthPrefix);
 
       planned.forEach((item, idx) => {
-        const clampedDay = Math.min(daysInViewMonth, Math.max(1, item.day || 1));
-        if (isViewingCurrentMonth && startFromToday && clampedDay < todayDay) {
+        const clampedDay = Math.min(daysInMo, Math.max(1, item.day || 1));
+        if (isCurMo && startFromToday && clampedDay < todayDay) {
           return;
         }
 
-        // Skip planned credit-card spend duplicates (already accounted for inside CC bills!)
         const pMode = String(item.paymentMode || '').toLowerCase();
         if (item.type !== 'income' && (pMode.includes('credit') || pMode.startsWith('cc_'))) {
           return;
         }
 
-        // Skip if an actual transaction with same type + matching description/category + amount already exists in this month when in live mode
-        if (isViewingCurrentMonth && startFromToday) {
+        if (isCurMo && startFromToday) {
           const itemLabel = (item.name || item.category || '').toLowerCase().trim();
           const alreadyLogged = actualsInMonth.some(t => {
             if (t.type !== item.type) return false;
@@ -391,85 +427,142 @@ export const CashflowView: React.FC = () => {
         events.push({
           id: evtId,
           day: clampedDay,
-          dateLabel: `${String(clampedDay).padStart(2, '0')} ${MONTH_SHORT[viewMonth]}`,
+          dateLabel: `${String(clampedDay).padStart(2, '0')} ${MONTH_SHORT[mo]}`,
           title: item.name || item.category,
           subtitle: `${item.category}${item.subcategory && item.subcategory !== item.name ? ` • ${item.subcategory}` : ''}`,
           flow: item.type === 'income' ? 'inflow' : 'outflow',
           amount: Math.round(item.amount * 100) / 100,
           source: item.type === 'income' ? 'planned_income' : 'planned_expense',
-          excluded: excludedIds.has(evtId)
+          excluded: excludedSet.has(evtId)
         });
       });
     }
 
     // 3. Custom Cashflow Items added on this page
-    customItems.forEach(c => {
-      const clampedDay = Math.min(daysInViewMonth, Math.max(1, Number(c.day) || 1));
-      events.push({
-        id: c.id,
-        day: clampedDay,
-        dateLabel: `${String(clampedDay).padStart(2, '0')} ${MONTH_SHORT[viewMonth]}`,
-        title: c.title,
-        subtitle: c.notes || (c.flow === 'inflow' ? 'Custom Expected Inflow' : 'Custom Planned Outflow'),
-        flow: c.flow,
-        amount: Math.round((Number(c.amount) || 0) * 100) / 100,
-        source: 'custom',
-        excluded: excludedIds.has(c.id)
-      });
+    const moCustomItems = readCustomItemsForMonth(yr, mo);
+    moCustomItems.forEach(c => {
+      const clampedDay = Math.min(daysInMo, Math.max(1, Number(c.day) || 1));
+      const amt = Math.round((Number(c.amount) || 0) * 100) / 100;
+      if (c.paymentMethod === 'credit_card') {
+        const matchedCard = cards.find(card => card.id === c.cardId) || cards.find(card => card.name === c.cardName);
+        if (c.flow === 'inflow') {
+          let dueNote = matchedCard ? `Borrowed via ${matchedCard.name}` : 'Borrowed via Credit Card';
+          if (matchedCard) {
+            const { dueYear, dueMonth, dueDay } = getCardDuePeriodForTx(yr, mo, clampedDay, matchedCard);
+            dueNote = `Borrowed via ${matchedCard.name} • Bills on ${ordinal(dueDay)} ${MONTH_SHORT[dueMonth]} ${dueYear}`;
+          }
+          events.push({
+            id: c.id,
+            day: clampedDay,
+            dateLabel: `${String(clampedDay).padStart(2, '0')} ${MONTH_SHORT[mo]}`,
+            title: c.title,
+            subtitle: dueNote,
+            flow: 'inflow',
+            amount: amt,
+            source: 'custom',
+            excluded: excludedSet.has(c.id)
+          });
+        }
+        // Note: credit_card outflows do not reduce liquid cash on tx day; they are billed on the card's due date below.
+      } else {
+        events.push({
+          id: c.id,
+          day: clampedDay,
+          dateLabel: `${String(clampedDay).padStart(2, '0')} ${MONTH_SHORT[mo]}`,
+          title: c.title,
+          subtitle: c.notes || (c.flow === 'inflow' ? 'Custom Expected Inflow' : 'Custom Planned Outflow'),
+          flow: c.flow,
+          amount: amt,
+          source: 'custom',
+          excluded: excludedSet.has(c.id)
+        });
+      }
     });
 
-    // Sort chronologically: earlier day first; on same day, inflows arrive before outflows
+    // 4. Inject Credit Card custom borrows/spends from this & prior 2 months into their exact billing-cycle Due Date in (yr, mo)
+    for (let back = 0; back <= 2; back++) {
+      const srcPeriod = yr * 12 + mo - back;
+      const srcY = Math.floor(srcPeriod / 12);
+      const srcM = srcPeriod % 12;
+      const srcCustom = readCustomItemsForMonth(srcY, srcM);
+      srcCustom.forEach(c => {
+        if (c.paymentMethod !== 'credit_card') return;
+        const matchedCard = cards.find(card => card.id === c.cardId) || cards.find(card => card.name === c.cardName);
+        if (!matchedCard) return;
+        const srcDay = Math.max(1, Math.min(31, Number(c.day) || 1));
+        const { dueYear, dueMonth, dueDay } = getCardDuePeriodForTx(srcY, srcM, srcDay, matchedCard);
+        if (dueYear !== yr || dueMonth !== mo) return;
+
+        const amt = Math.round((Number(c.amount) || 0) * 100) / 100;
+        if (amt <= 0) return;
+
+        const effectiveDueDay = (isCurMo && startFromToday && dueDay < todayDay)
+          ? todayDay
+          : Math.min(daysInMo, Math.max(1, dueDay));
+
+        const existingCardEvt = cardDueEventsByCardId.get(matchedCard.id);
+        const breakdownEntry = {
+          label: `${c.title} (${c.flow === 'inflow' ? 'Card Borrow' : 'Card Spend'})`,
+          amount: amt,
+          sublabel: `${String(srcDay).padStart(2, '0')} ${MONTH_SHORT[srcM]} ${srcY}`
+        };
+
+        if (existingCardEvt) {
+          existingCardEvt.amount = Math.round((existingCardEvt.amount + amt) * 100) / 100;
+          existingCardEvt.breakdown = [...(existingCardEvt.breakdown || []), breakdownEntry];
+        } else {
+          const newDueId = `card-planned-due-${matchedCard.id}-${yr}-${mo}`;
+          const newDueEvt: TimelineEvent = {
+            id: newDueId,
+            day: effectiveDueDay,
+            dateLabel: `${String(effectiveDueDay).padStart(2, '0')} ${MONTH_SHORT[mo]}`,
+            title: matchedCard.name,
+            subtitle: `Credit Card Bill (Due ${ordinal(dueDay)})`,
+            flow: 'outflow',
+            amount: amt,
+            source: 'card',
+            excluded: excludedSet.has(newDueId),
+            breakdown: [breakdownEntry]
+          };
+          events.push(newDueEvt);
+          cardDueEventsByCardId.set(matchedCard.id, newDueEvt);
+        }
+      });
+    }
+
     return events.sort((a, b) => {
       if (a.day !== b.day) return a.day - b.day;
       if (a.flow !== b.flow) return a.flow === 'inflow' ? -1 : 1;
       return b.amount - a.amount;
     });
-  }, [
-    viewYear,
-    viewMonth,
-    cards,
-    precomputedLoanSchedules,
-    allLinkedCardLoanSchedules,
-    transactions,
-    manualOutstandingMap,
-    todayYear,
-    todayMonth,
-    todayDay,
-    isViewingCurrentMonth,
-    startFromToday,
-    daysInViewMonth,
-    excludedIds,
-    includePlannedItems,
-    user?.email,
-    apiCategories,
-    apiSubcategories,
-    customItems
-  ]);
+  };
 
-  // Run chronological cashflow simulation
-  const simulation = useMemo(() => {
-    let running = effectiveOpeningBalance;
+  // Pure month simulator (reused for continuous multi-month carry-forward + current view)
+  const simulateMonth = (
+    yr: number,
+    mo: number,
+    openingBal: number,
+    eventsList: TimelineEvent[],
+    startDay: number
+  ) => {
+    const daysInMo = new Date(yr, mo + 1, 0).getDate();
+    let running = openingBal;
     let totalInflows = 0;
     let totalOutflows = 0;
-    let lowestBalance = effectiveOpeningBalance;
-    let lowestBalanceDay = simStartDay;
+    let lowestBalance = openingBal;
+    let lowestBalanceDay = startDay;
     let firstDeficitDay: number | null = null;
     let recoveryDay: number | null = null;
 
     const steps: SimulatedStep[] = [];
     const dailyEndBalance: Record<number, number> = {};
-
-    // Initialize daily balances from simStartDay..daysInViewMonth
-    let idx = 0;
-    const activeEvents = rawEvents.filter(e => !e.excluded);
-
-    // Find next/primary major inflow event (used for Pre-Income vs Post-Income Cashflow Bridge)
+    const activeEvents = eventsList.filter(e => !e.excluded);
     const activeInflows = activeEvents.filter(e => e.flow === 'inflow' && e.amount > 0);
     const primaryInflow = activeInflows.length > 0
       ? activeInflows.reduce((best, cur) => (cur.amount > best.amount ? cur : best), activeInflows[0])
       : null;
 
-    rawEvents.forEach(evt => {
+    eventsList.forEach(evt => {
       if (evt.excluded) {
         steps.push({
           ...evt,
@@ -512,9 +605,9 @@ export const CashflowView: React.FC = () => {
       });
     });
 
-    // Compute end-of-day balance for every day in [simStartDay..daysInViewMonth]
-    let chartBal = effectiveOpeningBalance;
-    for (let d = simStartDay; d <= daysInViewMonth; d++) {
+    let idx = 0;
+    let chartBal = openingBal;
+    for (let d = startDay; d <= daysInMo; d++) {
       while (idx < activeEvents.length && activeEvents[idx].day <= d) {
         const e = activeEvents[idx];
         chartBal += e.flow === 'inflow' ? e.amount : -e.amount;
@@ -523,11 +616,9 @@ export const CashflowView: React.FC = () => {
       dailyEndBalance[d] = Math.round(chartBal * 100) / 100;
     }
 
-    // Compute Pre-Income vs Post-Income Bridge around primaryInflow (or first inflow)
     const firstInflowDay = activeInflows.length > 0 ? activeInflows[0].day : null;
     const bridgeInflowDay = primaryInflow ? primaryInflow.day : firstInflowDay;
 
-    let preIncomeOutflows = 0;
     let inflowsBeforeOrOnBridge = 0;
     let postIncomeInflows = 0;
     let postIncomeOutflows = 0;
@@ -535,8 +626,7 @@ export const CashflowView: React.FC = () => {
     if (bridgeInflowDay !== null) {
       activeEvents.forEach(e => {
         if (e.day < bridgeInflowDay) {
-          if (e.flow === 'outflow') preIncomeOutflows += e.amount;
-          else inflowsBeforeOrOnBridge += e.amount;
+          if (e.flow === 'inflow') inflowsBeforeOrOnBridge += e.amount;
         } else if (e.day === bridgeInflowDay) {
           if (e.flow === 'inflow') inflowsBeforeOrOnBridge += e.amount;
           else postIncomeOutflows += e.amount;
@@ -545,18 +635,16 @@ export const CashflowView: React.FC = () => {
           else postIncomeOutflows += e.amount;
         }
       });
-    } else {
-      preIncomeOutflows = totalOutflows;
     }
 
     const preIncomeOutflowBeforeBridge = activeEvents
       .filter(e => bridgeInflowDay === null ? e.flow === 'outflow' : (e.day < bridgeInflowDay && e.flow === 'outflow'))
       .reduce((s, e) => s + e.amount, 0);
 
-    const preIncomeClosing = Math.round((effectiveOpeningBalance - preIncomeOutflowBeforeBridge) * 100) / 100;
+    const preIncomeClosing = Math.round((openingBal - preIncomeOutflowBeforeBridge) * 100) / 100;
     const afterBridgeIncomePool = Math.round((preIncomeClosing + inflowsBeforeOrOnBridge) * 100) / 100;
-    const closingBalance = Math.round((effectiveOpeningBalance + totalInflows - totalOutflows) * 100) / 100;
-    const totalResources = Math.round((effectiveOpeningBalance + totalInflows) * 100) / 100;
+    const closingBalance = Math.round((openingBal + totalInflows - totalOutflows) * 100) / 100;
+    const totalResources = Math.round((openingBal + totalInflows) * 100) / 100;
     const deficitDaysCount = Object.values(dailyEndBalance).filter(v => v < 0).length;
 
     return {
@@ -580,7 +668,94 @@ export const CashflowView: React.FC = () => {
       postIncomeInflows: Math.round(postIncomeInflows * 100) / 100,
       postIncomeOutflows: Math.round(postIncomeOutflows * 100) / 100
     };
-  }, [rawEvents, effectiveOpeningBalance, simStartDay, daysInViewMonth]);
+  };
+
+  // Chain closing balance month-by-month from today's month up to (viewYear, viewMonth)
+  const { chainedOpeningBalance, carriedFromLabel, rawEvents, simulation, horizonMonths } = useMemo(() => {
+    const curPeriod = todayYear * 12 + todayMonth;
+    const targetPeriod = viewYear * 12 + viewMonth;
+    const maxChainSteps = 24;
+
+    let runningBal = effectiveOpeningBalance;
+    let carriedLabel: string | null = null;
+
+    if (targetPeriod > curPeriod) {
+      const stepsToChain = Math.min(maxChainSteps, targetPeriod - curPeriod);
+      const startP = targetPeriod - stepsToChain;
+      if (startP === curPeriod) {
+        for (let p = curPeriod; p < targetPeriod; p++) {
+          const y = Math.floor(p / 12);
+          const m = p % 12;
+          const evts = buildEventsForMonth(y, m, new Set());
+          const sDay = (y === todayYear && m === todayMonth && startFromToday) ? todayDay : 1;
+          const simRes = simulateMonth(y, m, runningBal, evts, sDay);
+          runningBal = simRes.closingBalance;
+        }
+        const prevP = targetPeriod - 1;
+        carriedLabel = `Carried from ${MONTH_SHORT[prevP % 12]} ${Math.floor(prevP / 12)} closing`;
+      }
+    }
+
+    const viewEvents = buildEventsForMonth(viewYear, viewMonth, excludedIds);
+    const viewSim = simulateMonth(viewYear, viewMonth, runningBal, viewEvents, simStartDay);
+
+    // Compute 6-month continuous runway strip starting from current month
+    const horizon: {
+      year: number;
+      month: number;
+      label: string;
+      opening: number;
+      closing: number;
+      lowest: number;
+    }[] = [];
+    let hRunning = effectiveOpeningBalance;
+    for (let offset = 0; offset < 6; offset++) {
+      const p = curPeriod + offset;
+      const y = Math.floor(p / 12);
+      const m = p % 12;
+      const isSelectedMo = y === viewYear && m === viewMonth;
+      const evts = buildEventsForMonth(y, m, isSelectedMo ? excludedIds : new Set());
+      const sDay = (y === todayYear && m === todayMonth && startFromToday) ? todayDay : 1;
+      const simRes = simulateMonth(y, m, hRunning, evts, sDay);
+      horizon.push({
+        year: y,
+        month: m,
+        label: `${MONTH_SHORT[m]} ${y}`,
+        opening: hRunning,
+        closing: simRes.closingBalance,
+        lowest: simRes.lowestBalance
+      });
+      hRunning = simRes.closingBalance;
+    }
+
+    return {
+      chainedOpeningBalance: Math.round(runningBal * 100) / 100,
+      carriedFromLabel: carriedLabel,
+      rawEvents: viewEvents,
+      simulation: viewSim,
+      horizonMonths: horizon
+    };
+  }, [
+    viewYear,
+    viewMonth,
+    effectiveOpeningBalance,
+    cards,
+    precomputedLoanSchedules,
+    allLinkedCardLoanSchedules,
+    transactions,
+    manualOutstandingMap,
+    todayYear,
+    todayMonth,
+    todayDay,
+    startFromToday,
+    simStartDay,
+    excludedIds,
+    includePlannedItems,
+    user?.email,
+    apiCategories,
+    apiSubcategories,
+    customItems
+  ]);
 
   // Month Navigation
   const goToPrevMonth = () => {
@@ -630,10 +805,24 @@ export const CashflowView: React.FC = () => {
     const title = newTitle.trim();
     if (!title || isNaN(amt) || amt <= 0) return;
 
+    const activeCardsList = cards.filter(c => c.isActive);
+    const chosenCard = newPaymentMethod === 'credit_card'
+      ? (activeCardsList.find(c => c.id === newCardId) || activeCardsList[0])
+      : undefined;
+
     if (editingCustomId) {
       const updated = customItems.map(item =>
         item.id === editingCustomId
-          ? { ...item, day: d, title, amount: amt, flow: newFlow }
+          ? {
+              ...item,
+              day: d,
+              title,
+              amount: amt,
+              flow: newFlow,
+              paymentMethod: newPaymentMethod,
+              cardId: chosenCard?.id,
+              cardName: chosenCard?.name
+            }
           : item
       );
       saveCustomItems(updated);
@@ -644,7 +833,10 @@ export const CashflowView: React.FC = () => {
         day: d,
         title,
         amount: amt,
-        flow: newFlow
+        flow: newFlow,
+        paymentMethod: newPaymentMethod,
+        cardId: chosenCard?.id,
+        cardName: chosenCard?.name
       };
       saveCustomItems([...customItems, created]);
     }
@@ -659,6 +851,8 @@ export const CashflowView: React.FC = () => {
     setNewTitle(item.title);
     setNewAmount(String(item.amount));
     setNewFlow(item.flow);
+    setNewPaymentMethod(item.paymentMethod || 'liquid');
+    setNewCardId(item.cardId || cards.find(c => c.isActive)?.id || '');
     setShowAddForm(true);
   };
 
@@ -682,7 +876,7 @@ export const CashflowView: React.FC = () => {
 
     for (let d = simStartDay; d <= daysInViewMonth; d++) {
       labels.push(`${d} ${MONTH_SHORT[viewMonth]}`);
-      values.push(simulation.dailyEndBalance[d] ?? effectiveOpeningBalance);
+      values.push(simulation.dailyEndBalance[d] ?? chainedOpeningBalance);
       zeroLine.push(0);
     }
 
@@ -725,7 +919,7 @@ export const CashflowView: React.FC = () => {
         }
       ]
     };
-  }, [simStartDay, daysInViewMonth, viewMonth, simulation.dailyEndBalance, simulation.lowestBalance, effectiveOpeningBalance, isLight]);
+  }, [simStartDay, daysInViewMonth, viewMonth, simulation.dailyEndBalance, simulation.lowestBalance, chainedOpeningBalance, isLight]);
 
   const chartOptions = useMemo(() => ({
     responsive: true,
@@ -925,6 +1119,7 @@ export const CashflowView: React.FC = () => {
                 setNewDay(String(Math.min(daysInViewMonth, Math.max(simStartDay, 10))));
                 setNewTitle('');
                 setNewAmount('');
+                setNewPaymentMethod('liquid');
                 setShowAddForm(v => !v);
               }}
               style={{
@@ -1273,6 +1468,80 @@ export const CashflowView: React.FC = () => {
 
           <div>
             <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+              Payment Method
+            </label>
+            <div style={{ display: 'inline-flex', background: 'var(--bg-secondary)', borderRadius: 8, padding: 3, border: '1px solid var(--border-color)' }}>
+              <button
+                type="button"
+                onClick={() => setNewPaymentMethod('liquid')}
+                style={{
+                  padding: '6px 11px',
+                  borderRadius: 6,
+                  border: 'none',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: newPaymentMethod === 'liquid' ? '#3B82F6' : 'transparent',
+                  color: newPaymentMethod === 'liquid' ? '#FFF' : 'var(--text-secondary)'
+                }}
+              >
+                Bank / Cash
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewPaymentMethod('credit_card');
+                  if (!newCardId) {
+                    const first = cards.find(c => c.isActive);
+                    if (first) setNewCardId(first.id);
+                  }
+                }}
+                style={{
+                  padding: '6px 11px',
+                  borderRadius: 6,
+                  border: 'none',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: newPaymentMethod === 'credit_card' ? '#F59E0B' : 'transparent',
+                  color: newPaymentMethod === 'credit_card' ? '#FFF' : 'var(--text-secondary)'
+                }}
+              >
+                Credit Card
+              </button>
+            </div>
+          </div>
+
+          {newPaymentMethod === 'credit_card' && (
+            <div style={{ minWidth: 190 }}>
+              <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                Select Credit Card
+              </label>
+              <select
+                value={newCardId || cards.find(c => c.isActive)?.id || ''}
+                onChange={e => setNewCardId(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border-color)',
+                  background: 'var(--bg-input)',
+                  color: 'var(--text-primary)',
+                  fontSize: 12.5,
+                  fontWeight: 600
+                }}
+              >
+                {cards.filter(c => c.isActive).map(c => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} (Bill {c.billingDay}th • Due {c.dueDay}th)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div>
+            <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
               Amount
             </label>
             <input
@@ -1382,6 +1651,69 @@ export const CashflowView: React.FC = () => {
         </div>
       )}
 
+      {/* 6-Month Continuous Runway Strip (Closing Balance Carry-Forward) */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+          gap: 10,
+          marginBottom: 18
+        }}
+      >
+        {horizonMonths.map(hm => {
+          const isSelectedMo = hm.year === viewYear && hm.month === viewMonth;
+          const hasDip = hm.lowest < 0;
+          return (
+            <button
+              key={`${hm.year}-${hm.month}`}
+              type="button"
+              onClick={() => { setViewYear(hm.year); setViewMonth(hm.month); }}
+              style={{
+                textAlign: 'left',
+                padding: '11px 13px',
+                borderRadius: 12,
+                background: isSelectedMo
+                  ? (isLight ? 'rgba(59, 130, 246, 0.08)' : 'rgba(59, 130, 246, 0.14)')
+                  : 'var(--bg-card)',
+                border: isSelectedMo
+                  ? '1.5px solid #3B82F6'
+                  : hasDip
+                    ? '1px solid rgba(239, 68, 68, 0.35)'
+                    : '1px solid var(--border-color)',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 800, color: isSelectedMo ? '#3B82F6' : 'var(--text-primary)' }}>
+                  {hm.label}
+                </span>
+                <span
+                  style={{
+                    fontSize: 9.5,
+                    fontWeight: 800,
+                    padding: '2px 6px',
+                    borderRadius: 999,
+                    background: hasDip ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.14)',
+                    color: hasDip ? '#EF4444' : '#10B981'
+                  }}
+                >
+                  {hasDip ? 'Shortfall' : 'Safe'}
+                </span>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between' }}>
+                <span>Open</span>
+                <span style={{ fontWeight: 700, color: hm.opening < 0 ? '#EF4444' : 'var(--text-primary)' }}>{currencyService.format(hm.opening)}</span>
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', marginTop: 2 }}>
+                <span>Close</span>
+                <span style={{ fontWeight: 800, color: hm.closing < 0 ? '#EF4444' : '#10B981' }}>{currencyService.format(hm.closing)}</span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
       {/* 4 KPI Summary Cards */}
       <div
         style={{
@@ -1402,15 +1734,15 @@ export const CashflowView: React.FC = () => {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)' }}>
-              {openingOverride !== null ? 'Starting Cash (What-If)' : 'Available Liquid Funds'}
+              {carriedFromLabel ? 'Opening Balance (Carried)' : (openingOverride !== null ? 'Starting Cash (What-If)' : 'Available Liquid Funds')}
             </span>
             <Wallet size={17} color="#3B82F6" />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--text-primary)' }}>
-            {currencyService.format(effectiveOpeningBalance)}
+          <div style={{ fontSize: 24, fontWeight: 800, color: chainedOpeningBalance < 0 ? '#EF4444' : 'var(--text-primary)' }}>
+            {currencyService.format(chainedOpeningBalance)}
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-            Day {simStartDay} starting balance ({MONTH_SHORT[viewMonth]})
+            {carriedFromLabel || `Day ${simStartDay} starting balance (${MONTH_SHORT[viewMonth]})`}
           </div>
         </div>
 
@@ -1532,8 +1864,8 @@ export const CashflowView: React.FC = () => {
               1. Before Income {simulation.bridgeInflowDay !== null ? `(Days ${simStartDay}–${Math.max(simStartDay, simulation.bridgeInflowDay - 1)})` : ''}
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
-              <span style={{ color: 'var(--text-secondary)' }}>Liquid Available</span>
-              <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{currencyService.format(effectiveOpeningBalance)}</span>
+              <span style={{ color: 'var(--text-secondary)' }}>Opening Available</span>
+              <span style={{ fontWeight: 700, color: chainedOpeningBalance < 0 ? '#EF4444' : 'var(--text-primary)' }}>{currencyService.format(chainedOpeningBalance)}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 8 }}>
               <span style={{ color: 'var(--text-secondary)' }}>Pre-Income Expenses</span>
@@ -1712,16 +2044,18 @@ export const CashflowView: React.FC = () => {
                       Opening Liquid Balance
                     </div>
                     <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                      {openingOverride !== null
-                        ? 'Custom What-If starting balance'
-                        : `Bank (${currencyService.format(totalBankBalance)}) + Cash (${currencyService.format(cashInHand)})`}
+                      {carriedFromLabel
+                        ? carriedFromLabel
+                        : openingOverride !== null
+                          ? 'Custom What-If starting balance'
+                          : `Bank (${currencyService.format(totalBankBalance)}) + Cash (${currencyService.format(cashInHand)})`}
                     </div>
                   </td>
                   <td style={{ padding: '11px 8px', textAlign: 'right', fontSize: 12.5, color: 'var(--text-secondary)' }}>
                     —
                   </td>
-                  <td style={{ padding: '11px 8px', textAlign: 'right', fontSize: 13.5, fontWeight: 800, color: '#3B82F6' }}>
-                    {currencyService.format(effectiveOpeningBalance)}
+                  <td style={{ padding: '11px 8px', textAlign: 'right', fontSize: 13.5, fontWeight: 800, color: chainedOpeningBalance < 0 ? '#EF4444' : '#3B82F6' }}>
+                    {currencyService.format(chainedOpeningBalance)}
                   </td>
                   <td style={{ padding: '11px 8px', textAlign: 'right' }}>
                     <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: 'rgba(59, 130, 246, 0.14)', color: '#3B82F6' }}>
@@ -1831,13 +2165,16 @@ export const CashflowView: React.FC = () => {
                                 <span style={{ display: 'inline-flex', gap: 4, marginLeft: 4 }}>
                                   <button
                                     type="button"
-                                    onClick={() => handleEditCustomItem({
-                                      id: step.id,
-                                      day: step.day,
-                                      title: step.title,
-                                      amount: step.amount,
-                                      flow: step.flow
-                                    })}
+                                    onClick={() => {
+                                      const full = customItems.find(ci => ci.id === step.id);
+                                      handleEditCustomItem(full || {
+                                        id: step.id,
+                                        day: step.day,
+                                        title: step.title,
+                                        amount: step.amount,
+                                        flow: step.flow
+                                      });
+                                    }}
                                     style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 2 }}
                                     title="Edit item"
                                   >
