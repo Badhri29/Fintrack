@@ -28,7 +28,7 @@ interface CalendarViewProps {
   onNavigateToLoan?: (loanId: string) => void;
 }
 
-interface DueBreakdownItem {
+export interface DueBreakdownItem {
   id: string;
   label: string;
   sublabel: string;
@@ -36,7 +36,7 @@ interface DueBreakdownItem {
   kind: 'emi' | 'spend' | 'payment';
 }
 
-interface DueItem {
+export interface DueItem {
   id: string;
   type: 'card' | 'loan';
   loanId?: string;
@@ -155,7 +155,7 @@ const formatYmd = (y: number, m: number, d: number) => {
 const dateToYmd = (d: Date) => formatYmd(d.getFullYear(), d.getMonth(), d.getDate());
 
 // Load planned/expected budget transactions from localStorage
-const getPlannedTransactionsForMonth = (
+export const getPlannedTransactionsForMonth = (
   year: number,
   monthIdx: number,
   userEmail?: string,
@@ -360,7 +360,7 @@ const getPlannedTransactionsForMonth = (
 };
 
 // Reusable function to compute dues for any given month & year
-const computeDuesForMonth = (
+export const computeDuesForMonth = (
   year: number,
   month: number,
   cardsList: CardModel[],

@@ -3,6 +3,7 @@ import { AuthProvider, useAuth, checkIsUserLocked } from './context/AuthContext'
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { Navbar } from './components/Navbar';
 import { DashboardView } from './views/DashboardView';
+import { CashflowView } from './views/CashflowView';
 import { BudgetTransactionsView } from './views/BudgetTransactionsView';
 import { CalendarView } from './views/CalendarView';
 import { AccountsView } from './views/AccountsView';
@@ -556,6 +557,12 @@ function AppContent() {
               }}
             />
           )}
+        </div>
+      )}
+
+      {visitedTabs.has('Cashflow') && (
+        <div style={{ display: activeTab === 'Cashflow' ? 'block' : 'none' }}>
+          <CashflowView key={refreshKey} />
         </div>
       )}
 

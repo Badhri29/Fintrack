@@ -9,6 +9,7 @@ import {
   Menu,
   X,
   LayoutDashboard,
+  Activity,
   PiggyBank,
   CreditCard,
   Coins,
@@ -46,6 +47,7 @@ interface NotificationItem {
 
 const TABS = [
   'Dashboard',
+  'Cashflow',
   'Transactions',
   'Calendar',
   'Credit Cards',
@@ -57,6 +59,7 @@ const TABS = [
 
 const TAB_ICONS: Record<string, React.FC<any>> = {
   'Dashboard': LayoutDashboard,
+  'Cashflow': Activity,
   'Transactions': PiggyBank,
   'Calendar': Calendar,
   'Credit Cards': CreditCard,

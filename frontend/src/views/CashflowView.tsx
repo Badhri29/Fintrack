@@ -1,0 +1,1944 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Activity,
+  Wallet,
+  Landmark,
+  Banknote,
+  TrendingUp,
+  TrendingDown,
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Trash2,
+  RotateCcw,
+  Eye,
+  EyeOff,
+  Sliders,
+  Edit3
+} from 'lucide-react';
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Tooltip,
+  Legend,
+  Filler
+} from 'chart.js';
+import { Line } from 'react-chartjs-2';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import api from '../services/api';
+import { currencyService } from '../services/currencyService';
+import { bankAccountService, type BankAccountModel, type CashWalletModel } from '../services/bankAccountService';
+import { cardService, type CardModel } from '../services/cardService';
+import { loanService, type LoanModel, calculateLoanEMIs, generateEmiSchedule } from '../services/loanService';
+import {
+  getPlannedTransactionsForMonth,
+  computeDuesForMonth,
+  type PrecomputedLoanSchedule,
+  type DueItem
+} from './CalendarView';
+
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Tooltip,
+  Legend,
+  Filler
+);
+
+interface CustomCashflowItem {
+  id: string;
+  day: number;
+  title: string;
+  amount: number;
+  flow: 'inflow' | 'outflow';
+  notes?: string;
+}
+
+interface TimelineEvent {
+  id: string;
+  day: number;
+  dateLabel: string;
+  title: string;
+  subtitle: string;
+  flow: 'inflow' | 'outflow';
+  amount: number;
+  source: 'card' | 'loan' | 'planned_income' | 'planned_expense' | 'custom';
+  isOverdue?: boolean;
+  excluded: boolean;
+  breakdown?: { label: string; amount: number; sublabel?: string }[];
+}
+
+interface SimulatedStep extends TimelineEvent {
+  balanceBefore: number;
+  balanceAfter: number;
+  isShortfall: boolean;
+  justRecovered: boolean;
+}
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+const MONTH_SHORT = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+];
+
+const ordinal = (d: number): string => {
+  const mod100 = d % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${d}th`;
+  switch (d % 10) {
+    case 1: return `${d}st`;
+    case 2: return `${d}nd`;
+    case 3: return `${d}rd`;
+    default: return `${d}th`;
+  }
+};
+
+export const CashflowView: React.FC = () => {
+  const { user } = useAuth();
+  const { effectiveTheme } = useTheme();
+  const isLight = effectiveTheme === 'light';
+  const isViewOnly = Boolean(user?.isReadOnly || (user?.isMember && user?.memberPermission === 'VIEW_ONLY'));
+
+  const now = new Date();
+  const todayYear = now.getFullYear();
+  const todayMonth = now.getMonth();
+  const todayDay = now.getDate();
+
+  const [viewYear, setViewYear] = useState<number>(todayYear);
+  const [viewMonth, setViewMonth] = useState<number>(todayMonth);
+  const [startFromToday, setStartFromToday] = useState<boolean>(true);
+  const [onlyMyLoans, setOnlyMyLoans] = useState<boolean>(true);
+  const [includePlannedItems, setIncludePlannedItems] = useState<boolean>(true);
+  const [currencyTick, setCurrencyTick] = useState<number>(0);
+  const [refreshTick, setRefreshTick] = useState<number>(0);
+
+  // Live financial data states
+  const [accounts, setAccounts] = useState<BankAccountModel[]>(() => bankAccountService.getAccounts(user?.email));
+  const [cashWallet, setCashWallet] = useState<CashWalletModel>(() => bankAccountService.getCashBalance(user?.email));
+  const [cards, setCards] = useState<CardModel[]>(() => cardService.getCards(user?.email));
+  const [loans, setLoans] = useState<LoanModel[]>(() => loanService.getLoans(user?.email));
+  const [transactions, setTransactions] = useState<any[]>([]);
+  const [apiCategories, setApiCategories] = useState<any[]>([]);
+  const [apiSubcategories, setApiSubcategories] = useState<any[]>([]);
+
+  // What-if starting balance override (null = use live liquid balance)
+  const [customOpeningInput, setCustomOpeningInput] = useState<string>('');
+  const [isEditingOpening, setIsEditingOpening] = useState<boolean>(false);
+  const [openingOverride, setOpeningOverride] = useState<number | null>(null);
+
+  // Temporary What-If event exclusions (does NOT mutate real user data)
+  const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
+  const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
+
+  // Custom Cashflow Items persisted per user + month
+  const customStorageKey = `fintrack_cashflow_custom_${user?.email || 'guest'}_${viewYear}_${viewMonth}`;
+  const [customItems, setCustomItems] = useState<CustomCashflowItem[]>([]);
+  const [showAddForm, setShowAddForm] = useState<boolean>(false);
+  const [newDay, setNewDay] = useState<string>(String(Math.min(todayDay, 28)));
+  const [newTitle, setNewTitle] = useState<string>('');
+  const [newAmount, setNewAmount] = useState<string>('');
+  const [newFlow, setNewFlow] = useState<'inflow' | 'outflow'>('outflow');
+  const [editingCustomId, setEditingCustomId] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(customStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        setCustomItems(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setCustomItems([]);
+      }
+    } catch {
+      setCustomItems([]);
+    }
+    setExcludedIds(new Set());
+  }, [customStorageKey]);
+
+  const saveCustomItems = (items: CustomCashflowItem[]) => {
+    setCustomItems(items);
+    try {
+      localStorage.setItem(customStorageKey, JSON.stringify(items));
+    } catch {}
+  };
+
+  useEffect(() => {
+    const onCur = () => setCurrencyTick(t => t + 1);
+    const onDataChange = () => {
+      setAccounts(bankAccountService.getAccounts(user?.email));
+      setCashWallet(bankAccountService.getCashBalance(user?.email));
+      setCards(cardService.getCards(user?.email));
+      setLoans(loanService.getLoans(user?.email));
+      setRefreshTick(t => t + 1);
+    };
+    window.addEventListener('fintrack-currency-change', onCur);
+    window.addEventListener('fintrack-currency-rates-updated', onCur);
+    window.addEventListener('fintrack-accounts-updated', onDataChange);
+    window.addEventListener('fintrack-cash-updated', onDataChange);
+    window.addEventListener('fintrack-cards-changed', onDataChange);
+    window.addEventListener('fintrack-loans-changed', onDataChange);
+    window.addEventListener('fintrack-transactions-changed', onDataChange);
+    window.addEventListener('fintrack-budget-changed', onDataChange);
+    return () => {
+      window.removeEventListener('fintrack-currency-change', onCur);
+      window.removeEventListener('fintrack-currency-rates-updated', onCur);
+      window.removeEventListener('fintrack-accounts-updated', onDataChange);
+      window.removeEventListener('fintrack-cash-updated', onDataChange);
+      window.removeEventListener('fintrack-cards-changed', onDataChange);
+      window.removeEventListener('fintrack-loans-changed', onDataChange);
+      window.removeEventListener('fintrack-transactions-changed', onDataChange);
+      window.removeEventListener('fintrack-budget-changed', onDataChange);
+    };
+  }, [user?.email]);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const loadAll = async () => {
+      try {
+        const [txRes, catRes, subRes, fetchedAccs, fetchedCash, fetchedCards, fetchedLoans] = await Promise.all([
+          api.get('/transactions').catch(() => null),
+          api.get('/categories').catch(() => null),
+          api.get('/subcategories').catch(() => null),
+          bankAccountService.fetchAccountsFromServer(user.email).catch(() => bankAccountService.getAccounts(user.email)),
+          bankAccountService.fetchCashBalanceFromServer(user.email).catch(() => bankAccountService.getCashBalance(user.email)),
+          cardService.fetchCardsFromServer(user.email).catch(() => cardService.getCards(user.email)),
+          loanService.fetchLoansFromServer(user.email).catch(() => loanService.getLoans(user.email))
+        ]);
+        if (cancelled) return;
+        if (txRes?.data?.success && Array.isArray(txRes.data.data)) setTransactions(txRes.data.data);
+        if (catRes?.data?.success && Array.isArray(catRes.data.data)) setApiCategories(catRes.data.data);
+        if (subRes?.data?.success && Array.isArray(subRes.data.data)) setApiSubcategories(subRes.data.data);
+        if (Array.isArray(fetchedAccs)) setAccounts(fetchedAccs);
+        if (fetchedCash) setCashWallet(fetchedCash);
+        if (Array.isArray(fetchedCards)) setCards(fetchedCards);
+        if (Array.isArray(fetchedLoans)) setLoans(fetchedLoans);
+      } catch {
+      }
+    };
+    loadAll();
+    return () => { cancelled = true; };
+  }, [user?.email, refreshTick]);
+
+  // Calculate live liquid funds (Bank accounts + Cash in hand)
+  const totalBankBalance = useMemo(
+    () => accounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0),
+    [accounts]
+  );
+  const cashInHand = useMemo(() => Number(cashWallet?.balance) || 0, [cashWallet]);
+  const liveLiquidBalance = Math.round((totalBankBalance + cashInHand) * 100) / 100;
+  const effectiveOpeningBalance = openingOverride !== null ? openingOverride : liveLiquidBalance;
+
+  const isViewingCurrentMonth = viewYear === todayYear && viewMonth === todayMonth;
+  const daysInViewMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+  // First day of simulation window
+  const simStartDay = isViewingCurrentMonth && startFromToday ? todayDay : 1;
+
+  // Precompute loan schedules for dues
+  const precomputedLoanSchedules = useMemo<PrecomputedLoanSchedule[]>(() => {
+    return loans
+      .filter(loan => {
+        if (loan.status === 'closed') return false;
+        if (loan.repaymentSource === 'credit_card') return false;
+        if (onlyMyLoans && (loan.isForSomeoneElse || loan.includeInNetWorth === false)) return false;
+        return true;
+      })
+      .map(loan => {
+        const dueDay = Number(loan.dueDay) || 5;
+        const metrics = calculateLoanEMIs(loan);
+        const schedule = generateEmiSchedule(loan, metrics);
+        const scheduleMap = new Map<string, { emiAmount: number; index: number; status: string }>();
+        schedule.forEach(s => {
+          scheduleMap.set(`${s.year}-${s.month}`, {
+            emiAmount: s.emiAmount,
+            index: s.index,
+            status: s.status
+          });
+        });
+        return { loan, dueDay, scheduleMap };
+      });
+  }, [loans, onlyMyLoans]);
+
+  const allLinkedCardLoanSchedules = useMemo<PrecomputedLoanSchedule[]>(() => {
+    return loans
+      .filter(loan => loan.status !== 'closed' && loan.repaymentSource === 'credit_card')
+      .map(loan => {
+        const dueDay = Number(loan.dueDay) || 5;
+        const metrics = calculateLoanEMIs(loan);
+        const schedule = generateEmiSchedule(loan, metrics);
+        const scheduleMap = new Map<string, { emiAmount: number; index: number; status: string }>();
+        schedule.forEach(s => {
+          scheduleMap.set(`${s.year}-${s.month}`, {
+            emiAmount: s.emiAmount,
+            index: s.index,
+            status: s.status
+          });
+        });
+        return { loan, dueDay, scheduleMap };
+      });
+  }, [loans]);
+
+  const manualOutstandingMap = useMemo<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(`fintrack_card_manual_outstanding_${user?.email || ''}`);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }, [user?.email, cards, refreshTick]);
+
+  // Build chronological cashflow events for the selected month
+  const rawEvents = useMemo<TimelineEvent[]>(() => {
+    const events: TimelineEvent[] = [];
+
+    // 1. Credit Card Bills & Loan EMIs from Calendar logic
+    const duesMap = computeDuesForMonth(
+      viewYear,
+      viewMonth,
+      cards,
+      precomputedLoanSchedules,
+      allLinkedCardLoanSchedules,
+      transactions,
+      manualOutstandingMap,
+      todayYear,
+      todayMonth,
+      todayDay
+    );
+
+    Object.entries(duesMap).forEach(([dayStr, dayList]) => {
+      const dNum = Number(dayStr);
+      dayList.forEach((due: DueItem) => {
+        if (due.isPaid || due.amount <= 0) return;
+        // If simulating from today in current month, move unpaid overdue items onto todayDay so they must be paid from current liquid fund
+        const effectiveDay = (isViewingCurrentMonth && startFromToday && dNum < todayDay)
+          ? todayDay
+          : Math.min(daysInViewMonth, Math.max(1, dNum));
+
+        events.push({
+          id: due.id,
+          day: effectiveDay,
+          dateLabel: `${String(effectiveDay).padStart(2, '0')} ${MONTH_SHORT[viewMonth]}`,
+          title: due.name,
+          subtitle: due.isOverdue && effectiveDay === todayDay && dNum < todayDay
+            ? `Overdue from ${ordinal(dNum)} • ${due.subtext}`
+            : due.subtext,
+          flow: 'outflow',
+          amount: Math.round(due.amount * 100) / 100,
+          source: due.type === 'card' ? 'card' : 'loan',
+          isOverdue: due.isOverdue,
+          excluded: excludedIds.has(due.id),
+          breakdown: due.breakdown?.map(b => ({
+            label: b.label,
+            amount: b.amount,
+            sublabel: b.sublabel
+          }))
+        });
+      });
+    });
+
+    // 2. Planned Inflows & Planned Outflows from Budget Planner
+    if (includePlannedItems) {
+      const planned = getPlannedTransactionsForMonth(
+        viewYear,
+        viewMonth,
+        user?.email,
+        apiCategories,
+        apiSubcategories
+      );
+
+      // Build list of actual transactions recorded in (viewYear, viewMonth) so already-realized items aren't double-counted in "From Today" mode
+      const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`;
+      const actualsInMonth = transactions.filter(t => String(t.date || '').slice(0, 7) === monthPrefix);
+
+      planned.forEach((item, idx) => {
+        const clampedDay = Math.min(daysInViewMonth, Math.max(1, item.day || 1));
+        if (isViewingCurrentMonth && startFromToday && clampedDay < todayDay) {
+          return;
+        }
+
+        // Skip planned credit-card spend duplicates (already accounted for inside CC bills!)
+        const pMode = String(item.paymentMode || '').toLowerCase();
+        if (item.type !== 'income' && (pMode.includes('credit') || pMode.startsWith('cc_'))) {
+          return;
+        }
+
+        // Skip if an actual transaction with same type + matching description/category + amount already exists in this month when in live mode
+        if (isViewingCurrentMonth && startFromToday) {
+          const itemLabel = (item.name || item.category || '').toLowerCase().trim();
+          const alreadyLogged = actualsInMonth.some(t => {
+            if (t.type !== item.type) return false;
+            const tAmt = Number(t.amount) || 0;
+            if (Math.abs(tAmt - item.amount) > 1) return false;
+            const tText = `${t.description || ''} ${t.category || ''} ${t.subcategory || ''}`.toLowerCase();
+            return itemLabel && tText.includes(itemLabel);
+          });
+          if (alreadyLogged) return;
+        }
+
+        const evtId = `plan-${item.id || idx}-${clampedDay}`;
+        events.push({
+          id: evtId,
+          day: clampedDay,
+          dateLabel: `${String(clampedDay).padStart(2, '0')} ${MONTH_SHORT[viewMonth]}`,
+          title: item.name || item.category,
+          subtitle: `${item.category}${item.subcategory && item.subcategory !== item.name ? ` • ${item.subcategory}` : ''}`,
+          flow: item.type === 'income' ? 'inflow' : 'outflow',
+          amount: Math.round(item.amount * 100) / 100,
+          source: item.type === 'income' ? 'planned_income' : 'planned_expense',
+          excluded: excludedIds.has(evtId)
+        });
+      });
+    }
+
+    // 3. Custom Cashflow Items added on this page
+    customItems.forEach(c => {
+      const clampedDay = Math.min(daysInViewMonth, Math.max(1, Number(c.day) || 1));
+      events.push({
+        id: c.id,
+        day: clampedDay,
+        dateLabel: `${String(clampedDay).padStart(2, '0')} ${MONTH_SHORT[viewMonth]}`,
+        title: c.title,
+        subtitle: c.notes || (c.flow === 'inflow' ? 'Custom Expected Inflow' : 'Custom Planned Outflow'),
+        flow: c.flow,
+        amount: Math.round((Number(c.amount) || 0) * 100) / 100,
+        source: 'custom',
+        excluded: excludedIds.has(c.id)
+      });
+    });
+
+    // Sort chronologically: earlier day first; on same day, inflows arrive before outflows
+    return events.sort((a, b) => {
+      if (a.day !== b.day) return a.day - b.day;
+      if (a.flow !== b.flow) return a.flow === 'inflow' ? -1 : 1;
+      return b.amount - a.amount;
+    });
+  }, [
+    viewYear,
+    viewMonth,
+    cards,
+    precomputedLoanSchedules,
+    allLinkedCardLoanSchedules,
+    transactions,
+    manualOutstandingMap,
+    todayYear,
+    todayMonth,
+    todayDay,
+    isViewingCurrentMonth,
+    startFromToday,
+    daysInViewMonth,
+    excludedIds,
+    includePlannedItems,
+    user?.email,
+    apiCategories,
+    apiSubcategories,
+    customItems
+  ]);
+
+  // Run chronological cashflow simulation
+  const simulation = useMemo(() => {
+    let running = effectiveOpeningBalance;
+    let totalInflows = 0;
+    let totalOutflows = 0;
+    let lowestBalance = effectiveOpeningBalance;
+    let lowestBalanceDay = simStartDay;
+    let firstDeficitDay: number | null = null;
+    let recoveryDay: number | null = null;
+
+    const steps: SimulatedStep[] = [];
+    const dailyEndBalance: Record<number, number> = {};
+
+    // Initialize daily balances from simStartDay..daysInViewMonth
+    let idx = 0;
+    const activeEvents = rawEvents.filter(e => !e.excluded);
+
+    // Find next/primary major inflow event (used for Pre-Income vs Post-Income Cashflow Bridge)
+    const activeInflows = activeEvents.filter(e => e.flow === 'inflow' && e.amount > 0);
+    const primaryInflow = activeInflows.length > 0
+      ? activeInflows.reduce((best, cur) => (cur.amount > best.amount ? cur : best), activeInflows[0])
+      : null;
+
+    rawEvents.forEach(evt => {
+      if (evt.excluded) {
+        steps.push({
+          ...evt,
+          balanceBefore: running,
+          balanceAfter: running,
+          isShortfall: running < 0,
+          justRecovered: false
+        });
+        return;
+      }
+
+      const balanceBefore = Math.round(running * 100) / 100;
+      if (evt.flow === 'inflow') {
+        totalInflows += evt.amount;
+        running += evt.amount;
+      } else {
+        totalOutflows += evt.amount;
+        running -= evt.amount;
+      }
+      const balanceAfter = Math.round(running * 100) / 100;
+
+      if (balanceAfter < lowestBalance) {
+        lowestBalance = balanceAfter;
+        lowestBalanceDay = evt.day;
+      }
+      if (balanceAfter < 0 && firstDeficitDay === null) {
+        firstDeficitDay = evt.day;
+      }
+      const justRecovered = balanceBefore < 0 && balanceAfter >= 0;
+      if (justRecovered) {
+        recoveryDay = evt.day;
+      }
+
+      steps.push({
+        ...evt,
+        balanceBefore,
+        balanceAfter,
+        isShortfall: balanceAfter < 0,
+        justRecovered
+      });
+    });
+
+    // Compute end-of-day balance for every day in [simStartDay..daysInViewMonth]
+    let chartBal = effectiveOpeningBalance;
+    for (let d = simStartDay; d <= daysInViewMonth; d++) {
+      while (idx < activeEvents.length && activeEvents[idx].day <= d) {
+        const e = activeEvents[idx];
+        chartBal += e.flow === 'inflow' ? e.amount : -e.amount;
+        idx++;
+      }
+      dailyEndBalance[d] = Math.round(chartBal * 100) / 100;
+    }
+
+    // Compute Pre-Income vs Post-Income Bridge around primaryInflow (or first inflow)
+    const firstInflowDay = activeInflows.length > 0 ? activeInflows[0].day : null;
+    const bridgeInflowDay = primaryInflow ? primaryInflow.day : firstInflowDay;
+
+    let preIncomeOutflows = 0;
+    let inflowsBeforeOrOnBridge = 0;
+    let postIncomeInflows = 0;
+    let postIncomeOutflows = 0;
+
+    if (bridgeInflowDay !== null) {
+      activeEvents.forEach(e => {
+        if (e.day < bridgeInflowDay) {
+          if (e.flow === 'outflow') preIncomeOutflows += e.amount;
+          else inflowsBeforeOrOnBridge += e.amount;
+        } else if (e.day === bridgeInflowDay) {
+          if (e.flow === 'inflow') inflowsBeforeOrOnBridge += e.amount;
+          else postIncomeOutflows += e.amount;
+        } else {
+          if (e.flow === 'inflow') postIncomeInflows += e.amount;
+          else postIncomeOutflows += e.amount;
+        }
+      });
+    } else {
+      preIncomeOutflows = totalOutflows;
+    }
+
+    const preIncomeOutflowBeforeBridge = activeEvents
+      .filter(e => bridgeInflowDay === null ? e.flow === 'outflow' : (e.day < bridgeInflowDay && e.flow === 'outflow'))
+      .reduce((s, e) => s + e.amount, 0);
+
+    const preIncomeClosing = Math.round((effectiveOpeningBalance - preIncomeOutflowBeforeBridge) * 100) / 100;
+    const afterBridgeIncomePool = Math.round((preIncomeClosing + inflowsBeforeOrOnBridge) * 100) / 100;
+    const closingBalance = Math.round((effectiveOpeningBalance + totalInflows - totalOutflows) * 100) / 100;
+    const totalResources = Math.round((effectiveOpeningBalance + totalInflows) * 100) / 100;
+    const deficitDaysCount = Object.values(dailyEndBalance).filter(v => v < 0).length;
+
+    return {
+      steps,
+      dailyEndBalance,
+      totalInflows: Math.round(totalInflows * 100) / 100,
+      totalOutflows: Math.round(totalOutflows * 100) / 100,
+      totalResources,
+      closingBalance,
+      lowestBalance: Math.round(lowestBalance * 100) / 100,
+      lowestBalanceDay,
+      firstDeficitDay,
+      recoveryDay,
+      deficitDaysCount,
+      bridgeInflowDay,
+      primaryInflow,
+      preIncomeOutflows: Math.round(preIncomeOutflowBeforeBridge * 100) / 100,
+      preIncomeClosing,
+      inflowsAtBridge: Math.round(inflowsBeforeOrOnBridge * 100) / 100,
+      afterBridgeIncomePool,
+      postIncomeInflows: Math.round(postIncomeInflows * 100) / 100,
+      postIncomeOutflows: Math.round(postIncomeOutflows * 100) / 100
+    };
+  }, [rawEvents, effectiveOpeningBalance, simStartDay, daysInViewMonth]);
+
+  // Month Navigation
+  const goToPrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewYear(y => y - 1);
+      setViewMonth(11);
+    } else {
+      setViewMonth(m => m - 1);
+    }
+  };
+
+  const goToNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewYear(y => y + 1);
+      setViewMonth(0);
+    } else {
+      setViewMonth(m => m + 1);
+    }
+  };
+
+  const jumpToThisMonth = () => {
+    setViewYear(todayYear);
+    setViewMonth(todayMonth);
+    setStartFromToday(true);
+  };
+
+  const jumpToNextMonth = () => {
+    const nm = todayMonth === 11 ? 0 : todayMonth + 1;
+    const ny = todayMonth === 11 ? todayYear + 1 : todayYear;
+    setViewYear(ny);
+    setViewMonth(nm);
+  };
+
+  const toggleEventExcluded = (id: string) => {
+    setExcludedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleSaveCustomItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    const d = Math.min(daysInViewMonth, Math.max(1, Number(newDay) || 1));
+    const amt = Number(newAmount);
+    const title = newTitle.trim();
+    if (!title || isNaN(amt) || amt <= 0) return;
+
+    if (editingCustomId) {
+      const updated = customItems.map(item =>
+        item.id === editingCustomId
+          ? { ...item, day: d, title, amount: amt, flow: newFlow }
+          : item
+      );
+      saveCustomItems(updated);
+      setEditingCustomId(null);
+    } else {
+      const created: CustomCashflowItem = {
+        id: `cf-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        day: d,
+        title,
+        amount: amt,
+        flow: newFlow
+      };
+      saveCustomItems([...customItems, created]);
+    }
+    setNewTitle('');
+    setNewAmount('');
+    setShowAddForm(false);
+  };
+
+  const handleEditCustomItem = (item: CustomCashflowItem) => {
+    setEditingCustomId(item.id);
+    setNewDay(String(item.day));
+    setNewTitle(item.title);
+    setNewAmount(String(item.amount));
+    setNewFlow(item.flow);
+    setShowAddForm(true);
+  };
+
+  const handleDeleteCustomItem = (id: string) => {
+    saveCustomItems(customItems.filter(c => c.id !== id));
+  };
+
+  const handleApplyOpeningOverride = () => {
+    const val = Number(customOpeningInput);
+    if (!isNaN(val) && val >= 0) {
+      setOpeningOverride(Math.round(val * 100) / 100);
+    }
+    setIsEditingOpening(false);
+  };
+
+  // Chart data
+  const chartData = useMemo(() => {
+    const labels: string[] = [];
+    const values: number[] = [];
+    const zeroLine: number[] = [];
+
+    for (let d = simStartDay; d <= daysInViewMonth; d++) {
+      labels.push(`${d} ${MONTH_SHORT[viewMonth]}`);
+      values.push(simulation.dailyEndBalance[d] ?? effectiveOpeningBalance);
+      zeroLine.push(0);
+    }
+
+    return {
+      labels,
+      datasets: [
+        {
+          label: 'Running Cash Balance',
+          data: values,
+          borderWidth: 2.5,
+          tension: 0.28,
+          fill: {
+            target: { value: 0 },
+            above: 'rgba(16, 185, 129, 0.14)',
+            below: 'rgba(239, 68, 68, 0.22)'
+          },
+          pointRadius: values.map((v, i) => {
+            if (v < 0 && (i === 0 || values[i - 1] >= 0 || v === simulation.lowestBalance)) return 5;
+            return 2.5;
+          }),
+          pointHoverRadius: 6,
+          pointBackgroundColor: values.map(v => (v < 0 ? '#EF4444' : '#10B981')),
+          pointBorderColor: values.map(v => (v < 0 ? '#EF4444' : '#10B981')),
+          segment: {
+            borderColor: (ctx: any) => {
+              const y0 = ctx.p0?.parsed?.y ?? 0;
+              const y1 = ctx.p1?.parsed?.y ?? 0;
+              return (y0 < 0 || y1 < 0) ? '#EF4444' : '#10B981';
+            }
+          }
+        },
+        {
+          label: 'Zero Threshold',
+          data: zeroLine,
+          borderColor: isLight ? 'rgba(100, 116, 139, 0.45)' : 'rgba(148, 163, 184, 0.4)',
+          borderWidth: 1.25,
+          borderDash: [5, 5],
+          pointRadius: 0,
+          fill: false
+        }
+      ]
+    };
+  }, [simStartDay, daysInViewMonth, viewMonth, simulation.dailyEndBalance, simulation.lowestBalance, effectiveOpeningBalance, isLight]);
+
+  const chartOptions = useMemo(() => ({
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index' as const, intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: isLight ? '#0F172A' : '#1E293B',
+        titleColor: '#F8FAFC',
+        bodyColor: '#E2E8F0',
+        borderColor: 'rgba(148, 163, 184, 0.25)',
+        borderWidth: 1,
+        padding: 10,
+        callbacks: {
+          label: (ctx: any) => {
+            if (ctx.datasetIndex === 1) return '';
+            const val = Number(ctx.parsed.y) || 0;
+            const prefix = val < 0 ? 'Shortfall: ' : 'Balance: ';
+            return `${prefix}${currencyService.format(val)}`;
+          }
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid: { display: false },
+        ticks: {
+          color: isLight ? '#64748B' : '#94A3B8',
+          font: { size: 11 },
+          maxTicksLimit: 12
+        }
+      },
+      y: {
+        grid: {
+          color: isLight ? 'rgba(15, 23, 42, 0.06)' : 'rgba(255, 255, 255, 0.06)'
+        },
+        ticks: {
+          color: isLight ? '#64748B' : '#94A3B8',
+          font: { size: 11 },
+          callback: (val: any) => currencyService.format(Number(val) || 0)
+        }
+      }
+    }
+  }), [isLight, currencyTick]);
+
+  const hasTimingCrunch = simulation.lowestBalance < 0;
+  const endsPositiveDespiteCrunch = hasTimingCrunch && simulation.closingBalance >= 0;
+
+  return (
+    <div style={{ maxWidth: 1380, margin: '0 auto', padding: '22px 24px 56px' }}>
+      {/* Top Header */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 16,
+          marginBottom: 20
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div
+            style={{
+              width: 46,
+              height: 46,
+              borderRadius: 14,
+              background: hasTimingCrunch
+                ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(245, 158, 11, 0.16))'
+                : 'linear-gradient(135deg, rgba(59, 130, 246, 0.18), rgba(16, 185, 129, 0.16))',
+              border: `1px solid ${hasTimingCrunch ? 'rgba(239, 68, 68, 0.35)' : 'rgba(59, 130, 246, 0.32)'}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: hasTimingCrunch ? '#EF4444' : '#3B82F6'
+            }}
+          >
+            <Activity size={23} />
+          </div>
+          <div>
+            <h1 style={{ fontSize: 23, fontWeight: 800, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
+              Cashflow Runway &amp; Liquidity Planner
+            </h1>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '3px 0 0' }}>
+              Track liquid funds, upcoming inflows, and exact pre-income timing shortfalls day by day
+            </p>
+          </div>
+        </div>
+
+        {/* Right Controls: Month Switcher & Add Entry */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-color)',
+              borderRadius: 10,
+              padding: 3,
+              gap: 3
+            }}
+          >
+            <button
+              type="button"
+              onClick={jumpToThisMonth}
+              style={{
+                padding: '6px 11px',
+                borderRadius: 8,
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: (viewYear === todayYear && viewMonth === todayMonth) ? 'rgba(59, 130, 246, 0.16)' : 'transparent',
+                color: (viewYear === todayYear && viewMonth === todayMonth) ? '#3B82F6' : 'var(--text-secondary)'
+              }}
+            >
+              This Month
+            </button>
+            <button
+              type="button"
+              onClick={jumpToNextMonth}
+              style={{
+                padding: '6px 11px',
+                borderRadius: 8,
+                border: 'none',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: (
+                  (todayMonth === 11 && viewYear === todayYear + 1 && viewMonth === 0) ||
+                  (todayMonth < 11 && viewYear === todayYear && viewMonth === todayMonth + 1)
+                ) ? 'rgba(59, 130, 246, 0.16)' : 'transparent',
+                color: (
+                  (todayMonth === 11 && viewYear === todayYear + 1 && viewMonth === 0) ||
+                  (todayMonth < 11 && viewYear === todayYear && viewMonth === todayMonth + 1)
+                ) ? '#3B82F6' : 'var(--text-secondary)'
+              }}
+            >
+              Next Month
+            </button>
+          </div>
+
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-color)',
+              borderRadius: 10,
+              padding: '5px 8px'
+            }}
+          >
+            <button
+              type="button"
+              onClick={goToPrevMonth}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-secondary)',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                padding: 4
+              }}
+              aria-label="Previous month"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)', minWidth: 112, textAlign: 'center' }}>
+              {MONTH_NAMES[viewMonth]} {viewYear}
+            </span>
+            <button
+              type="button"
+              onClick={goToNextMonth}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-secondary)',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                padding: 4
+              }}
+              aria-label="Next month"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+
+          {!isViewOnly && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCustomId(null);
+                setNewDay(String(Math.min(daysInViewMonth, Math.max(simStartDay, 10))));
+                setNewTitle('');
+                setNewAmount('');
+                setShowAddForm(v => !v);
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '9px 15px',
+                borderRadius: 10,
+                border: 'none',
+                background: 'linear-gradient(135deg, #3B82F6 0%, #2563EB 100%)',
+                color: '#FFFFFF',
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: 'pointer',
+                boxShadow: '0 4px 14px rgba(37, 99, 235, 0.32)'
+              }}
+            >
+              <Plus size={16} />
+              <span>Add Planned Flow</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Liquid Funds Source Bar & Filters */}
+      <div
+        style={{
+          background: 'var(--bg-card)',
+          border: '1px solid var(--border-color)',
+          borderRadius: 14,
+          padding: '12px 16px',
+          marginBottom: 18,
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 12
+        }}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Wallet size={15} color="#10B981" />
+            Available Liquid Funds:
+          </span>
+
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              color: 'var(--text-primary)',
+              background: 'var(--bg-secondary)',
+              border: '1px solid var(--border-color)',
+              padding: '4px 10px',
+              borderRadius: 8,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5
+            }}
+          >
+            <Landmark size={13} color="#3B82F6" />
+            Bank ({accounts.length}): {currencyService.format(totalBankBalance)}
+          </span>
+
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              color: 'var(--text-primary)',
+              background: 'var(--bg-secondary)',
+              border: '1px solid var(--border-color)',
+              padding: '4px 10px',
+              borderRadius: 8,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5
+            }}
+          >
+            <Banknote size={13} color="#10B981" />
+            Cash: {currencyService.format(cashInHand)}
+          </span>
+
+          {isEditingOpening ? (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                value={customOpeningInput}
+                onChange={e => setCustomOpeningInput(e.target.value)}
+                placeholder={String(liveLiquidBalance)}
+                style={{
+                  width: 120,
+                  padding: '4px 9px',
+                  borderRadius: 8,
+                  border: '1px solid #3B82F6',
+                  background: 'var(--bg-input)',
+                  color: 'var(--text-primary)',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  outline: 'none'
+                }}
+              />
+              <button
+                type="button"
+                onClick={handleApplyOpeningOverride}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 7,
+                  border: 'none',
+                  background: '#3B82F6',
+                  color: '#FFF',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Apply
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsEditingOpening(false)}
+                style={{
+                  padding: '4px 8px',
+                  borderRadius: 7,
+                  border: '1px solid var(--border-color)',
+                  background: 'transparent',
+                  color: 'var(--text-secondary)',
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomOpeningInput(String(effectiveOpeningBalance));
+                  setIsEditingOpening(true);
+                }}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 8,
+                  border: '1px dashed var(--border-color)',
+                  background: openingOverride !== null ? 'rgba(245, 158, 11, 0.14)' : 'transparent',
+                  color: openingOverride !== null ? '#F59E0B' : 'var(--text-secondary)',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5
+                }}
+              >
+                <Sliders size={12} />
+                {openingOverride !== null ? `What-If Fund: ${currencyService.format(openingOverride)}` : 'Test Starting Cash'}
+              </button>
+              {openingOverride !== null && (
+                <button
+                  type="button"
+                  onClick={() => setOpeningOverride(null)}
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: 7,
+                    border: '1px solid rgba(16, 185, 129, 0.35)',
+                    background: 'rgba(16, 185, 129, 0.12)',
+                    color: '#10B981',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4
+                  }}
+                >
+                  <RotateCcw size={11} />
+                  Live
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Simulation Filter Pills */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          {isViewingCurrentMonth && (
+            <button
+              type="button"
+              onClick={() => setStartFromToday(v => !v)}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 8,
+                border: `1px solid ${startFromToday ? 'rgba(59, 130, 246, 0.4)' : 'var(--border-color)'}`,
+                background: startFromToday ? 'rgba(59, 130, 246, 0.12)' : 'transparent',
+                color: startFromToday ? '#3B82F6' : 'var(--text-secondary)',
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              {startFromToday ? `From Today (${ordinal(todayDay)})` : 'Full Month (Day 1)'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setOnlyMyLoans(v => !v)}
+            style={{
+              padding: '5px 10px',
+              borderRadius: 8,
+              border: `1px solid ${onlyMyLoans ? 'rgba(139, 92, 246, 0.4)' : 'var(--border-color)'}`,
+              background: onlyMyLoans ? 'rgba(139, 92, 246, 0.12)' : 'transparent',
+              color: onlyMyLoans ? '#8B5CF6' : 'var(--text-secondary)',
+              fontSize: 11.5,
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            {onlyMyLoans ? 'My Loans Only' : 'All Loans'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIncludePlannedItems(v => !v)}
+            style={{
+              padding: '5px 10px',
+              borderRadius: 8,
+              border: `1px solid ${includePlannedItems ? 'rgba(16, 185, 129, 0.4)' : 'var(--border-color)'}`,
+              background: includePlannedItems ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
+              color: includePlannedItems ? '#10B981' : 'var(--text-secondary)',
+              fontSize: 11.5,
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            {includePlannedItems ? 'Budget Plans: ON' : 'Budget Plans: OFF'}
+          </button>
+        </div>
+      </div>
+
+      {/* Inline Add / Edit Custom Cashflow Form */}
+      {showAddForm && (
+        <form
+          onSubmit={handleSaveCustomItem}
+          style={{
+            background: 'var(--bg-card)',
+            border: '1px solid rgba(59, 130, 246, 0.35)',
+            borderRadius: 14,
+            padding: 16,
+            marginBottom: 18,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'flex-end',
+            gap: 12
+          }}
+        >
+          <div>
+            <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+              Day of {MONTH_SHORT[viewMonth]}
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={daysInViewMonth}
+              value={newDay}
+              onChange={e => setNewDay(e.target.value)}
+              required
+              style={{
+                width: 82,
+                padding: '8px 10px',
+                borderRadius: 8,
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-input)',
+                color: 'var(--text-primary)',
+                fontSize: 13,
+                fontWeight: 600
+              }}
+            />
+          </div>
+
+          <div style={{ flex: '1 1 220px' }}>
+            <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+              Description
+            </label>
+            <input
+              type="text"
+              value={newTitle}
+              onChange={e => setNewTitle(e.target.value)}
+              placeholder="e.g., Salary Credit, Rent, Insurance Due"
+              required
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                borderRadius: 8,
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-input)',
+                color: 'var(--text-primary)',
+                fontSize: 13,
+                fontWeight: 600
+              }}
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+              Flow Type
+            </label>
+            <div style={{ display: 'inline-flex', background: 'var(--bg-secondary)', borderRadius: 8, padding: 3, border: '1px solid var(--border-color)' }}>
+              <button
+                type="button"
+                onClick={() => setNewFlow('inflow')}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 6,
+                  border: 'none',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: newFlow === 'inflow' ? '#10B981' : 'transparent',
+                  color: newFlow === 'inflow' ? '#FFF' : 'var(--text-secondary)'
+                }}
+              >
+                + Inflow
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewFlow('outflow')}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 6,
+                  border: 'none',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: newFlow === 'outflow' ? '#EF4444' : 'transparent',
+                  color: newFlow === 'outflow' ? '#FFF' : 'var(--text-secondary)'
+                }}
+              >
+                - Outflow
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
+              Amount
+            </label>
+            <input
+              type="number"
+              min="0.01"
+              step="any"
+              value={newAmount}
+              onChange={e => setNewAmount(e.target.value)}
+              placeholder="0"
+              required
+              style={{
+                width: 140,
+                padding: '8px 12px',
+                borderRadius: 8,
+                border: '1px solid var(--border-color)',
+                background: 'var(--bg-input)',
+                color: 'var(--text-primary)',
+                fontSize: 13,
+                fontWeight: 700
+              }}
+            />
+          </div>
+
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="submit"
+              style={{
+                padding: '9px 16px',
+                borderRadius: 8,
+                border: 'none',
+                background: '#3B82F6',
+                color: '#FFF',
+                fontSize: 12.5,
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              {editingCustomId ? 'Update' : 'Add Item'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setShowAddForm(false); setEditingCustomId(null); }}
+              style={{
+                padding: '9px 12px',
+                borderRadius: 8,
+                border: '1px solid var(--border-color)',
+                background: 'transparent',
+                color: 'var(--text-secondary)',
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Critical Timing Gap Alert Banner */}
+      {endsPositiveDespiteCrunch && (
+        <div
+          style={{
+            background: isLight
+              ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.08), rgba(245, 158, 11, 0.08))'
+              : 'linear-gradient(135deg, rgba(239, 68, 68, 0.14), rgba(245, 158, 11, 0.12))',
+            border: '1px solid rgba(239, 68, 68, 0.4)',
+            borderRadius: 14,
+            padding: '14px 18px',
+            marginBottom: 18,
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+            <AlertTriangle size={22} color="#EF4444" style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: '#EF4444' }}>
+                Pre-Income Cashflow Shortfall Detected ({currencyService.format(simulation.lowestBalance)})
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-primary)', marginTop: 3, lineHeight: 1.5 }}>
+                Your month ends positive at <strong>{currencyService.format(simulation.closingBalance)}</strong>, but your liquid balance drops into deficit on{' '}
+                <strong>{ordinal(simulation.firstDeficitDay || simulation.lowestBalanceDay)} {MONTH_SHORT[viewMonth]}</strong> and bottoms out at{' '}
+                <strong>{currencyService.format(simulation.lowestBalance)}</strong> on <strong>{ordinal(simulation.lowestBalanceDay)} {MONTH_SHORT[viewMonth]}</strong>
+                {simulation.recoveryDay ? (
+                  <> before recovering on <strong>{ordinal(simulation.recoveryDay)} {MONTH_SHORT[viewMonth]}</strong>.</>
+                ) : '.'}
+              </div>
+            </div>
+          </div>
+          <div
+            style={{
+              background: 'rgba(239, 68, 68, 0.15)',
+              color: '#EF4444',
+              borderRadius: 10,
+              padding: '8px 14px',
+              fontSize: 12.5,
+              fontWeight: 800,
+              whiteSpace: 'nowrap'
+            }}
+          >
+            Bridge Needed: {currencyService.format(Math.abs(simulation.lowestBalance))}
+          </div>
+        </div>
+      )}
+
+      {/* 4 KPI Summary Cards */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(235px, 1fr))',
+          gap: 14,
+          marginBottom: 18
+        }}
+      >
+        {/* KPI 1: Liquid Opening Balance */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border-color)',
+            borderRadius: 16,
+            padding: '16px 18px'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)' }}>
+              {openingOverride !== null ? 'Starting Cash (What-If)' : 'Available Liquid Funds'}
+            </span>
+            <Wallet size={17} color="#3B82F6" />
+          </div>
+          <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--text-primary)' }}>
+            {currencyService.format(effectiveOpeningBalance)}
+          </div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+            Day {simStartDay} starting balance ({MONTH_SHORT[viewMonth]})
+          </div>
+        </div>
+
+        {/* KPI 2: Upcoming Inflows */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border-color)',
+            borderRadius: 16,
+            padding: '16px 18px'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)' }}>
+              Expected Inflows
+            </span>
+            <TrendingUp size={17} color="#10B981" />
+          </div>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#10B981' }}>
+            +{currencyService.format(simulation.totalInflows)}
+          </div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+            {simulation.primaryInflow
+              ? `Main: ${currencyService.format(simulation.primaryInflow.amount)} on ${ordinal(simulation.primaryInflow.day)} • Total Pool ${currencyService.format(simulation.totalResources)}`
+              : `Total Pool: ${currencyService.format(simulation.totalResources)}`}
+          </div>
+        </div>
+
+        {/* KPI 3: Total Scheduled Outflows */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border-color)',
+            borderRadius: 16,
+            padding: '16px 18px'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)' }}>
+              Scheduled Outflows
+            </span>
+            <TrendingDown size={17} color="#F59E0B" />
+          </div>
+          <div style={{ fontSize: 24, fontWeight: 800, color: '#F59E0B' }}>
+            -{currencyService.format(simulation.totalOutflows)}
+          </div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+            {simulation.bridgeInflowDay !== null
+              ? `Before ${ordinal(simulation.bridgeInflowDay)}: ${currencyService.format(simulation.preIncomeOutflows)} • After: ${currencyService.format(simulation.postIncomeOutflows)}`
+              : `${rawEvents.filter(e => !e.excluded && e.flow === 'outflow').length} active obligations`}
+          </div>
+        </div>
+
+        {/* KPI 4: Lowest Cash Point / Month-End Closing */}
+        <div
+          style={{
+            background: hasTimingCrunch
+              ? (isLight ? 'rgba(239, 68, 68, 0.06)' : 'rgba(239, 68, 68, 0.12)')
+              : (isLight ? 'rgba(16, 185, 129, 0.06)' : 'rgba(16, 185, 129, 0.10)'),
+            border: `1px solid ${hasTimingCrunch ? 'rgba(239, 68, 68, 0.4)' : 'rgba(16, 185, 129, 0.35)'}`,
+            borderRadius: 16,
+            padding: '16px 18px'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: hasTimingCrunch ? '#EF4444' : '#10B981' }}>
+              {hasTimingCrunch ? 'Peak Cash Deficit' : 'Lowest Cash Runway'}
+            </span>
+            {hasTimingCrunch ? <AlertTriangle size={17} color="#EF4444" /> : <CheckCircle2 size={17} color="#10B981" />}
+          </div>
+          <div style={{ fontSize: 24, fontWeight: 800, color: hasTimingCrunch ? '#EF4444' : '#10B981' }}>
+            {currencyService.format(simulation.lowestBalance)}
+          </div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+            On {ordinal(simulation.lowestBalanceDay)} {MONTH_SHORT[viewMonth]} • Month-End: <strong>{currencyService.format(simulation.closingBalance)}</strong>
+          </div>
+        </div>
+      </div>
+
+      {/* Pre-Income vs Post-Income Cashflow Bridge */}
+      <div
+        style={{
+          background: 'var(--bg-card)',
+          border: '1px solid var(--border-color)',
+          borderRadius: 16,
+          padding: 18,
+          marginBottom: 18
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-primary)' }}>
+            Pre-Income vs Post-Income Cashflow Bridge
+          </div>
+          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+            {simulation.bridgeInflowDay !== null
+              ? `Split around ${ordinal(simulation.bridgeInflowDay)} ${MONTH_SHORT[viewMonth]} income (${currencyService.format(simulation.inflowsAtBridge)})`
+              : `No upcoming inflow scheduled in ${MONTH_SHORT[viewMonth]}`}
+          </span>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: 12,
+            alignItems: 'stretch'
+          }}
+        >
+          {/* Phase 1: Before Income */}
+          <div
+            style={{
+              background: 'var(--bg-secondary)',
+              border: `1px solid ${simulation.preIncomeClosing < 0 ? 'rgba(239, 68, 68, 0.45)' : 'var(--border-color)'}`,
+              borderRadius: 12,
+              padding: 14
+            }}
+          >
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: 8 }}>
+              1. Before Income {simulation.bridgeInflowDay !== null ? `(Days ${simStartDay}–${Math.max(simStartDay, simulation.bridgeInflowDay - 1)})` : ''}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
+              <span style={{ color: 'var(--text-secondary)' }}>Liquid Available</span>
+              <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{currencyService.format(effectiveOpeningBalance)}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 8 }}>
+              <span style={{ color: 'var(--text-secondary)' }}>Pre-Income Expenses</span>
+              <span style={{ fontWeight: 700, color: '#F59E0B' }}>-{currencyService.format(simulation.preIncomeOutflows)}</span>
+            </div>
+            <div style={{ borderTop: '1px dashed var(--border-color)', paddingTop: 8, display: 'flex', justifyContent: 'space-between', fontSize: 13.5, fontWeight: 800 }}>
+              <span style={{ color: 'var(--text-primary)' }}>Pre-Income Balance</span>
+              <span style={{ color: simulation.preIncomeClosing < 0 ? '#EF4444' : '#10B981' }}>
+                {currencyService.format(simulation.preIncomeClosing)}
+              </span>
+            </div>
+          </div>
+
+          {/* Phase 2: Income Arrival */}
+          <div
+            style={{
+              background: 'var(--bg-secondary)',
+              border: '1px solid var(--border-color)',
+              borderRadius: 12,
+              padding: 14
+            }}
+          >
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: 8 }}>
+              2. Income Arrival {simulation.bridgeInflowDay !== null ? `(${ordinal(simulation.bridgeInflowDay)} ${MONTH_SHORT[viewMonth]})` : ''}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
+              <span style={{ color: 'var(--text-secondary)' }}>Carry-In Balance</span>
+              <span style={{ fontWeight: 700, color: simulation.preIncomeClosing < 0 ? '#EF4444' : 'var(--text-primary)' }}>
+                {currencyService.format(simulation.preIncomeClosing)}
+              </span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 8 }}>
+              <span style={{ color: 'var(--text-secondary)' }}>Income Credited</span>
+              <span style={{ fontWeight: 700, color: '#10B981' }}>+{currencyService.format(simulation.inflowsAtBridge)}</span>
+            </div>
+            <div style={{ borderTop: '1px dashed var(--border-color)', paddingTop: 8, display: 'flex', justifyContent: 'space-between', fontSize: 13.5, fontWeight: 800 }}>
+              <span style={{ color: 'var(--text-primary)' }}>Available After Income</span>
+              <span style={{ color: simulation.afterBridgeIncomePool < 0 ? '#EF4444' : '#10B981' }}>
+                {currencyService.format(simulation.afterBridgeIncomePool)}
+              </span>
+            </div>
+          </div>
+
+          {/* Phase 3: Remaining Month */}
+          <div
+            style={{
+              background: 'var(--bg-secondary)',
+              border: `1px solid ${simulation.closingBalance < 0 ? 'rgba(239, 68, 68, 0.45)' : 'rgba(16, 185, 129, 0.3)'}`,
+              borderRadius: 12,
+              padding: 14
+            }}
+          >
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', marginBottom: 8 }}>
+              3. Post-Income → Month End
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
+              <span style={{ color: 'var(--text-secondary)' }}>Post-Income + Later Inflows</span>
+              <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                {currencyService.format(simulation.afterBridgeIncomePool + simulation.postIncomeInflows)}
+              </span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 8 }}>
+              <span style={{ color: 'var(--text-secondary)' }}>Remaining Expenses</span>
+              <span style={{ fontWeight: 700, color: '#F59E0B' }}>-{currencyService.format(simulation.postIncomeOutflows)}</span>
+            </div>
+            <div style={{ borderTop: '1px dashed var(--border-color)', paddingTop: 8, display: 'flex', justifyContent: 'space-between', fontSize: 13.5, fontWeight: 800 }}>
+              <span style={{ color: 'var(--text-primary)' }}>Closing Balance</span>
+              <span style={{ color: simulation.closingBalance < 0 ? '#EF4444' : '#10B981' }}>
+                {currencyService.format(simulation.closingBalance)}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Split: Running Balance Curve + Chronological Timeline Ledger */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 18 }}>
+        {/* Running Balance Curve */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border-color)',
+            borderRadius: 16,
+            padding: 18
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
+                Daily Running Balance Curve — {MONTH_NAMES[viewMonth]} {viewYear}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                Green stays funded above {currencyService.format(0)} • Red highlights days in cash shortfall
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 12, fontWeight: 700 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#10B981' }}>
+                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#10B981' }} /> Surplus
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#EF4444' }}>
+                <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#EF4444' }} /> Deficit
+              </span>
+            </div>
+          </div>
+          <div style={{ height: 240 }}>
+            <Line data={chartData} options={chartOptions} />
+          </div>
+        </div>
+
+        {/* Chronological Day-by-Day Cashflow Ledger */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border-color)',
+            borderRadius: 16,
+            padding: 18,
+            overflow: 'hidden'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-primary)' }}>
+                Chronological Cashflow Timeline ({simulation.steps.length} events)
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                Toggle the eye icon on any item to test deferring or skipping an expense in real time
+              </div>
+            </div>
+            {excludedIds.size > 0 && (
+              <button
+                type="button"
+                onClick={() => setExcludedIds(new Set())}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  border: '1px solid rgba(59, 130, 246, 0.35)',
+                  background: 'rgba(59, 130, 246, 0.12)',
+                  color: '#3B82F6',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5
+                }}
+              >
+                <RotateCcw size={13} />
+                Restore {excludedIds.size} Skipped
+              </button>
+            )}
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 680 }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left' }}>
+                  <th style={{ padding: '10px 8px', fontSize: 11, fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Include</th>
+                  <th style={{ padding: '10px 8px', fontSize: 11, fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Date</th>
+                  <th style={{ padding: '10px 8px', fontSize: 11, fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Cashflow Event</th>
+                  <th style={{ padding: '10px 8px', fontSize: 11, fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', textAlign: 'right' }}>Inflow / Outflow</th>
+                  <th style={{ padding: '10px 8px', fontSize: 11, fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', textAlign: 'right' }}>Running Balance</th>
+                  <th style={{ padding: '10px 8px', fontSize: 11, fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', textAlign: 'right' }}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {/* Opening Liquid Fund Row */}
+                <tr style={{ borderBottom: '1px solid var(--border-color)', background: isLight ? 'rgba(59, 130, 246, 0.04)' : 'rgba(59, 130, 246, 0.06)' }}>
+                  <td style={{ padding: '11px 8px' }}>
+                    <Wallet size={15} color="#3B82F6" />
+                  </td>
+                  <td style={{ padding: '11px 8px', fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                    {String(simStartDay).padStart(2, '0')} {MONTH_SHORT[viewMonth]}
+                  </td>
+                  <td style={{ padding: '11px 8px' }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+                      Opening Liquid Balance
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                      {openingOverride !== null
+                        ? 'Custom What-If starting balance'
+                        : `Bank (${currencyService.format(totalBankBalance)}) + Cash (${currencyService.format(cashInHand)})`}
+                    </div>
+                  </td>
+                  <td style={{ padding: '11px 8px', textAlign: 'right', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                    —
+                  </td>
+                  <td style={{ padding: '11px 8px', textAlign: 'right', fontSize: 13.5, fontWeight: 800, color: '#3B82F6' }}>
+                    {currencyService.format(effectiveOpeningBalance)}
+                  </td>
+                  <td style={{ padding: '11px 8px', textAlign: 'right' }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: 'rgba(59, 130, 246, 0.14)', color: '#3B82F6' }}>
+                      Starting Cash
+                    </span>
+                  </td>
+                </tr>
+
+                {simulation.steps.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: 13 }}>
+                      No upcoming credit card bills, loan EMIs, or planned cashflow events found for {MONTH_NAMES[viewMonth]} {viewYear}.
+                      {!isViewOnly && ' Click "Add Planned Flow" above to simulate your upcoming salary and expenses.'}
+                    </td>
+                  </tr>
+                ) : (
+                  simulation.steps.map(step => {
+                    const sourceBadge =
+                      step.source === 'card'
+                        ? { text: 'Credit Card Bill', bg: 'rgba(245, 158, 11, 0.14)', color: '#F59E0B' }
+                        : step.source === 'loan'
+                          ? { text: 'Loan EMI', bg: 'rgba(139, 92, 246, 0.14)', color: '#8B5CF6' }
+                          : step.source === 'planned_income'
+                            ? { text: 'Expected Income', bg: 'rgba(16, 185, 129, 0.14)', color: '#10B981' }
+                            : step.source === 'planned_expense'
+                              ? { text: 'Planned Spend', bg: 'rgba(59, 130, 246, 0.14)', color: '#3B82F6' }
+                              : { text: 'Custom Flow', bg: 'rgba(148, 163, 184, 0.16)', color: 'var(--text-secondary)' };
+
+                    const rowNegBg = !step.excluded && step.isShortfall
+                      ? (isLight ? 'rgba(239, 68, 68, 0.05)' : 'rgba(239, 68, 68, 0.09)')
+                      : step.justRecovered && !step.excluded
+                        ? (isLight ? 'rgba(16, 185, 129, 0.05)' : 'rgba(16, 185, 129, 0.08)')
+                        : 'transparent';
+
+                    const hasBreakdown = step.breakdown && step.breakdown.length > 0;
+                    const isExp = expandedEventId === step.id;
+
+                    return (
+                      <React.Fragment key={step.id}>
+                        <tr
+                          style={{
+                            borderBottom: '1px solid var(--border-color)',
+                            background: rowNegBg,
+                            opacity: step.excluded ? 0.45 : 1
+                          }}
+                        >
+                          <td style={{ padding: '11px 8px' }}>
+                            <button
+                              type="button"
+                              onClick={() => toggleEventExcluded(step.id)}
+                              title={step.excluded ? 'Include in cashflow' : 'Temporarily skip to test'}
+                              style={{
+                                background: 'transparent',
+                                border: '1px solid var(--border-color)',
+                                borderRadius: 7,
+                                padding: 5,
+                                cursor: 'pointer',
+                                color: step.excluded ? 'var(--text-muted)' : '#3B82F6',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                              }}
+                            >
+                              {step.excluded ? <EyeOff size={14} /> : <Eye size={14} />}
+                            </button>
+                          </td>
+
+                          <td style={{ padding: '11px 8px', fontSize: 12.5, fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                            {step.dateLabel}
+                          </td>
+
+                          <td style={{ padding: '11px 8px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', textDecoration: step.excluded ? 'line-through' : 'none' }}>
+                                {step.title}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: 10.5,
+                                  fontWeight: 700,
+                                  padding: '2px 7px',
+                                  borderRadius: 6,
+                                  background: sourceBadge.bg,
+                                  color: sourceBadge.color
+                                }}
+                              >
+                                {sourceBadge.text}
+                              </span>
+                              {hasBreakdown && (
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedEventId(isExp ? null : step.id)}
+                                  style={{
+                                    background: 'transparent',
+                                    border: 'none',
+                                    color: '#3B82F6',
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    padding: 0
+                                  }}
+                                >
+                                  {isExp ? 'Hide items' : `${step.breakdown!.length} items`}
+                                </button>
+                              )}
+                              {step.source === 'custom' && !isViewOnly && (
+                                <span style={{ display: 'inline-flex', gap: 4, marginLeft: 4 }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleEditCustomItem({
+                                      id: step.id,
+                                      day: step.day,
+                                      title: step.title,
+                                      amount: step.amount,
+                                      flow: step.flow
+                                    })}
+                                    style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 2 }}
+                                    title="Edit item"
+                                  >
+                                    <Edit3 size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteCustomItem(step.id)}
+                                    style={{ background: 'transparent', border: 'none', color: '#EF4444', cursor: 'pointer', padding: 2 }}
+                                    title="Delete item"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </span>
+                              )}
+                            </div>
+                            {step.subtitle && (
+                              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+                                {step.subtitle}
+                              </div>
+                            )}
+                          </td>
+
+                          <td
+                            style={{
+                              padding: '11px 8px',
+                              textAlign: 'right',
+                              fontSize: 13,
+                              fontWeight: 800,
+                              color: step.flow === 'inflow' ? '#10B981' : '#EF4444',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {step.flow === 'inflow' ? '+' : '-'}{currencyService.format(step.amount)}
+                          </td>
+
+                          <td
+                            style={{
+                              padding: '11px 8px',
+                              textAlign: 'right',
+                              fontSize: 13.5,
+                              fontWeight: 800,
+                              color: step.excluded
+                                ? 'var(--text-muted)'
+                                : step.balanceAfter < 0
+                                  ? '#EF4444'
+                                  : '#10B981',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {currencyService.format(step.balanceAfter)}
+                          </td>
+
+                          <td style={{ padding: '11px 8px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                            {step.excluded ? (
+                              <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: 'var(--bg-secondary)', color: 'var(--text-muted)' }}>
+                                Skipped
+                              </span>
+                            ) : step.balanceAfter < 0 ? (
+                              <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: 'rgba(239, 68, 68, 0.16)', color: '#EF4444' }}>
+                                Deficit {currencyService.format(step.balanceAfter)}
+                              </span>
+                            ) : step.justRecovered ? (
+                              <span style={{ fontSize: 11, fontWeight: 800, padding: '3px 9px', borderRadius: 999, background: 'rgba(16, 185, 129, 0.18)', color: '#10B981' }}>
+                                Recovered
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: 'rgba(16, 185, 129, 0.12)', color: '#10B981' }}>
+                                Covered
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+
+                        {isExp && hasBreakdown && (
+                          <tr style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-color)' }}>
+                            <td colSpan={6} style={{ padding: '10px 18px 12px 48px' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                                {step.breakdown!.map((b, bi) => (
+                                  <div key={bi} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)' }}>
+                                    <span>
+                                      {b.label} {b.sublabel ? <span style={{ opacity: 0.75 }}>({b.sublabel})</span> : null}
+                                    </span>
+                                    <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                                      {currencyService.format(b.amount)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
