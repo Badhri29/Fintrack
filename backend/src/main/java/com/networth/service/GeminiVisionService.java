@@ -187,9 +187,11 @@ public class GeminiVisionService {
                 + "NEVER report a loan whose currentMonthEmiStatus is 'paid' as unpaid for this month! "
                 + "Always use loan.nextUnpaidMonth and loan.nextUnpaidDate when stating when the next unpaid EMI is due.\n"
                 + "- If an amount is missing for a transaction action, ask for the amount instead and set \"action\": null.\n"
-                + "- Language rule: If context.voiceMode is true and context.voiceLang is 'en-IN', ALWAYS reply in clear, natural English. "
-                + "If context.voiceMode is true and context.voiceLang is 'ta-IN', ALWAYS reply in natural spoken Tamil script. "
-                + "For typed messages, reply in the exact same language the user used (English for English, Tamil for Tamil).\n"
+                + "- Language rule: ALWAYS match the exact language and style of the user's message itself (for both typed and voice messages): "
+                + "if the user writes/speaks in English, reply in clear natural English; "
+                + "if the user writes/speaks in Tamil script (தமிழ்), reply in natural spoken Tamil script; "
+                + "if the user writes/speaks in Tanglish (Tamil mixed with English in Roman/English letters, e.g. 'Enna balance irukku'), reply in natural Tanglish! "
+                + "Never force Tamil when the user asked in English, and never force English when the user asked in Tamil.\n"
                 + "- Keep \"reply\" concise (1 to 3 short friendly sentences; no markdown).";
 
         try {

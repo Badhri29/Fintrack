@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Send, X, Trash2, CheckCircle2, Sparkles, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
+import { Bot, Send, Square, X, Trash2, CheckCircle2, Sparkles, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { categoryService } from '../services/categoryService';
@@ -54,9 +54,11 @@ export const AiChatWidget: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [voiceLang, setVoiceLang] = useState<'en-IN' | 'ta-IN'>('en-IN');
   const [usage, setUsage] = useState<AiUsage | null>(null);
+  const chatAbortRef = useRef<AbortController | null>(null);
 
   // Unified drag position so the chat panel and floating robot button ALWAYS move together as one unit
   const [widgetPos, setWidgetPos] = useState<{ x: number; y: number } | null>(null);
@@ -164,17 +166,41 @@ export const AiChatWidget: React.FC = () => {
   const stopVoiceInput = () => {
     wantListeningRef.current = false;
     if (recognitionRef.current) {
-      try { recognitionRef.current.stop(); } catch {}
+      const rec = recognitionRef.current;
       recognitionRef.current = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try { rec.abort(); } catch {}
+      try { rec.stop(); } catch {}
     }
     setListening(false);
+  };
+
+  const stopAiResponse = () => {
+    if (chatAbortRef.current) {
+      try { chatAbortRef.current.abort(); } catch {}
+      chatAbortRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
+    setSpeaking(false);
+    setBusy(false);
   };
 
   useEffect(() => {
     return () => {
       wantListeningRef.current = false;
       if (recognitionRef.current) {
-        try { recognitionRef.current.stop(); } catch {}
+        const rec = recognitionRef.current;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        try { rec.abort(); } catch {}
+      }
+      if (chatAbortRef.current) {
+        try { chatAbortRef.current.abort(); } catch {}
       }
     };
   }, []);
@@ -188,25 +214,32 @@ export const AiChatWidget: React.FC = () => {
     return () => window.speechSynthesis.removeEventListener?.('voiceschanged', onVoices);
   }, []);
 
-  const speakReply = (text: string, lang: 'en-IN' | 'ta-IN' = voiceLang) => {
+  const speakReply = (text: string) => {
     if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
       const clean = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/[*_`#]/g, '').trim();
       if (!clean) return;
+      const hasTamilScript = /[\u0B80-\u0BFF]/.test(clean);
+      const effectiveLang: 'ta-IN' | 'en-IN' = hasTamilScript ? 'ta-IN' : 'en-IN';
       const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = lang;
-      utter.rate = lang === 'ta-IN' ? 1.24 : 1.08;
+      utter.lang = effectiveLang;
+      utter.rate = effectiveLang === 'ta-IN' ? 1.24 : 1.08;
       utter.pitch = 1.02;
       const voices = window.speechSynthesis.getVoices();
-      const langPrefix = lang.slice(0, 2).toLowerCase();
+      const langPrefix = effectiveLang.slice(0, 2).toLowerCase();
       const matchingVoices = voices.filter(v => v.lang.toLowerCase().startsWith(langPrefix));
       const bestVoice =
         matchingVoices.find(v => /google|natural|neural|online/i.test(v.name)) ||
         matchingVoices[0];
       if (bestVoice) utter.voice = bestVoice;
+      utter.onstart = () => setSpeaking(true);
+      utter.onend = () => setSpeaking(false);
+      utter.onerror = () => setSpeaking(false);
       window.speechSynthesis.speak(utter);
-    } catch {}
+    } catch {
+      setSpeaking(false);
+    }
   };
 
   const toggleVoiceInput = () => {
@@ -241,6 +274,7 @@ export const AiChatWidget: React.FC = () => {
         recognitionRef.current = rec;
 
         rec.onresult = (event: any) => {
+          if (!wantListeningRef.current) return;
           let sessionFinal = '';
           let interim = '';
           for (let i = 0; i < event.results.length; i++) {
@@ -797,6 +831,9 @@ export const AiChatWidget: React.FC = () => {
     setInput('');
     setBusy(true);
 
+    const controller = new AbortController();
+    chatAbortRef.current = controller;
+
     try {
       const context = await buildLiveContext();
       const res = await api.post('/ai/chat', {
@@ -807,7 +844,7 @@ export const AiChatWidget: React.FC = () => {
           voiceMode: voiceModeActive,
           voiceLang: voiceModeActive ? voiceLang : null
         }
-      }, { timeout: 30000 });
+      }, { timeout: 30000, signal: controller.signal });
 
       const data = res.data?.data;
       if (data?.usage) {
@@ -825,15 +862,21 @@ export const AiChatWidget: React.FC = () => {
         { id: `m-${Date.now()}`, role: 'model', text: reply, badge }
       ]);
       if (voiceModeActive) {
-        speakReply(reply, voiceLang);
+        speakReply(reply);
       }
     } catch (err: any) {
+      if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED' || controller.signal.aborted) {
+        return;
+      }
       const msg = err?.response?.data?.message || err?.message || 'AI chat failed. Please try again.';
       setMessages(prev => [
         ...prev,
         { id: `e-${Date.now()}`, role: 'model', text: msg, isError: true }
       ]);
     } finally {
+      if (chatAbortRef.current === controller) {
+        chatAbortRef.current = null;
+      }
       setBusy(false);
     }
   };
@@ -1294,28 +1337,52 @@ export const AiChatWidget: React.FC = () => {
             >
               {listening ? <MicOff size={15} /> : <Mic size={16} />}
             </button>
-            <button
-              type="submit"
-              disabled={busy || !input.trim()}
-              title="Send"
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: '50%',
-                border: 'none',
-                background: busy || !input.trim()
-                  ? 'var(--bg-secondary)'
-                  : 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
-                color: busy || !input.trim() ? 'var(--text-muted)' : '#FFFFFF',
-                cursor: busy || !input.trim() ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}
-            >
-              <Send size={15} />
-            </button>
+            {busy || speaking ? (
+              <button
+                type="button"
+                onClick={stopAiResponse}
+                title="Stop AI"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: '#EF4444',
+                  color: '#FFFFFF',
+                  cursor: 'pointer',
+                  boxShadow: '0 0 0 3px rgba(239, 68, 68, 0.22)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <Square size={14} fill="currentColor" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim()}
+                title="Send"
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: '50%',
+                  border: 'none',
+                  background: !input.trim()
+                    ? 'var(--bg-secondary)'
+                    : 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%)',
+                  color: !input.trim() ? 'var(--text-muted)' : '#FFFFFF',
+                  cursor: !input.trim() ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <Send size={15} />
+              </button>
+            )}
           </form>
         </div>
       )}
