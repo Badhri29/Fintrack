@@ -61,6 +61,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/system/maintenance", "/api/system/inactivity-timeout", "/api/subscription-plans", "/api/system/public-defaults", "/api/public/**").permitAll()
+                .requestMatchers("/api/auth/passkeys/login/**").permitAll()
                 .requestMatchers("/api/auth/me", "/api/auth/change-password", "/api/auth/change-temp-password", "/api/auth/security-status", "/api/auth/2fa/**", "/api/auth/passkeys/**", "/api/auth/sessions/**", "/api/auth/revoke-all-sessions").authenticated()
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
