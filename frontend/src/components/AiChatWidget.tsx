@@ -88,7 +88,9 @@ export const AiChatWidget: React.FC = () => {
     const rect = widgetRef.current?.getBoundingClientRect();
     const w = rect?.width || (open ? 370 : 56);
     const h = rect?.height || (open ? 563 : 56);
-    const nextX = Math.max(8, Math.min(window.innerWidth - w - 8, d.origX + dx));
+    const minX = open ? 8 : -32;
+    const maxX = open ? window.innerWidth - w - 8 : window.innerWidth - w + 32;
+    const nextX = Math.max(minX, Math.min(maxX, d.origX + dx));
     const nextY = Math.max(8, Math.min(window.innerHeight - h - 8, d.origY + dy));
     setWidgetPos({ x: nextX, y: nextY });
   };
@@ -97,6 +99,20 @@ export const AiChatWidget: React.FC = () => {
     const d = dragRef.current;
     dragRef.current = null;
     setIsDragging(false);
+    if (d && d.fromFab && d.moved && !open) {
+      setWidgetPos(prev => {
+        if (!prev) return prev;
+        const vw = window.innerWidth;
+        const ratio = (prev.x + 41) / Math.max(1, vw);
+        if (ratio < 0.25) {
+          return { ...prev, x: -28 };
+        }
+        if (ratio > 0.75) {
+          return { ...prev, x: vw - 54 };
+        }
+        return prev;
+      });
+    }
     if (d && d.fromFab && !d.moved) {
       setOpen(prev => {
         const nextOpen = !prev;
@@ -600,7 +616,7 @@ export const AiChatWidget: React.FC = () => {
         }
         .ft-ai-peek-right:hover {
           animation-play-state: paused;
-          transform: translateX(-14px) scale(1.09) rotate(-4deg) !important;
+          transform: translateX(-28px) scale(1.1) rotate(-3deg) !important;
           filter: drop-shadow(0 12px 24px rgba(56, 189, 248, 0.45)) !important;
         }
         .ft-ai-peek-left {
@@ -609,7 +625,7 @@ export const AiChatWidget: React.FC = () => {
         }
         .ft-ai-peek-left:hover {
           animation-play-state: paused;
-          transform: scaleX(-1) translateX(-14px) scale(1.09) rotate(-4deg) !important;
+          transform: scaleX(-1) translateX(-28px) scale(1.1) rotate(-3deg) !important;
           filter: drop-shadow(0 12px 24px rgba(56, 189, 248, 0.45)) !important;
         }
         .ft-ai-center-stand {
@@ -1074,7 +1090,6 @@ export const AiChatWidget: React.FC = () => {
           onPointerMove={moveUnifiedDrag}
           onPointerUp={endUnifiedDrag}
           onPointerCancel={endUnifiedDrag}
-          title="FinTrack AI — Click to chat or drag to move"
           aria-label="Open FinTrack AI chat"
           style={{
             width: 82,
@@ -1092,7 +1107,7 @@ export const AiChatWidget: React.FC = () => {
           }}
         >
           <img
-            src="/fintrack-ai-mascot.png"
+            src={robotZone === 'center' ? '/fintrack-ai-mascot-center.png' : '/fintrack-ai-mascot.png'}
             alt="FinTrack AI"
             draggable={false}
             style={{
