@@ -556,6 +556,15 @@ export const AiChatWidget: React.FC = () => {
 
   if (!user) return null;
 
+  // Determine robot pose from horizontal screen position: 'left' | 'center' | 'right'
+  const robotZone: 'left' | 'center' | 'right' = (() => {
+    if (!widgetPos || typeof window === 'undefined') return 'right';
+    const ratio = (widgetPos.x + 41) / Math.max(1, window.innerWidth);
+    if (ratio < 0.28) return 'left';
+    if (ratio > 0.72) return 'right';
+    return 'center';
+  })();
+
   return (
     <div
       ref={widgetRef}
@@ -566,24 +575,50 @@ export const AiChatWidget: React.FC = () => {
           : { right: open ? 22 : -14, bottom: open ? 22 : 28 }),
         display: 'flex',
         flexDirection: 'column',
-        alignItems: 'flex-end',
+        alignItems: robotZone === 'left' ? 'flex-start' : 'flex-end',
         gap: 12,
         zIndex: 960,
         userSelect: isDragging ? 'none' : 'auto'
       }}
     >
       <style>{`
-        @keyframes ftRoboPeek {
+        @keyframes ftRoboPeekRight {
           0%, 100% { transform: translateX(0px) rotate(-3deg); }
           50% { transform: translateX(-7px) rotate(-8deg); }
         }
-        .ft-ai-peek-btn {
-          animation: ftRoboPeek 3.4s ease-in-out infinite;
+        @keyframes ftRoboPeekLeft {
+          0%, 100% { transform: scaleX(-1) translateX(0px) rotate(-3deg); }
+          50% { transform: scaleX(-1) translateX(-7px) rotate(-8deg); }
+        }
+        @keyframes ftRoboCenterStand {
+          0%, 100% { transform: translateY(0px) scale(1) rotate(0deg); }
+          50% { transform: translateY(-6px) scale(1.04) rotate(0deg); }
+        }
+        .ft-ai-peek-right {
+          animation: ftRoboPeekRight 3.4s ease-in-out infinite;
           transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
         }
-        .ft-ai-peek-btn:hover {
+        .ft-ai-peek-right:hover {
           animation-play-state: paused;
           transform: translateX(-14px) scale(1.09) rotate(-4deg) !important;
+          filter: drop-shadow(0 12px 24px rgba(56, 189, 248, 0.45)) !important;
+        }
+        .ft-ai-peek-left {
+          animation: ftRoboPeekLeft 3.4s ease-in-out infinite;
+          transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
+        }
+        .ft-ai-peek-left:hover {
+          animation-play-state: paused;
+          transform: scaleX(-1) translateX(-14px) scale(1.09) rotate(-4deg) !important;
+          filter: drop-shadow(0 12px 24px rgba(56, 189, 248, 0.45)) !important;
+        }
+        .ft-ai-center-stand {
+          animation: ftRoboCenterStand 2.6s ease-in-out infinite;
+          transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
+        }
+        .ft-ai-center-stand:hover {
+          animation-play-state: paused;
+          transform: translateY(-6px) scale(1.1) !important;
           filter: drop-shadow(0 12px 24px rgba(56, 189, 248, 0.45)) !important;
         }
       `}</style>
@@ -1028,7 +1063,13 @@ export const AiChatWidget: React.FC = () => {
       ) : (
         <button
           type="button"
-          className="ft-ai-peek-btn"
+          className={
+            robotZone === 'left'
+              ? 'ft-ai-peek-left'
+              : robotZone === 'center'
+                ? 'ft-ai-center-stand'
+                : 'ft-ai-peek-right'
+          }
           onPointerDown={e => startUnifiedDrag(e, true)}
           onPointerMove={moveUnifiedDrag}
           onPointerUp={endUnifiedDrag}

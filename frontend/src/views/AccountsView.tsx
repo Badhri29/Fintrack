@@ -1140,7 +1140,7 @@ export const AccountsView: React.FC = () => {
 
               {showBankDenom && (
                 <div style={{ marginTop: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, maxHeight: 165, overflowY: 'auto' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, maxHeight: 190, overflowY: 'auto', overflowX: 'hidden' }}>
                     {CASH_DENOMINATIONS.map(d => {
                       const cnt = Math.max(0, Math.floor(Number(denomCounts[d]) || 0));
                       return (
@@ -1277,7 +1277,7 @@ export const AccountsView: React.FC = () => {
                     Clear
                   </button>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, maxHeight: 165, overflowY: 'auto' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, maxHeight: 190, overflowY: 'auto', overflowX: 'hidden' }}>
                   {CASH_DENOMINATIONS.map(d => {
                     const cnt = Math.max(0, Math.floor(Number(denomCounts[d]) || 0));
                     return (
