@@ -18,7 +18,10 @@ import {
 } from '../services/bankAccountService';
 import { currencyService } from '../services/currencyService';
 import { showToast } from '../components/ToastNotification';
+import { evaluateMathExpression } from './CreditCardsView';
 import api from '../services/api';
+
+const CASH_DENOMINATIONS = [500, 200, 100, 50, 20, 10, 5, 2, 1];
 
 const POPULAR_BANKS = [
   'HDFC Bank',
@@ -234,10 +237,39 @@ export const AccountsView: React.FC = () => {
     }
   };
 
+  // Denomination Counter state (shared cleanly for Cash & Bank balance modals)
+  const [denomCounts, setDenomCounts] = useState<Record<number, string>>({});
+  const [showBankDenom, setShowBankDenom] = useState<boolean>(false);
+
+  const denomTotal = CASH_DENOMINATIONS.reduce(
+    (sum, d) => sum + d * Math.max(0, Math.floor(Number(denomCounts[d]) || 0)),
+    0
+  );
+
+  const handleDenomChange = (denom: number, raw: string, setter: (v: string) => void) => {
+    const clean = raw.replace(/[^\d]/g, '');
+    setDenomCounts(prev => {
+      const next = { ...prev, [denom]: clean };
+      const total = CASH_DENOMINATIONS.reduce(
+        (sum, d) => sum + d * Math.max(0, Math.floor(Number(next[d]) || 0)),
+        0
+      );
+      setter(String(total));
+      return next;
+    });
+  };
+
+  const resolveCalcBalance = (raw: string): number => {
+    const evaluated = evaluateMathExpression(raw);
+    const num = evaluated != null ? evaluated : Number(raw);
+    if (isNaN(num) || !isFinite(num)) return 0;
+    return Math.max(0, Math.round(num * 100) / 100);
+  };
+
   // Save Quick Balance Edit
   const handleSaveBalanceEdit = async () => {
     if (!balanceEditAcc || isViewOnly) return;
-    const amt = Math.max(0, Number(newBalanceValue) || 0);
+    const amt = resolveCalcBalance(newBalanceValue);
     const prevAmt = balanceEditAcc.balance || 0;
     const diff = amt - prevAmt;
 
@@ -283,7 +315,7 @@ export const AccountsView: React.FC = () => {
   // Save Cash Wallet Balance
   const handleSaveCashBalance = async () => {
     if (isViewOnly) return;
-    const amt = Math.max(0, Number(cashInputValue) || 0);
+    const amt = resolveCalcBalance(cashInputValue);
     const prevAmt = cashWallet.balance || 0;
     const diff = amt - prevAmt;
 
@@ -1060,19 +1092,82 @@ export const AccountsView: React.FC = () => {
               Set new reconciled balance for <strong>{balanceEditAcc.bankName}</strong> (•••• {balanceEditAcc.accountNumberLast4}).
             </p>
 
-            <div style={{ marginBottom: 18 }}>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
-                New Balance Amount (₹)
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={newBalanceValue}
-                onChange={e => setNewBalanceValue(e.target.value)}
-                autoFocus
-                style={{ width: '100%', padding: '12px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid #10B981', color: '#10B981', fontWeight: 800, fontSize: 18 }}
-              />
+            <div style={{ marginBottom: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                  New Balance Amount (₹)
+                </label>
+                <span style={{ fontSize: 10.5, fontWeight: 600, color: '#10B981' }}>
+                  Calculator ready (+, -, *, /)
+                </span>
+              </div>
+              <div style={{ position: 'relative' }}>
+                <input
+                  type="text"
+                  value={newBalanceValue}
+                  onChange={e => setNewBalanceValue(e.target.value)}
+                  onBlur={() => {
+                    if (/[\+\-\*\/]/.test(newBalanceValue)) {
+                      const res = evaluateMathExpression(newBalanceValue);
+                      if (res != null) setNewBalanceValue(String(Math.round(res * 100) / 100));
+                    }
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && /[\+\-\*\/]/.test(newBalanceValue)) {
+                      e.preventDefault();
+                      const res = evaluateMathExpression(newBalanceValue);
+                      if (res != null) setNewBalanceValue(String(Math.round(res * 100) / 100));
+                    }
+                  }}
+                  placeholder="e.g. 7912.94 or 7500+412.94"
+                  autoFocus
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '12px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid #10B981', color: '#10B981', fontWeight: 800, fontSize: 18 }}
+                />
+                {/[\+\-\*\/]/.test(newBalanceValue) && evaluateMathExpression(newBalanceValue) != null && (
+                  <span style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', fontSize: 11, fontWeight: 700, color: '#10B981', background: 'rgba(16, 185, 129, 0.16)', padding: '2px 7px', borderRadius: 5 }}>
+                    = ₹{Math.round((evaluateMathExpression(newBalanceValue) || 0) * 100) / 100}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowBankDenom(prev => !prev)}
+                style={{ marginTop: 8, background: 'transparent', border: 'none', padding: 0, color: '#6366F1', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+              >
+                {showBankDenom ? '▾ Hide Denomination Counter' : '▸ Use Denomination Counter (500, 200, 100, 50, 20...)'}
+              </button>
+
+              {showBankDenom && (
+                <div style={{ marginTop: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, maxHeight: 165, overflowY: 'auto' }}>
+                    {CASH_DENOMINATIONS.map(d => {
+                      const cnt = Math.max(0, Math.floor(Number(denomCounts[d]) || 0));
+                      return (
+                        <div key={d} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, background: 'var(--bg-card)', padding: '4px 6px', borderRadius: 7, border: '1px solid var(--border-color)' }}>
+                          <span style={{ fontWeight: 700, color: 'var(--text-primary)', minWidth: 28 }}>₹{d}</span>
+                          <span style={{ color: 'var(--text-muted)' }}>×</span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={denomCounts[d] || ''}
+                            onChange={e => handleDenomChange(d, e.target.value, setNewBalanceValue)}
+                            placeholder="0"
+                            style={{ width: 34, padding: '2px 4px', borderRadius: 4, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: 11, fontWeight: 700, textAlign: 'center' }}
+                          />
+                          <span style={{ marginLeft: 'auto', fontWeight: 700, color: cnt > 0 ? '#10B981' : 'var(--text-muted)', fontSize: 10 }}>
+                            ={currencyService.format(d * cnt)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 6, borderTop: '1px dashed var(--border-color)', fontSize: 12, fontWeight: 700 }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Denomination Total: <strong style={{ color: '#10B981' }}>{currencyService.format(denomTotal)}</strong></span>
+                    <button type="button" onClick={() => setDenomCounts({})} style={{ background: 'transparent', border: 'none', color: '#94A3B8', fontSize: 11, cursor: 'pointer' }}>Clear</button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div style={{ marginBottom: 14 }}>
@@ -1132,20 +1227,82 @@ export const AccountsView: React.FC = () => {
               Count your physical cash in hand or wallet and update the balance below.
             </p>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 16 }}>
               <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
-                  Cash Amount (₹) *
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={cashInputValue}
-                  onChange={e => setCashInputValue(e.target.value)}
-                  autoFocus
-                  style={{ width: '100%', padding: '12px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid #10B981', color: '#10B981', fontWeight: 800, fontSize: 18 }}
-                />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    Cash Amount (₹) *
+                  </label>
+                  <span style={{ fontSize: 10.5, fontWeight: 600, color: '#10B981' }}>
+                    Calculator ready (+, -, *, /)
+                  </span>
+                </div>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type="text"
+                    value={cashInputValue}
+                    onChange={e => setCashInputValue(e.target.value)}
+                    onBlur={() => {
+                      if (/[\+\-\*\/]/.test(cashInputValue)) {
+                        const res = evaluateMathExpression(cashInputValue);
+                        if (res != null) setCashInputValue(String(Math.round(res * 100) / 100));
+                      }
+                    }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && /[\+\-\*\/]/.test(cashInputValue)) {
+                        e.preventDefault();
+                        const res = evaluateMathExpression(cashInputValue);
+                        if (res != null) setCashInputValue(String(Math.round(res * 100) / 100));
+                      }
+                    }}
+                    placeholder="e.g. 2500 or 2000+500"
+                    autoFocus
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '12px 14px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid #10B981', color: '#10B981', fontWeight: 800, fontSize: 18 }}
+                  />
+                  {/[\+\-\*\/]/.test(cashInputValue) && evaluateMathExpression(cashInputValue) != null && (
+                    <span style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', fontSize: 11, fontWeight: 700, color: '#10B981', background: 'rgba(16, 185, 129, 0.16)', padding: '2px 7px', borderRadius: 5 }}>
+                      = ₹{Math.round((evaluateMathExpression(cashInputValue) || 0) * 100) / 100}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Cash Denomination Counter (500, 200, 100, 50, 20, 10, 5, 2, 1) */}
+              <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Cash Denominations
+                  </span>
+                  <button type="button" onClick={() => setDenomCounts({})} style={{ background: 'transparent', border: 'none', color: '#94A3B8', fontSize: 11, cursor: 'pointer' }}>
+                    Clear
+                  </button>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, maxHeight: 165, overflowY: 'auto' }}>
+                  {CASH_DENOMINATIONS.map(d => {
+                    const cnt = Math.max(0, Math.floor(Number(denomCounts[d]) || 0));
+                    return (
+                      <div key={d} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, background: 'var(--bg-card)', padding: '4px 6px', borderRadius: 7, border: '1px solid var(--border-color)' }}>
+                        <span style={{ fontWeight: 700, color: 'var(--text-primary)', minWidth: 28 }}>₹{d}</span>
+                        <span style={{ color: 'var(--text-muted)' }}>×</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={denomCounts[d] || ''}
+                          onChange={e => handleDenomChange(d, e.target.value, setCashInputValue)}
+                          placeholder="0"
+                          style={{ width: 34, padding: '2px 4px', borderRadius: 4, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'var(--text-primary)', fontSize: 11, fontWeight: 700, textAlign: 'center' }}
+                        />
+                        <span style={{ marginLeft: 'auto', fontWeight: 700, color: cnt > 0 ? '#10B981' : 'var(--text-muted)', fontSize: 10 }}>
+                          ={currencyService.format(d * cnt)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 6, borderTop: '1px dashed var(--border-color)', fontSize: 12, fontWeight: 700 }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Total Denominations</span>
+                  <strong style={{ color: '#10B981' }}>{currencyService.format(denomTotal)}</strong>
+                </div>
               </div>
 
               <div>
@@ -1157,7 +1314,7 @@ export const AccountsView: React.FC = () => {
                   placeholder="e.g. ATM withdrawal, petty cash reserve"
                   value={cashNotes}
                   onChange={e => setCashNotes(e.target.value)}
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '10px 14px', borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', color: 'var(--text-primary)', fontSize: 13 }}
                 />
               </div>
             </div>
