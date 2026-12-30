@@ -44,6 +44,9 @@ public class BankAccount {
     @Builder.Default
     private Boolean isPrimary = false;
 
+    @Builder.Default
+    private Boolean isFrozen = false;
+
     @Column(columnDefinition = "LONGTEXT")
     private String debitCardsJson;
 

@@ -392,12 +392,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [paymentMode, setPaymentMode] = useState<'upi' | 'cash' | 'bank_transfer' | 'debit' | 'credit'>('upi');
   const [selectedDebitCard, setSelectedDebitCard] = useState<string>('');
   const [upiApp, setUpiApp] = useState<string>('upi_gpay');
-  const [bankAccounts, setBankAccounts] = useState(() => bankAccountService.getAccounts(user?.email));
+  const [bankAccounts, setBankAccounts] = useState(() => bankAccountService.getActiveAccounts(user?.email));
   const [selectedBankMode, setSelectedBankMode] = useState<string>('');
 
   useEffect(() => {
     const handleAccUpdated = () => {
-      setBankAccounts(bankAccountService.getAccounts(user?.email));
+      setBankAccounts(bankAccountService.getActiveAccounts(user?.email));
     };
     window.addEventListener('fintrack-accounts-updated', handleAccUpdated);
     return () => window.removeEventListener('fintrack-accounts-updated', handleAccUpdated);
@@ -488,7 +488,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       }
 
       const pm = (transactionToEdit.paymentMode || 'upi').toLowerCase();
-      const accounts = bankAccountService.getAccounts(user?.email);
+      const accounts = bankAccountService.getActiveAccounts(user?.email);
       const firstBankVal = accounts[0]
         ? `bank_${accounts[0].bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${accounts[0].accountNumberLast4}`
         : 'bank_transfer';
@@ -562,7 +562,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setCustomSubcategoryText('');
 
       const defaultMode = (initialPaymentMode || localStorage.getItem('fintrack-default-payment-mode') || 'upi').toLowerCase();
-      const accounts = bankAccountService.getAccounts(user?.email);
+      const accounts = bankAccountService.getActiveAccounts(user?.email);
       setBankAccounts(accounts);
       const firstBankVal = accounts[0]
         ? `bank_${accounts[0].bankName.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${accounts[0].accountNumberLast4}`

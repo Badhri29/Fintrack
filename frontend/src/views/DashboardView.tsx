@@ -568,7 +568,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
     let totalBankBalance = 0;
     let totalCashBalance = 0;
     try {
-      const bankAccounts = bankAccountService.getAccounts(user?.email);
+      const bankAccounts = bankAccountService.getActiveAccounts(user?.email);
       const cashWallet = bankAccountService.getCashBalance(user?.email);
       totalBankBalance = bankAccounts.reduce((sum, acc) => sum + (Number(acc.balance) || 0), 0);
       totalCashBalance = Number(cashWallet.balance) || 0;
@@ -859,7 +859,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
   // Bank Accounts State
   const [bankAccountsList, setBankAccountsList] = useState<BankAccountModel[]>(() => {
     try {
-      return bankAccountService.getAccounts(user?.email);
+      return bankAccountService.getActiveAccounts(user?.email);
     } catch {
       return [];
     }
@@ -884,7 +884,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
 
   useEffect(() => {
     try {
-      setBankAccountsList(bankAccountService.getAccounts(user?.email));
+      setBankAccountsList(bankAccountService.getActiveAccounts(user?.email));
       setCashWallet(bankAccountService.getCashBalance(user?.email));
       setAllLoansList(loanService.getLoans(user?.email));
     } catch {}

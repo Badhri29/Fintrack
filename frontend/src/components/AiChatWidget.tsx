@@ -419,7 +419,7 @@ export const AiChatWidget: React.FC = () => {
       }));
     } catch {}
 
-    const bankAccounts = bankAccountService.getAccounts(user?.email).map(a => ({
+    const bankAccounts = bankAccountService.getActiveAccounts(user?.email).map(a => ({
       bankName: a.bankName,
       accountType: a.accountType,
       last4: a.accountNumberLast4,

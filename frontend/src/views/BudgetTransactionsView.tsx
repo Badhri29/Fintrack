@@ -366,7 +366,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>(globalSearchQuery || '');
 
   // Account balance summary state
-  const [accounts, setAccounts] = useState(() => bankAccountService.getAccounts(user?.email));
+  const [accounts, setAccounts] = useState(() => bankAccountService.getActiveAccounts(user?.email));
   const [cashWallet, setCashWallet] = useState(() => bankAccountService.getCashBalance(user?.email));
   const [showAccountSummary, setShowAccountSummary] = useState(false);
   const [showMobileAccountSummary, setShowMobileAccountSummary] = useState(false);
@@ -967,10 +967,10 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   }, [selectedYear, user?.email]);
 
   useEffect(() => {
-    setAccounts(bankAccountService.getAccounts(user?.email));
+    setAccounts(bankAccountService.getActiveAccounts(user?.email));
     setCashWallet(bankAccountService.getCashBalance(user?.email));
     const handleAccUpdate = () => {
-      setAccounts(bankAccountService.getAccounts(user?.email));
+      setAccounts(bankAccountService.getActiveAccounts(user?.email));
       setCashWallet(bankAccountService.getCashBalance(user?.email));
     };
     window.addEventListener('fintrack-accounts-updated', handleAccUpdate);

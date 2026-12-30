@@ -6574,7 +6574,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
 
               {/* Payment Mode & Contextual Sub-Selector (matches Add Transaction; excludes Credit Card) */}
               {recordTransaction && (() => {
-                const emiBankAccounts = bankAccountService.getAccounts(user?.email);
+                const emiBankAccounts = bankAccountService.getActiveAccounts(user?.email);
                 const emiDebitCards = emiBankAccounts.flatMap(acc =>
                   (acc.debitCards || []).map(dc => ({
                     value: `debit_${dc.name.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${dc.last4}`,

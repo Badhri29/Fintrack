@@ -61,6 +61,7 @@ public class BankAccountController {
         }
 
         Boolean isPrimary = Boolean.TRUE.equals(body.get("isPrimary"));
+        Boolean isFrozen = Boolean.TRUE.equals(body.get("isFrozen"));
 
         BankAccount account = BankAccount.builder()
                 .id(id)
@@ -73,6 +74,7 @@ public class BankAccountController {
                 .branch((String) body.get("branch"))
                 .balance(balance)
                 .isPrimary(isPrimary)
+                .isFrozen(isFrozen)
                 .debitCardsJson(body.get("debitCardsJson") != null ? body.get("debitCardsJson").toString() : null)
                 .creditCardsJson(body.get("creditCardsJson") != null ? body.get("creditCardsJson").toString() : null)
                 .build();
@@ -110,6 +112,7 @@ public class BankAccountController {
             } catch (Exception ignored) {}
         }
         if (body.containsKey("isPrimary")) account.setIsPrimary(Boolean.TRUE.equals(body.get("isPrimary")));
+        if (body.containsKey("isFrozen")) account.setIsFrozen(Boolean.TRUE.equals(body.get("isFrozen")));
         if (body.containsKey("debitCardsJson")) account.setDebitCardsJson(body.get("debitCardsJson") != null ? body.get("debitCardsJson").toString() : null);
         if (body.containsKey("creditCardsJson")) account.setCreditCardsJson(body.get("creditCardsJson") != null ? body.get("creditCardsJson").toString() : null);
 
@@ -173,6 +176,7 @@ public class BankAccountController {
                     .branch((String) body.get("branch"))
                     .balance(balance)
                     .isPrimary(Boolean.TRUE.equals(body.get("isPrimary")))
+                    .isFrozen(Boolean.TRUE.equals(body.get("isFrozen")))
                     .debitCardsJson(body.get("debitCardsJson") != null ? body.get("debitCardsJson").toString() : null)
                     .creditCardsJson(body.get("creditCardsJson") != null ? body.get("creditCardsJson").toString() : null)
                     .build();

@@ -7,7 +7,8 @@ import {
   CreditCard,
   Wallet,
   TrendingUp,
-  RefreshCw
+  RefreshCw,
+  Snowflake
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -122,9 +123,25 @@ export const AccountsView: React.FC = () => {
   }, [user?.email]);
 
   // Aggregate Calculations
-  const totalBankBalance = accounts.reduce((sum, acc) => sum + (acc.balance || 0), 0);
+  const activeAccounts = accounts.filter(acc => !acc.isFrozen);
+  const totalBankBalance = activeAccounts.reduce((sum, acc) => sum + (acc.balance || 0), 0);
   const totalLiquidBalance = totalBankBalance + (cashWallet.balance || 0);
-  const totalDebitCards = accounts.reduce((sum, acc) => sum + (acc.debitCards?.length || (acc.hasDebitCard ? 1 : 0)), 0);
+  const totalDebitCards = activeAccounts.reduce((sum, acc) => sum + (acc.debitCards?.length || (acc.hasDebitCard ? 1 : 0)), 0);
+
+  const handleToggleFreezeAccount = (acc: BankAccountModel) => {
+    if (isViewOnly) return;
+    const updated = bankAccountService.toggleFreezeAccount(acc.id, user?.email);
+    setAccounts(bankAccountService.getAccounts(user?.email));
+    if (updated) {
+      showToast({
+        title: updated.isFrozen ? 'Account Frozen' : 'Account Unfrozen',
+        message: updated.isFrozen
+          ? `${acc.bankName} (•••• ${acc.accountNumberLast4}) is frozen and excluded from all totals & transactions.`
+          : `${acc.bankName} (•••• ${acc.accountNumberLast4}) is active again.`,
+        type: updated.isFrozen ? 'warning' : 'success'
+      });
+    }
+  };
 
   // Open Add Account
   const handleOpenAdd = () => {
@@ -460,7 +477,7 @@ export const AccountsView: React.FC = () => {
         <div className="kpi-card" style={{ padding: 20, borderRadius: 16, background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              In Bank Accounts ({accounts.length})
+              In Bank Accounts ({activeAccounts.length})
             </span>
             <div style={{ width: 32, height: 32, borderRadius: 8, background: 'rgba(59, 130, 246, 0.15)', color: '#60A5FA', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Landmark size={16} />
@@ -615,6 +632,7 @@ export const AccountsView: React.FC = () => {
           <div className="accounts-cards-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 20 }}>
             {accounts.map(acc => {
               const debitCards = acc.debitCards || [];
+              const isFrozen = Boolean(acc.isFrozen);
 
               return (
                 <div
@@ -622,14 +640,15 @@ export const AccountsView: React.FC = () => {
                   className="account-card-item summary-card"
                   style={{
                     background: 'var(--bg-card)',
-                    border: '1px solid var(--border-color)',
+                    border: isFrozen ? '1px solid rgba(56, 189, 248, 0.45)' : '1px solid var(--border-color)',
                     borderRadius: 18,
                     padding: 22,
                     boxShadow: '0 8px 24px rgba(0,0,0,0.15)',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
-                    gap: 16
+                    gap: 16,
+                    opacity: isFrozen ? 0.78 : 1
                   }}
                 >
                   {/* Top Bar of Account Card */}
@@ -642,20 +661,38 @@ export const AccountsView: React.FC = () => {
                             width: 44,
                             height: 44,
                             borderRadius: 12,
-                            background: 'rgba(59, 130, 246, 0.15)',
-                            color: '#3B82F6',
+                            background: isFrozen ? 'rgba(56, 189, 248, 0.16)' : 'rgba(59, 130, 246, 0.15)',
+                            color: isFrozen ? '#38BDF8' : '#3B82F6',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             flexShrink: 0
                           }}
                         >
-                          <Landmark size={22} />
+                          {isFrozen ? <Snowflake size={22} /> : <Landmark size={22} />}
                         </div>
                         <div>
-                          <h4 className="acc-bank-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--text-primary)' }}>
-                            {acc.bankName}
-                          </h4>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <h4 className="acc-bank-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: 'var(--text-primary)' }}>
+                              {acc.bankName}
+                            </h4>
+                            {isFrozen && (
+                              <span
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 800,
+                                  padding: '2px 7px',
+                                  borderRadius: 999,
+                                  background: 'rgba(56, 189, 248, 0.16)',
+                                  color: '#38BDF8',
+                                  border: '1px solid rgba(56, 189, 248, 0.35)',
+                                  letterSpacing: 0.4
+                                }}
+                              >
+                                FROZEN
+                              </span>
+                            )}
+                          </div>
                           <span className="acc-bank-subtitle" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                             {acc.accountType} Account •••• {acc.accountNumberLast4}
                           </span>
@@ -664,6 +701,27 @@ export const AccountsView: React.FC = () => {
 
                       {!isViewOnly && (
                         <div className="acc-card-actions" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleFreezeAccount(acc)}
+                            style={{
+                              background: isFrozen ? 'rgba(56, 189, 248, 0.18)' : 'rgba(255, 255, 255, 0.05)',
+                              border: isFrozen ? '1px solid rgba(56, 189, 248, 0.45)' : '1px solid var(--border-color)',
+                              color: isFrozen ? '#38BDF8' : 'var(--text-secondary)',
+                              cursor: 'pointer',
+                              padding: '6px 8px',
+                              borderRadius: 8,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              fontSize: 11,
+                              fontWeight: 700
+                            }}
+                            title={isFrozen ? 'Unfreeze Account' : 'Freeze Account (hide & exclude from all totals)'}
+                          >
+                            <Snowflake size={13} />
+                            <span>{isFrozen ? 'Unfreeze' : 'Freeze'}</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(acc)}
@@ -702,8 +760,8 @@ export const AccountsView: React.FC = () => {
                     <div
                       className="acc-balance-box"
                       style={{
-                        background: 'rgba(255, 255, 255, 0.03)',
-                        border: '1px solid var(--border-color)',
+                        background: isFrozen ? 'rgba(56, 189, 248, 0.06)' : 'rgba(255, 255, 255, 0.03)',
+                        border: isFrozen ? '1px dashed rgba(56, 189, 248, 0.35)' : '1px solid var(--border-color)',
                         borderRadius: 12,
                         padding: '12px 16px',
                         display: 'flex',
@@ -714,14 +772,14 @@ export const AccountsView: React.FC = () => {
                     >
                       <div>
                         <span className="acc-balance-label" style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                          Current Account Balance
+                          {isFrozen ? 'Account Frozen' : 'Current Account Balance'}
                         </span>
-                        <div className="acc-balance-amount" style={{ fontSize: 20, fontWeight: 800, color: '#10B981', marginTop: 2 }}>
-                          {currencyService.format(acc.balance || 0)}
+                        <div className="acc-balance-amount" style={{ fontSize: 20, fontWeight: 800, color: isFrozen ? '#38BDF8' : '#10B981', marginTop: 2 }}>
+                          {isFrozen ? 'Hidden' : currencyService.format(acc.balance || 0)}
                         </div>
                       </div>
 
-                      {!isViewOnly && (
+                      {!isViewOnly && !isFrozen && (
                         <button
                           type="button"
                           className="acc-update-balance-btn"
@@ -781,7 +839,7 @@ export const AccountsView: React.FC = () => {
                         <span>Linked Debit Cards ({debitCards.length})</span>
                       </span>
 
-                      {!isViewOnly && (
+                      {!isViewOnly && !isFrozen && (
                         <button
                           type="button"
                           className="acc-link-debit-btn"

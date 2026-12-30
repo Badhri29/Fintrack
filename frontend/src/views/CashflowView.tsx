@@ -124,7 +124,7 @@ export const CashflowView: React.FC = () => {
   const [refreshTick, setRefreshTick] = useState<number>(0);
 
   // Live financial data states
-  const [accounts, setAccounts] = useState<BankAccountModel[]>(() => bankAccountService.getAccounts(user?.email));
+  const [accounts, setAccounts] = useState<BankAccountModel[]>(() => bankAccountService.getActiveAccounts(user?.email));
   const [cashWallet, setCashWallet] = useState<CashWalletModel>(() => bankAccountService.getCashBalance(user?.email));
   const [cards, setCards] = useState<CardModel[]>(() => cardService.getCards(user?.email));
   const [loans, setLoans] = useState<LoanModel[]>(() => loanService.getLoans(user?.email));
@@ -176,7 +176,7 @@ export const CashflowView: React.FC = () => {
   useEffect(() => {
     const onCur = () => setCurrencyTick(t => t + 1);
     const onDataChange = () => {
-      setAccounts(bankAccountService.getAccounts(user?.email));
+      setAccounts(bankAccountService.getActiveAccounts(user?.email));
       setCashWallet(bankAccountService.getCashBalance(user?.email));
       setCards(cardService.getCards(user?.email));
       setLoans(loanService.getLoans(user?.email));
@@ -211,7 +211,7 @@ export const CashflowView: React.FC = () => {
           api.get('/transactions').catch(() => null),
           api.get('/categories').catch(() => null),
           api.get('/subcategories').catch(() => null),
-          bankAccountService.fetchAccountsFromServer(user.email).catch(() => bankAccountService.getAccounts(user.email)),
+          bankAccountService.fetchAccountsFromServer(user.email).catch(() => bankAccountService.getActiveAccounts(user.email)),
           bankAccountService.fetchCashBalanceFromServer(user.email).catch(() => bankAccountService.getCashBalance(user.email)),
           cardService.fetchCardsFromServer(user.email).catch(() => cardService.getCards(user.email)),
           loanService.fetchLoansFromServer(user.email).catch(() => loanService.getLoans(user.email))
@@ -220,7 +220,7 @@ export const CashflowView: React.FC = () => {
         if (txRes?.data?.success && Array.isArray(txRes.data.data)) setTransactions(txRes.data.data);
         if (catRes?.data?.success && Array.isArray(catRes.data.data)) setApiCategories(catRes.data.data);
         if (subRes?.data?.success && Array.isArray(subRes.data.data)) setApiSubcategories(subRes.data.data);
-        if (Array.isArray(fetchedAccs)) setAccounts(fetchedAccs);
+        if (Array.isArray(fetchedAccs)) setAccounts(fetchedAccs.filter(a => !a.isFrozen));
         if (fetchedCash) setCashWallet(fetchedCash);
         if (Array.isArray(fetchedCards)) setCards(fetchedCards);
         if (Array.isArray(fetchedLoans)) setLoans(fetchedLoans);

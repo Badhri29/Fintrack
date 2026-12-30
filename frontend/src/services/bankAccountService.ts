@@ -26,6 +26,7 @@ export interface BankAccountModel {
   branch?: string;
   balance?: number;
   isPrimary?: boolean;
+  isFrozen?: boolean;
   debitCards?: BankDebitCard[];
   creditCards?: BankCreditCard[];
   // Legacy fields for backward compatibility
@@ -124,6 +125,10 @@ export const bankAccountService = {
     return [];
   },
 
+  getActiveAccounts(email?: string): BankAccountModel[] {
+    return this.getAccounts(email).filter(acc => !acc.isFrozen);
+  },
+
   saveAccounts(accounts: BankAccountModel[], email?: string): void {
     const userEmail = getActiveUserEmail(email);
     try {
@@ -144,6 +149,7 @@ export const bankAccountService = {
       branch: a.branch,
       balance: a.balance,
       isPrimary: a.isPrimary,
+      isFrozen: Boolean(a.isFrozen),
       debitCardsJson: a.debitCards ? JSON.stringify(a.debitCards) : null,
       creditCardsJson: a.creditCards ? JSON.stringify(a.creditCards) : null
     }));
@@ -175,6 +181,7 @@ export const bankAccountService = {
             branch: item.branch,
             balance: item.balance || 0,
             isPrimary: Boolean(item.isPrimary),
+            isFrozen: Boolean(item.isFrozen),
             debitCards,
             creditCards
           };
@@ -262,6 +269,7 @@ export const bankAccountService = {
       branch: updatedAcc.branch,
       balance: updatedAcc.balance,
       isPrimary: updatedAcc.isPrimary,
+      isFrozen: Boolean(updatedAcc.isFrozen),
       debitCardsJson: JSON.stringify(updatedAcc.debitCards || []),
       creditCardsJson: JSON.stringify(updatedAcc.creditCards || [])
     }).catch(() => {});
@@ -271,6 +279,12 @@ export const bankAccountService = {
 
   updateAccountBalance(id: string, newBalance: number, email?: string): BankAccountModel | null {
     return this.updateAccount(id, { balance: Number(newBalance) || 0 }, email);
+  },
+
+  toggleFreezeAccount(id: string, email?: string): BankAccountModel | null {
+    const existing = this.getAccounts(email).find(a => a.id === id);
+    if (!existing) return null;
+    return this.updateAccount(id, { isFrozen: !existing.isFrozen }, email);
   },
 
   deleteAccount(id: string, email?: string): boolean {
@@ -335,8 +349,8 @@ export const bankAccountService = {
       return;
     }
 
-    // 2. Bank Accounts & Debit Cards & UPI / Net Banking
-    const accounts = this.getAccounts(email);
+    // 2. Bank Accounts & Debit Cards & UPI / Net Banking (never touch frozen accounts)
+    const accounts = this.getActiveAccounts(email);
     if (accounts.length === 0) return;
 
     let targetAccount = accounts.find(acc => {
@@ -457,7 +471,7 @@ export const bankAccountService = {
   },
 
   getPaymentModeOptions(email?: string): { value: string; label: string; group?: string }[] {
-    const accounts = this.getAccounts(email);
+    const accounts = this.getActiveAccounts(email);
     const options: { value: string; label: string; group?: string }[] = [
       { value: 'upi', label: 'UPI', group: 'Standard' },
       { value: 'credit', label: '💳 Credit Card', group: 'Standard' },
