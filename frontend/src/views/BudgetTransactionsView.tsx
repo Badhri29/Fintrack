@@ -41,6 +41,7 @@ import { cardService } from '../services/cardService';
 import { bankAccountService } from '../services/bankAccountService';
 import { budgetService } from '../services/budgetService';
 import { categoryService } from '../services/categoryService';
+import { loanService, type LoanModel, calculateLoanEMIs, generateEmiSchedule } from '../services/loanService';
 import { TransactionModal } from '../components/TransactionModal';
 import { CategoryModal } from '../components/CategoryModal';
 import { EditCategoryModal, type EditCategoryTarget } from '../components/EditCategoryModal';
@@ -385,6 +386,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   // Categories API state
   const [apiCategories, setApiCategories] = useState<ApiCategory[]>(() => readCachedList(catCacheKey));
   const [apiSubcategories, setApiSubcategories] = useState<ApiSubcategory[]>(() => readCachedList(subCacheKey));
+  const [loans, setLoans] = useState<LoanModel[]>(() => loanService.getLoans(user?.email));
+  const createdAutoLoanSubsRef = useRef<Set<string>>(new Set());
 
   // Budget spreadsheet state
   const [sections, setSections] = useState<Record<Section, Category[]>>({
@@ -981,6 +984,18 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   }, [user?.email]);
 
   useEffect(() => {
+    setLoans(loanService.getLoans(user?.email));
+    loanService.fetchLoansFromServer(user?.email).then((fetched) => {
+      if (Array.isArray(fetched)) setLoans(fetched);
+    }).catch(() => {});
+    const onLoansChanged = () => {
+      setLoans(loanService.getLoans(user?.email));
+    };
+    window.addEventListener('fintrack-loans-changed', onLoansChanged);
+    return () => window.removeEventListener('fintrack-loans-changed', onLoansChanged);
+  }, [user?.email]);
+
+  useEffect(() => {
     const cachedTxs = readCachedList(txCacheKey);
     const cachedCats = readCachedList(catCacheKey);
     const cachedSubs = readCachedList(subCacheKey);
@@ -1240,6 +1255,42 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
         }
       });
     });
+
+    // 6b. Ensure active My Loan subcategories (loan titles + 'Credit Bill' for CC loans) exist under 'Loan & Emi'
+    const myActiveLoans = loans.filter(
+      (loan) => loan.status !== 'closed' && !loan.isForSomeoneElse && loan.includeInNetWorth !== false
+    );
+    if (myActiveLoans.length > 0) {
+      const loanCat = result.expense.find((c) => {
+        const nc = c.name.trim().toLowerCase();
+        return nc === 'loan & emi' || nc === 'loan and emi' || nc === 'loans & emi' || nc === 'loans & emis';
+      }) || ensureCategory('expense', 'Loan & Emi');
+
+      const desiredSubs = new Set<string>();
+      myActiveLoans.forEach((loan) => {
+        if (loan.repaymentSource === 'credit_card') {
+          desiredSubs.add('Credit Bill');
+        } else if (loan.name && loan.name.trim()) {
+          desiredSubs.add(loan.name.trim());
+        }
+      });
+
+      desiredSubs.forEach((subName) => {
+        const existsInCat = loanCat.subcategories.some(
+          (s) => s.name.trim().toLowerCase() === subName.toLowerCase()
+        );
+        if (!existsInCat) {
+          ensureSubcategory(loanCat, subName);
+          if (!isViewOnly && loanCat.categoryId) {
+            const trackKey = `${loanCat.categoryId}:${subName.toLowerCase()}`;
+            if (!createdAutoLoanSubsRef.current.has(trackKey)) {
+              createdAutoLoanSubsRef.current.add(trackKey);
+              categoryService.addSubcategory(loanCat.categoryId, loanCat.name, subName, 'expense', user?.email).catch(() => {});
+            }
+          }
+        }
+      });
+    }
 
     // 7. Map actual transactions
     transactions
@@ -1711,22 +1762,85 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   const total = (values: number[]) =>
     values.reduce((sum, value) => sum + value, 0);
 
-  const getLineBudgetTxs = (line: Line): TransactionDetail[] => {
-    if (budgetTransactions[line.id]?.length) return budgetTransactions[line.id];
-    if (budgetTransactions[`sub:${line.id}`]?.length) return budgetTransactions[`sub:${line.id}`];
-    if (budgetTransactions[`sub-${line.id}`]?.length) return budgetTransactions[`sub-${line.id}`];
-    if (line.name && budgetTransactions[line.name]?.length) return budgetTransactions[line.name];
-    const matchKey = Object.keys(budgetTransactions).find(
-      (k) =>
-        k.toLowerCase() === line.name.toLowerCase() ||
-        k.toLowerCase().endsWith(':' + line.name.toLowerCase()) ||
-        k.toLowerCase().startsWith(line.name.toLowerCase() + ':') ||
-        k === `sub:${line.id}` ||
-        k === `sub-${line.id}` ||
-        k === String(line.id)
+  // Rebuild sections whenever loans list updates so 'Loan & Emi' subcategories stay synced
+  useEffect(() => {
+    setSections(makeSections(latestDataRef.current.txs, latestDataRef.current.cats, latestDataRef.current.subcats));
+  }, [loans, selectedYear]);
+
+  // Auto-computed expected EMI schedules for active My Loans (grouped by loan title, and 'Credit Bill' for CC loans)
+  const autoLoanBudgetTxsMap = useMemo<Record<string, TransactionDetail[]>>(() => {
+    const map: Record<string, TransactionDetail[]> = {};
+    const myActiveLoans = loans.filter(
+      (loan) => loan.status !== 'closed' && !loan.isForSomeoneElse && loan.includeInNetWorth !== false
     );
-    if (matchKey && budgetTransactions[matchKey]?.length) return budgetTransactions[matchKey];
-    return [];
+
+    myActiveLoans.forEach((loan) => {
+      const metrics = calculateLoanEMIs(loan);
+      const schedule = generateEmiSchedule(loan, metrics);
+      const values = new Array(12).fill(0);
+      const monthPaymentModes = new Array(12).fill('');
+      const dueDayStr = String(Math.min(31, Math.max(1, Number(loan.dueDay) || 5))).padStart(2, '0');
+
+      let hasAnyInYear = false;
+      schedule.forEach((item) => {
+        if (item.year === selectedYear && typeof item.month === 'number' && item.month >= 0 && item.month < 12) {
+          const amt = Math.round((Number(item.emiAmount) || 0) * 100) / 100;
+          if (amt > 0) {
+            values[item.month] = amt;
+            monthPaymentModes[item.month] = dueDayStr;
+            hasAnyInYear = true;
+          }
+        }
+      });
+
+      if (!hasAnyInYear) return;
+
+      const subName = loan.repaymentSource === 'credit_card'
+        ? 'Credit Bill'
+        : (loan.name || 'Loan EMI').trim();
+      const subKey = subName.toLowerCase();
+      if (!map[subKey]) map[subKey] = [];
+
+      map[subKey].push({
+        id: `auto-loan-emi:${loan.id}`,
+        name: loan.name || 'Loan EMI',
+        date: `${selectedYear}-01-${dueDayStr}`,
+        type: 'expense',
+        category: 'Loan & Emi',
+        subcategory: subName,
+        paymentMode: dueDayStr,
+        monthPaymentModes,
+        values,
+      });
+    });
+
+    return map;
+  }, [loans, selectedYear]);
+
+  const getLineBudgetTxs = (line: Line): TransactionDetail[] => {
+    let manualTxs: TransactionDetail[] = [];
+    if (budgetTransactions[line.id]?.length) manualTxs = budgetTransactions[line.id];
+    else if (budgetTransactions[`sub:${line.id}`]?.length) manualTxs = budgetTransactions[`sub:${line.id}`];
+    else if (budgetTransactions[`sub-${line.id}`]?.length) manualTxs = budgetTransactions[`sub-${line.id}`];
+    else if (line.name && budgetTransactions[line.name]?.length) manualTxs = budgetTransactions[line.name];
+    else {
+      const matchKey = Object.keys(budgetTransactions).find(
+        (k) =>
+          k.toLowerCase() === line.name.toLowerCase() ||
+          k.toLowerCase().endsWith(':' + line.name.toLowerCase()) ||
+          k.toLowerCase().startsWith(line.name.toLowerCase() + ':') ||
+          k === `sub:${line.id}` ||
+          k === `sub-${line.id}` ||
+          k === String(line.id)
+      );
+      if (matchKey && budgetTransactions[matchKey]?.length) manualTxs = budgetTransactions[matchKey];
+    }
+
+    const autoTxs = autoLoanBudgetTxsMap[line.name.trim().toLowerCase()] || [];
+    if (autoTxs.length === 0) return manualTxs;
+    const manualNames = new Set(manualTxs.map((t) => (t.name || '').trim().toLowerCase()));
+    const filteredAuto = autoTxs.filter((a) => !manualNames.has((a.name || '').trim().toLowerCase()));
+    return [...manualTxs, ...filteredAuto];
   };
 
   const getLineDirectBudget = (line: Line): number[] | undefined => {
@@ -3373,7 +3487,22 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                                       <small>{displayDay}</small>
                                       {!isViewOnly && (
                                         <div className="budget-row-actions">
-                                          {mode === 'budget' ? (
+                                          {mode === 'budget' && String(detail.id).startsWith('auto-loan-emi:') ? (
+                                            <span
+                                              title="Auto-synced from Loans & EMI (My Loan)"
+                                              style={{
+                                                fontSize: 9.5,
+                                                fontWeight: 700,
+                                                padding: '1px 6px',
+                                                borderRadius: 4,
+                                                background: 'rgba(16, 185, 129, 0.14)',
+                                                color: '#10B981',
+                                                whiteSpace: 'nowrap'
+                                              }}
+                                            >
+                                              My Loan
+                                            </span>
+                                          ) : mode === 'budget' ? (
                                             <>
                                               <button
                                                 className="budget-edit-button"
