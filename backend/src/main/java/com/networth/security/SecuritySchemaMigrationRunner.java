@@ -36,6 +36,13 @@ public class SecuritySchemaMigrationRunner implements CommandLineRunner {
             return;
         }
 
+        // Ensure password column can hold Argon2id hashes (120+ chars)
+        try {
+            jdbcTemplate.execute("ALTER TABLE users MODIFY COLUMN password VARCHAR(512) NOT NULL");
+        } catch (Exception e) {
+            logger.warn("Security migration notice (users.password): {}", e.getMessage());
+        }
+
         // Add 2FA & security columns to users if missing
         addColumnIfMissing("users", "twoFactorEnabled", "BOOLEAN DEFAULT FALSE");
         addColumnIfMissing("users", "twoFactorSecret", "VARCHAR(512)");

@@ -395,8 +395,15 @@ public class AuthController {
         }
 
         // Transparently upgrade legacy BCrypt password hashes to Argon2id on login
-        if (user.getPassword() != null && !user.getPassword().startsWith("{argon2")) {
-            user.setPassword(passwordEncoder.encode(request.getPassword()));
+        String originalEncodedPassword = user.getPassword();
+        boolean upgradedToArgon2 = false;
+        if (originalEncodedPassword != null && !originalEncodedPassword.startsWith("{argon2")) {
+            try {
+                user.setPassword(passwordEncoder.encode(request.getPassword()));
+                upgradedToArgon2 = true;
+            } catch (Exception ex) {
+                logger.warn("Argon2id upgrade skipped for {}: {}", user.getEmail(), ex.getMessage());
+            }
         }
 
         // Reset failed attempt counter on valid password
@@ -404,7 +411,17 @@ public class AuthController {
             user.setFailedLoginAttempts(0);
             user.setLoginCooldownUntil(null);
         }
-        user = userRepository.save(user);
+        try {
+            user = userRepository.save(user);
+        } catch (Exception ex) {
+            if (upgradedToArgon2) {
+                // Fallback if DB column length rejected Argon2id hash
+                user.setPassword(originalEncodedPassword);
+                user = userRepository.save(user);
+            } else {
+                throw ex;
+            }
+        }
 
         boolean isAdminUser = user.getRole() != null &&
                 (user.getRole().equalsIgnoreCase("ADMIN") || user.getRole().equalsIgnoreCase("SUPER_ADMIN"));
@@ -485,7 +502,11 @@ public class AuthController {
             HttpServletResponse response,
             String actionName,
             String actionDetails) {
-        boolean suspicious = securityHardeningService.isNewDeviceOrIp(user.getId(), httpRequest);
+        boolean suspicious = false;
+        try {
+            suspicious = securityHardeningService.isNewDeviceOrIp(user.getId(), httpRequest);
+        } catch (Exception ignored) {}
+
         // Update login stats
         user.setLastLoginAt(LocalDateTime.now());
         user.setLastActivityAt(LocalDateTime.now());
@@ -493,12 +514,16 @@ public class AuthController {
         user = userRepository.save(user);
 
         // Record tamper-resistant hash-chained Activity Log
-        auditLogService.record(
-                user.getId(),
-                user.getEmail(),
-                suspicious ? "SUSPICIOUS_LOGIN" : actionName,
-                suspicious ? (actionDetails + " [New IP/Device detected]") : actionDetails,
-                httpRequest);
+        try {
+            auditLogService.record(
+                    user.getId(),
+                    user.getEmail(),
+                    suspicious ? "SUSPICIOUS_LOGIN" : actionName,
+                    suspicious ? (actionDetails + " [New IP/Device detected]") : actionDetails,
+                    httpRequest);
+        } catch (Exception ex) {
+            logger.warn("Audit log record failed for {}: {}", user.getEmail(), ex.getMessage());
+        }
 
         // Check temporary password expiry
         boolean isTempPwd = Boolean.TRUE.equals(user.getIsTemporaryPassword());
@@ -530,7 +555,11 @@ public class AuthController {
 
         String token = jwtUtil.generateToken(user.getId(), user.getEmail(), user.getTokenVersion());
         setAuthCookie(response, token);
-        securityHardeningService.issueRefreshToken(user, httpRequest, response);
+        try {
+            securityHardeningService.issueRefreshToken(user, httpRequest, response);
+        } catch (Exception ex) {
+            logger.warn("Refresh token issue skipped for {}: {}", user.getEmail(), ex.getMessage());
+        }
 
         User parent = null;
         if (user.getParentUserId() != null) {
