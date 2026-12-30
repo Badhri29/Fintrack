@@ -39,6 +39,8 @@ public class EmailAutoSyncConfig {
     @Builder.Default
     private String foldersCsv = "INBOX";
 
+    private LocalDateTime syncFromAt;
+
     private LocalDateTime lastSyncedAt;
 
     private String lastSyncStatus;

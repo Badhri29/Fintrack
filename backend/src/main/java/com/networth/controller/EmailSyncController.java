@@ -65,7 +65,11 @@ public class EmailSyncController {
         EmailAutoSyncConfig cfg = configRepository.findByUserId(principal.getId())
                 .orElse(EmailAutoSyncConfig.builder().userId(principal.getId()).build());
 
+        boolean wasEnabled = Boolean.TRUE.equals(cfg.getEnabled());
         if (body.containsKey("enabled")) cfg.setEnabled(Boolean.TRUE.equals(body.get("enabled")));
+        if (cfg.getSyncFromAt() == null || (!wasEnabled && Boolean.TRUE.equals(cfg.getEnabled()))) {
+            cfg.setSyncFromAt(java.time.LocalDateTime.now());
+        }
         if (body.containsKey("emailAddress")) cfg.setEmailAddress(String.valueOf(body.get("emailAddress")).trim());
         if (body.get("appPassword") != null && !String.valueOf(body.get("appPassword")).trim().isEmpty()) {
             cfg.setAppPassword(sensitiveDataEncryptor.encrypt(String.valueOf(body.get("appPassword")).trim()));

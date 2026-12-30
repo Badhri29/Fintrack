@@ -60,6 +60,7 @@ public class SecuritySchemaMigrationRunner implements CommandLineRunner {
         // Add hash-chain integrity columns to user_activity_logs if missing
         addColumnIfMissing("user_activity_logs", "previousHash", "VARCHAR(128)");
         addColumnIfMissing("user_activity_logs", "entryHash", "VARCHAR(128)");
+        addColumnIfMissing("email_auto_sync_configs", "syncFromAt", "DATETIME NULL");
 
         // Create refresh_tokens table if missing
         try {
@@ -115,6 +116,7 @@ public class SecuritySchemaMigrationRunner implements CommandLineRunner {
                     imapPort INT NOT NULL DEFAULT 993,
                     foldersCsv VARCHAR(1000) NOT NULL DEFAULT 'INBOX',
                     enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                    syncFromAt DATETIME NULL,
                     lastSyncedAt DATETIME NULL,
                     lastSyncStatus VARCHAR(500),
                     lastImportedCount INT DEFAULT 0,

@@ -115,6 +115,9 @@ public class EmailTransactionSyncService {
 
             List<CreditCard> userCards = creditCardRepository.findByUserIdOrderByCreatedAtAsc(cfg.getUserId());
             String loanCatName = resolveLoanCategoryName(cfg.getUserId());
+            LocalDateTime cutoffTime = cfg.getSyncFromAt() != null
+                    ? cfg.getSyncFromAt()
+                    : (cfg.getUpdatedAt() != null ? cfg.getUpdatedAt() : LocalDateTime.now());
 
             for (String folderName : folderNames) {
                 Folder folder = store.getFolder(folderName);
@@ -131,6 +134,20 @@ public class EmailTransactionSyncService {
                         String msgKey = buildMessageKey(folderName, msg);
                         if (processedRepository.existsByUserIdAndMessageKey(cfg.getUserId(), msgKey)) {
                             continue;
+                        }
+
+                        Date rawEmailDate = msg.getReceivedDate() != null ? msg.getReceivedDate() : msg.getSentDate();
+                        if (rawEmailDate != null) {
+                            LocalDateTime emailDt = rawEmailDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime();
+                            if (emailDt.isBefore(cutoffTime)) {
+                                // Skip past/historical emails received before Email Auto-Sync was enabled
+                                processedRepository.save(ProcessedEmailRecord.builder()
+                                        .userId(cfg.getUserId())
+                                        .messageKey(msgKey)
+                                        .subject(truncate(msg.getSubject() != null ? msg.getSubject() : "", 240))
+                                        .build());
+                                continue;
+                            }
                         }
                         scanned++;
 
