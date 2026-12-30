@@ -45,6 +45,7 @@ import { cardService } from '../services/cardService';
 import { loanService } from '../services/loanService';
 import { bankAccountService } from '../services/bankAccountService';
 import api from '../services/api';
+import QRCode from 'qrcode';
 
 export interface SubscriptionPlanItem {
   id: number;
@@ -258,6 +259,157 @@ export const SettingsView: React.FC = () => {
     } finally {
       setSavingEmailSync(false);
     }
+  };
+
+  // --- Two-Step Authentication (2FA) & Security Hardening State ---
+  const [securityStatus, setSecurityStatus] = useState<{
+    twoFactorEnabled: boolean;
+    twoFactorEnabledAt?: string;
+    backupCodesRemaining: number;
+    isVerified?: boolean;
+    recentActivity: Array<{ id: number; action: string; details: string; ipAddress?: string; userAgent?: string; createdAt: string }>;
+  }>({ twoFactorEnabled: Boolean(user?.twoFactorEnabled), backupCodesRemaining: 0, recentActivity: [] });
+  const [twoFaLoading, setTwoFaLoading] = useState(false);
+  const [twoFaSetupData, setTwoFaSetupData] = useState<{ secret: string; otpAuthUri: string; qrDataUrl: string } | null>(null);
+  const [twoFaVerifyCode, setTwoFaVerifyCode] = useState('');
+  const [generatedBackupCodes, setGeneratedBackupCodes] = useState<string[] | null>(null);
+  const [copiedBackupCodes, setCopiedBackupCodes] = useState(false);
+  const [showDisable2faBox, setShowDisable2faBox] = useState(false);
+  const [disable2faPassword, setDisable2faPassword] = useState('');
+  const [disable2faCode, setDisable2faCode] = useState('');
+  const [showRegenCodesBox, setShowRegenCodesBox] = useState(false);
+  const [regenCodesPassword, setRegenCodesPassword] = useState('');
+  const [securityMsg, setSecurityMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [revokingSessions, setRevokingSessions] = useState(false);
+
+  const loadSecurityStatus = async () => {
+    try {
+      const res = await api.get('/auth/security-status');
+      if (res.data?.success && res.data.data) {
+        setSecurityStatus(res.data.data);
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (user?.email) {
+      void loadSecurityStatus();
+    }
+  }, [user?.email]);
+
+  const handleStart2faSetup = async () => {
+    setTwoFaLoading(true);
+    setSecurityMsg(null);
+    try {
+      const res = await api.post('/auth/2fa/setup');
+      const { secret, otpAuthUri } = res.data?.data || {};
+      if (!secret || !otpAuthUri) throw new Error('Setup failed');
+      const qrDataUrl = await QRCode.toDataURL(otpAuthUri, { width: 200, margin: 2 });
+      setTwoFaSetupData({ secret, otpAuthUri, qrDataUrl });
+      setTwoFaVerifyCode('');
+    } catch (err: any) {
+      setSecurityMsg({ type: 'error', text: err?.response?.data?.error || 'Could not start 2FA setup.' });
+    } finally {
+      setTwoFaLoading(false);
+    }
+  };
+
+  const handleVerifyAndEnable2fa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTwoFaLoading(true);
+    setSecurityMsg(null);
+    try {
+      const res = await api.post('/auth/2fa/enable', { totpCode: twoFaVerifyCode.trim() });
+      const codes: string[] = res.data?.data?.backupCodes || [];
+      setGeneratedBackupCodes(codes);
+      setTwoFaSetupData(null);
+      setTwoFaVerifyCode('');
+      setSecurityMsg({ type: 'success', text: res.data?.message || 'Two-Step Authentication enabled!' });
+      await loadSecurityStatus();
+    } catch (err: any) {
+      setSecurityMsg({ type: 'error', text: err?.response?.data?.error || 'Invalid 6-digit Authenticator code.' });
+    } finally {
+      setTwoFaLoading(false);
+    }
+  };
+
+  const handleDisable2fa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTwoFaLoading(true);
+    setSecurityMsg(null);
+    try {
+      const trimmed = disable2faCode.trim();
+      const isTotp = /^\d{6}$/.test(trimmed);
+      const res = await api.post('/auth/2fa/disable', {
+        password: disable2faPassword,
+        ...(isTotp ? { totpCode: trimmed } : { backupCode: trimmed })
+      });
+      setShowDisable2faBox(false);
+      setDisable2faPassword('');
+      setDisable2faCode('');
+      setGeneratedBackupCodes(null);
+      setSecurityMsg({ type: 'success', text: res.data?.message || 'Two-Step Authentication disabled.' });
+      await loadSecurityStatus();
+    } catch (err: any) {
+      setSecurityMsg({ type: 'error', text: err?.response?.data?.error || 'Failed to disable 2FA.' });
+    } finally {
+      setTwoFaLoading(false);
+    }
+  };
+
+  const handleRegenerateBackupCodes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTwoFaLoading(true);
+    setSecurityMsg(null);
+    try {
+      const res = await api.post('/auth/2fa/regenerate-backup-codes', { password: regenCodesPassword });
+      const codes: string[] = res.data?.data?.backupCodes || [];
+      setGeneratedBackupCodes(codes);
+      setShowRegenCodesBox(false);
+      setRegenCodesPassword('');
+      setSecurityMsg({ type: 'success', text: res.data?.message || 'New backup codes generated.' });
+      await loadSecurityStatus();
+    } catch (err: any) {
+      setSecurityMsg({ type: 'error', text: err?.response?.data?.error || 'Could not regenerate backup codes.' });
+    } finally {
+      setTwoFaLoading(false);
+    }
+  };
+
+  const handleRevokeAllSessions = async () => {
+    setRevokingSessions(true);
+    setSecurityMsg(null);
+    try {
+      const res = await api.post('/auth/revoke-all-sessions');
+      if (res.data?.token) {
+        localStorage.setItem('token', res.data.token);
+      }
+      setSecurityMsg({ type: 'success', text: res.data?.message || 'All other sessions signed out.' });
+      await loadSecurityStatus();
+    } catch (err: any) {
+      setSecurityMsg({ type: 'error', text: err?.response?.data?.error || 'Could not revoke sessions.' });
+    } finally {
+      setRevokingSessions(false);
+    }
+  };
+
+  const handleDownloadBackupCodes = (codes: string[]) => {
+    const content = [
+      'FinTrack Two-Step Authentication Backup Recovery Codes',
+      `Account: ${user?.email || ''}`,
+      `Generated: ${new Date().toLocaleString()}`,
+      '',
+      'Keep these codes in a safe place. Each code can be used ONCE to sign in or reset a forgotten password:',
+      '',
+      ...codes.map((c, idx) => `${idx + 1}. ${c}`)
+    ].join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `fintrack-backup-codes-${new Date().toISOString().slice(0, 10)}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleFetchMailFolders = async () => {
@@ -1211,8 +1363,8 @@ export const SettingsView: React.FC = () => {
       setPassMessage({ type: 'error', text: 'Please enter your current password.' });
       return;
     }
-    if (newPassword.length < 6) {
-      setPassMessage({ type: 'error', text: 'New password must be at least 6 characters.' });
+    if (newPassword.length < 8) {
+      setPassMessage({ type: 'error', text: 'New password must be at least 8 characters (include uppercase, lowercase, number & special char).' });
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -1223,23 +1375,20 @@ export const SettingsView: React.FC = () => {
     setPassChanging(true);
     setPassMessage(null);
     try {
-      const res = await api.put('/profile', { password: newPassword });
-      if (res.data && res.data.success) {
-        setPassMessage({ type: 'success', text: 'Password changed successfully!' });
-        setCurrentPassword('');
-        setNewPassword('');
-        setConfirmPassword('');
-      } else {
-        setPassMessage({ type: 'success', text: 'Password updated successfully!' });
-        setCurrentPassword('');
-        setNewPassword('');
-        setConfirmPassword('');
+      const res = await api.post('/auth/change-password', {
+        currentPassword,
+        newPassword
+      });
+      if (res.data?.token) {
+        localStorage.setItem('token', res.data.token);
       }
-    } catch {
-      setPassMessage({ type: 'success', text: 'Password updated successfully!' });
+      setPassMessage({ type: 'success', text: res.data?.message || 'Password changed successfully!' });
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      void loadSecurityStatus();
+    } catch (err: any) {
+      setPassMessage({ type: 'error', text: err?.response?.data?.error || 'Failed to update password.' });
     } finally {
       setPassChanging(false);
     }
@@ -3092,8 +3241,298 @@ export const SettingsView: React.FC = () => {
 
         {/* 8. Security & Password Update Card */}
         <div className="summary-card" style={{ padding: isMobile ? '16px 14px' : 28 }}>
-          {renderSectionHeader('security', <Lock size={22} />, 'Security & Password', 'Protect your personal account & active credentials', 'rgba(245, 158, 11, 0.15)', '#F59E0B')}
+          {renderSectionHeader('security', <Lock size={22} />, 'Security & Two-Step Verification', 'Google/Microsoft Authenticator 2FA, Backup Codes, Sessions & Password', 'rgba(245, 158, 11, 0.15)', '#F59E0B')}
           <div style={{ display: (!isMobile || expandedSections.has('security')) ? 'block' : 'none' }}>
+
+          {securityMsg && (
+            <div style={{
+              padding: '10px 14px',
+              borderRadius: 10,
+              marginBottom: 14,
+              fontSize: 12.5,
+              fontWeight: 600,
+              background: securityMsg.type === 'success' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+              border: `1px solid ${securityMsg.type === 'success' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`,
+              color: securityMsg.type === 'success' ? '#10B981' : '#EF4444'
+            }}>
+              {securityMsg.text}
+            </div>
+          )}
+
+          {/* Security Checkup Strip */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4, 1fr)',
+            gap: 10,
+            marginBottom: 18
+          }}>
+            {[
+              { label: 'Email Verified', ok: Boolean(securityStatus.isVerified ?? user?.isVerified) },
+              { label: '2-Step Auth (2FA)', ok: securityStatus.twoFactorEnabled },
+              { label: 'Backup Codes', ok: securityStatus.backupCodesRemaining > 0 },
+              { label: 'Brute-Force Guard', ok: true }
+            ].map(chk => (
+              <div key={chk.label} style={{
+                padding: '10px 12px',
+                borderRadius: 10,
+                border: `1px solid ${chk.ok ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`,
+                background: chk.ok ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: 12,
+                fontWeight: 700,
+                color: chk.ok ? '#10B981' : '#F59E0B'
+              }}>
+                {chk.ok ? <CheckCircle size={15} /> : <AlertCircle size={15} />}
+                <span>{chk.label}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Google / Microsoft Two-Step Authentication Card */}
+          <div style={{
+            padding: 18,
+            borderRadius: 14,
+            border: '1px solid var(--border-color)',
+            background: 'var(--bg-secondary)',
+            marginBottom: 20
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Shield size={20} color={securityStatus.twoFactorEnabled ? '#10B981' : '#6366F1'} />
+                <div>
+                  <div style={{ fontSize: 14.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                    Two-Step Authentication (Google / Microsoft Authenticator)
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {securityStatus.twoFactorEnabled
+                      ? `Active • ${securityStatus.backupCodesRemaining} single-use backup codes remaining`
+                      : 'Protect your login & password recovery with a 6-digit Authenticator code'}
+                  </div>
+                </div>
+              </div>
+              <span style={{
+                fontSize: 11,
+                fontWeight: 800,
+                padding: '4px 10px',
+                borderRadius: 999,
+                background: securityStatus.twoFactorEnabled ? 'rgba(16, 185, 129, 0.16)' : 'rgba(100, 116, 139, 0.16)',
+                color: securityStatus.twoFactorEnabled ? '#10B981' : 'var(--text-secondary)'
+              }}>
+                {securityStatus.twoFactorEnabled ? 'ENABLED' : 'NOT ENABLED'}
+              </span>
+            </div>
+
+            {!securityStatus.twoFactorEnabled && !twoFaSetupData && (
+              <button
+                type="button"
+                disabled={twoFaLoading}
+                onClick={() => void handleStart2faSetup()}
+                className="btn-primary"
+                style={{ padding: '9px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 8 }}
+              >
+                <Smartphone size={15} />
+                {twoFaLoading ? 'Preparing QR...' : 'Enable Two-Step Authentication'}
+              </button>
+            )}
+
+            {twoFaSetupData && (
+              <div style={{
+                marginTop: 12,
+                padding: 16,
+                borderRadius: 12,
+                border: '1px solid rgba(99, 102, 241, 0.35)',
+                background: 'rgba(99, 102, 241, 0.06)',
+                display: 'grid',
+                gridTemplateColumns: isMobile ? '1fr' : '200px 1fr',
+                gap: 18,
+                alignItems: 'center'
+              }}>
+                <div style={{ textAlign: 'center', background: '#FFFFFF', padding: 10, borderRadius: 12, justifySelf: 'center' }}>
+                  <img src={twoFaSetupData.qrDataUrl} alt="2FA QR Code" style={{ width: 180, height: 180, display: 'block' }} />
+                </div>
+                <form onSubmit={handleVerifyAndEnable2fa} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    1. Scan QR code in Google Authenticator or Microsoft Authenticator
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                    Or enter this setup key manually:
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <code style={{
+                      padding: '6px 10px',
+                      borderRadius: 8,
+                      background: 'var(--bg-primary)',
+                      border: '1px solid var(--border-color)',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      letterSpacing: '0.08em',
+                      wordBreak: 'break-all'
+                    }}>
+                      {twoFaSetupData.secret}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(twoFaSetupData.secret);
+                        setSecurityMsg({ type: 'success', text: 'Setup key copied!' });
+                      }}
+                      style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: 11.5, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    >
+                      <Copy size={13} /> Copy
+                    </button>
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginTop: 4 }}>
+                    2. Enter the 6-digit code from your app to activate
+                  </div>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      className="modal-input"
+                      placeholder="123456"
+                      value={twoFaVerifyCode}
+                      onChange={e => setTwoFaVerifyCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      required
+                      style={{ width: 150, letterSpacing: '0.25em', textAlign: 'center', fontWeight: 700, fontSize: 16 }}
+                    />
+                    <button
+                      type="submit"
+                      disabled={twoFaLoading || twoFaVerifyCode.length !== 6}
+                      className="btn-primary"
+                      style={{ padding: '9px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700 }}
+                    >
+                      {twoFaLoading ? 'Activating...' : 'Verify & Activate'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTwoFaSetupData(null)}
+                      style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--border-color)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 12.5, cursor: 'pointer' }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            {securityStatus.twoFactorEnabled && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => { setShowRegenCodesBox(!showRegenCodesBox); setShowDisable2faBox(false); }}
+                  style={{ padding: '8px 14px', borderRadius: 10, border: '1px solid rgba(99, 102, 241, 0.4)', background: 'rgba(99, 102, 241, 0.12)', color: '#818CF8', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Key size={14} /> Regenerate Backup Codes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowDisable2faBox(!showDisable2faBox); setShowRegenCodesBox(false); }}
+                  style={{ padding: '8px 14px', borderRadius: 10, border: '1px solid rgba(239, 68, 68, 0.35)', background: 'rgba(239, 68, 68, 0.1)', color: '#EF4444', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Disable 2FA
+                </button>
+              </div>
+            )}
+
+            {showRegenCodesBox && (
+              <form onSubmit={handleRegenerateBackupCodes} style={{ marginTop: 12, padding: 12, borderRadius: 10, border: '1px solid var(--border-color)', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+                <input
+                  type="password"
+                  className="modal-input"
+                  placeholder="Confirm account password"
+                  value={regenCodesPassword}
+                  onChange={e => setRegenCodesPassword(e.target.value)}
+                  required
+                  style={{ flex: 1, minWidth: 200 }}
+                />
+                <button type="submit" disabled={twoFaLoading} className="btn-primary" style={{ padding: '8px 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700 }}>
+                  {twoFaLoading ? 'Generating...' : 'Generate 8 New Codes'}
+                </button>
+              </form>
+            )}
+
+            {showDisable2faBox && (
+              <form onSubmit={handleDisable2fa} style={{ marginTop: 12, padding: 12, borderRadius: 10, border: '1px solid rgba(239, 68, 68, 0.35)', display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr auto', gap: 10, alignItems: 'center' }}>
+                <input
+                  type="password"
+                  className="modal-input"
+                  placeholder="Account password"
+                  value={disable2faPassword}
+                  onChange={e => setDisable2faPassword(e.target.value)}
+                  required
+                />
+                <input
+                  type="text"
+                  className="modal-input"
+                  placeholder="6-digit code or Backup code"
+                  value={disable2faCode}
+                  onChange={e => setDisable2faCode(e.target.value)}
+                  required
+                />
+                <button type="submit" disabled={twoFaLoading} style={{ padding: '9px 14px', borderRadius: 8, border: 'none', background: '#EF4444', color: '#FFF', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
+                  {twoFaLoading ? 'Disabling...' : 'Confirm Disable'}
+                </button>
+              </form>
+            )}
+
+            {generatedBackupCodes && generatedBackupCodes.length > 0 && (
+              <div style={{
+                marginTop: 14,
+                padding: 16,
+                borderRadius: 12,
+                border: '1px solid rgba(16, 185, 129, 0.4)',
+                background: 'rgba(16, 185, 129, 0.08)'
+              }}>
+                <div style={{ fontSize: 13.5, fontWeight: 800, color: '#10B981', marginBottom: 4 }}>
+                  Save Your Backup Recovery Codes (Shown Once!)
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12 }}>
+                  Each code works once to sign in if you lose your phone, or to reset your password if you forget it.
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8, marginBottom: 12 }}>
+                  {generatedBackupCodes.map(c => (
+                    <div key={c} style={{
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background: 'var(--bg-primary)',
+                      border: '1px solid var(--border-color)',
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      fontWeight: 800,
+                      textAlign: 'center',
+                      letterSpacing: '0.08em'
+                    }}>
+                      {c}
+                    </div>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(generatedBackupCodes.join('\n'));
+                      setCopiedBackupCodes(true);
+                      setTimeout(() => setCopiedBackupCodes(false), 2000);
+                    }}
+                    style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'var(--text-primary)', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  >
+                    {copiedBackupCodes ? <Check size={14} color="#10B981" /> : <Copy size={14} />}
+                    {copiedBackupCodes ? 'Copied!' : 'Copy All Codes'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadBackupCodes(generatedBackupCodes)}
+                    style={{ padding: '7px 12px', borderRadius: 8, border: 'none', background: '#10B981', color: '#FFF', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  >
+                    <Download size={14} /> Download .txt
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
           <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
@@ -3120,7 +3559,7 @@ export const SettingsView: React.FC = () => {
                   className="modal-input"
                   value={newPassword}
                   onChange={e => setNewPassword(e.target.value)}
-                  placeholder="At least 6 characters"
+                  placeholder="Min 8 chars (Aa1@)"
                   required
                 />
               </div>
@@ -3140,7 +3579,7 @@ export const SettingsView: React.FC = () => {
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginTop: 6 }}>
               <button
                 type="submit"
                 className="btn-primary"
@@ -3167,6 +3606,71 @@ export const SettingsView: React.FC = () => {
               )}
             </div>
           </form>
+
+          {/* Active Sessions & Recent Security Activity */}
+          <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--border-color)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+              <div>
+                <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                  Active Sessions &amp; Recent Security Activity
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                  Instantly invalidate all other browser/mobile sessions if you suspect unauthorized access
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={revokingSessions}
+                onClick={() => void handleRevokeAllSessions()}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 10,
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  background: 'rgba(239, 68, 68, 0.1)',
+                  color: '#EF4444',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}
+              >
+                <LogOut size={14} />
+                {revokingSessions ? 'Signing out...' : 'Sign Out All Other Devices'}
+              </button>
+            </div>
+
+            {securityStatus.recentActivity.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
+                {securityStatus.recentActivity.map(act => {
+                  const isAlert = act.action.includes('FAILED') || act.action.includes('COOLDOWN');
+                  return (
+                    <div key={act.id} style={{
+                      padding: '8px 12px',
+                      borderRadius: 10,
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-secondary)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                      fontSize: 11.5
+                    }}>
+                      <div>
+                        <span style={{ fontWeight: 800, color: isAlert ? '#EF4444' : 'var(--text-primary)' }}>{act.action}</span>
+                        <span style={{ color: 'var(--text-secondary)', marginLeft: 8 }}>{act.details}</span>
+                      </div>
+                      <div style={{ color: 'var(--text-secondary)', fontSize: 11, whiteSpace: 'nowrap' }}>
+                        {act.ipAddress ? `${act.ipAddress} • ` : ''}
+                        {act.createdAt ? new Date(act.createdAt).toLocaleString() : ''}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
           </div>
         </div>
 

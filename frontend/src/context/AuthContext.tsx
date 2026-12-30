@@ -36,6 +36,7 @@ export interface User {
   parentUserEmail?: string;
   memberPermission?: 'VIEW_ONLY' | 'CAN_EDIT';
   isMember?: boolean;
+  twoFactorEnabled?: boolean;
 }
 
 export interface MaintenanceInfo {
@@ -48,6 +49,8 @@ export interface MaintenanceInfo {
 export interface LoginResult {
   success: boolean;
   requiresVerification?: boolean;
+  requiresTwoFactor?: boolean;
+  twoFactorToken?: string;
   identifier?: string;
   devOtp?: string;
   message?: string;
@@ -106,6 +109,8 @@ interface AuthContextType {
   demoTimeRemaining: number | null; // seconds remaining in demo session
   isAdmin: boolean;
   login: (email: string, pass: string, loginPortal?: "USER" | "ADMIN") => Promise<LoginResult>;
+  verifyTwoFactorLogin: (params: { twoFactorToken: string; totpCode?: string; backupCode?: string }) => Promise<LoginResult>;
+  resetPasswordWithBackup: (params: { email: string; backupCode: string; newPassword: string }) => Promise<{ success: boolean; message?: string; backupCodesRemaining?: number }>;
   sendRegistrationOtp: (email: string) => Promise<{ success: boolean; devOtp?: string; message?: string }>;
   verifyRegistrationOtp: (params: { email: string; otp: string; password: string; name?: string }) => Promise<void>;
   verifyExistingAccount: (email: string, otp: string) => Promise<void>;
@@ -343,6 +348,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         };
       }
 
+      if (res.data?.requiresTwoFactor) {
+        return {
+          success: false,
+          requiresTwoFactor: true,
+          twoFactorToken: res.data.twoFactorToken,
+          identifier: res.data.identifier || email,
+          message: res.data.message
+        };
+      }
+
       if (res.data && res.data.success) {
         if (res.data.token) localStorage.setItem('token', res.data.token);
         let userData: User = res.data.user;
@@ -392,6 +407,58 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         success: false,
         message: err.message || 'Login failed'
       };
+    }
+  };
+
+  const verifyTwoFactorLogin = async (params: {
+    twoFactorToken: string;
+    totpCode?: string;
+    backupCode?: string;
+  }): Promise<LoginResult> => {
+    try {
+      const res = await api.post('/auth/verify-2fa-login', params);
+      if (res.data && res.data.success) {
+        if (res.data.token) localStorage.setItem('token', res.data.token);
+        const userData: User = res.data.user;
+        if (res.data.mustChangePassword || res.data.isTemporaryPassword) {
+          userData.mustChangePassword = true;
+          userData.isTemporaryPassword = true;
+        }
+        yearService.resetToCurrentYear();
+        localStorage.setItem('fintrack_user_cache', JSON.stringify(userData));
+        setUser(userData);
+        return { success: true };
+      }
+      return {
+        success: false,
+        message: res.data?.error || res.data?.message || '2FA verification failed'
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err.response?.data?.error || err.response?.data?.message || err.message || 'Invalid verification code'
+      };
+    }
+  };
+
+  const resetPasswordWithBackup = async (params: {
+    email: string;
+    backupCode: string;
+    newPassword: string;
+  }) => {
+    try {
+      const res = await api.post('/auth/reset-password-backup', {
+        email: params.email.trim().toLowerCase(),
+        backupCode: params.backupCode.trim(),
+        newPassword: params.newPassword
+      });
+      return {
+        success: Boolean(res.data?.success),
+        message: res.data?.message,
+        backupCodesRemaining: res.data?.backupCodesRemaining
+      };
+    } catch (err: any) {
+      throw new Error(err.response?.data?.error || err.message || 'Password reset failed');
     }
   };
 
@@ -491,6 +558,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         demoTimeRemaining,
         isAdmin,
         login,
+        verifyTwoFactorLogin,
+        resetPasswordWithBackup,
         sendRegistrationOtp,
         verifyRegistrationOtp,
         verifyExistingAccount,

@@ -120,6 +120,44 @@ public class User {
     @Column(name = "memberExpiresAt")
     private LocalDateTime memberExpiresAt;
 
+    @JsonIgnore
+    @Column(name = "smsSyncToken", unique = true)
+    private String smsSyncToken;
+
+    @Column(name = "smsAutoTrackEnabled")
+    @Builder.Default
+    private Boolean smsAutoTrackEnabled = false;
+
+    @Column(name = "twoFactorEnabled")
+    @Builder.Default
+    private Boolean twoFactorEnabled = false;
+
+    @JsonIgnore
+    @Column(name = "twoFactorSecret")
+    private String twoFactorSecret;
+
+    @JsonIgnore
+    @Column(name = "twoFactorPendingSecret")
+    private String twoFactorPendingSecret;
+
+    @JsonIgnore
+    @Column(name = "twoFactorBackupCodesJson", columnDefinition = "TEXT")
+    private String twoFactorBackupCodesJson;
+
+    @Column(name = "twoFactorEnabledAt")
+    private LocalDateTime twoFactorEnabledAt;
+
+    @Column(name = "failedLoginAttempts")
+    @Builder.Default
+    private Integer failedLoginAttempts = 0;
+
+    @Column(name = "loginCooldownUntil")
+    private LocalDateTime loginCooldownUntil;
+
+    @Column(name = "tokenVersion")
+    @Builder.Default
+    private Integer tokenVersion = 0;
+
     @CreationTimestamp
     @Column(name = "createdAt", updatable = false)
     private LocalDateTime createdAt;

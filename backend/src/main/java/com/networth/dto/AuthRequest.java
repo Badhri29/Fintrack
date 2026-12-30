@@ -17,6 +17,10 @@ public class AuthRequest {
     private String otp;
     private String purpose;
     private String loginPortal;
+    private String totpCode;
+    private String backupCode;
+    private String newPassword;
+    private String twoFactorToken;
 
     public String getEffectiveEmail() {
         if (email != null && !email.trim().isEmpty()) {

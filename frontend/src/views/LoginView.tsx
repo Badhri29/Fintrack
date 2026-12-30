@@ -32,6 +32,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const isLight = effectiveTheme === 'light';
   const {
     login,
+    verifyTwoFactorLogin,
+    resetPasswordWithBackup,
     logout,
     sendRegistrationOtp,
     verifyRegistrationOtp,
@@ -56,8 +58,17 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [otp, setOtp] = useState<string>('');
 
-  // Step states for registration OTP
-  const [step, setStep] = useState<'form' | 'otp_register' | 'otp_existing'>('form');
+  // Step states for registration OTP, 2FA challenge, and backup-code password reset
+  const [step, setStep] = useState<'form' | 'otp_register' | 'otp_existing' | '2fa_challenge' | 'forgot_backup'>('form');
+  const [twoFactorToken, setTwoFactorToken] = useState<string>('');
+  const [twoFactorEmail, setTwoFactorEmail] = useState<string>('');
+  const [twoFactorMode, setTwoFactorMode] = useState<'totp' | 'backup'>('totp');
+  const [totpCode, setTotpCode] = useState<string>('');
+  const [backupCodeInput, setBackupCodeInput] = useState<string>('');
+  const [resetEmail, setResetEmail] = useState<string>('');
+  const [resetBackupCode, setResetBackupCode] = useState<string>('');
+  const [resetNewPass, setResetNewPass] = useState<string>('');
+  const [resetConfirmPass, setResetConfirmPass] = useState<string>('');
 
   // Feedback states
   const [loading, setLoading] = useState<boolean>(false);
@@ -274,6 +285,20 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           message: result.message || `Your account access has been restricted: ${lockDescription}`
         });
         setError(`⚠️ ACCOUNT ACCESS RESTRICTED: ${lockDescription}`);
+        setLoading(false);
+        return;
+      }
+
+      // Two-Step Authentication (2FA) challenge check
+      if (result.requiresTwoFactor && result.twoFactorToken) {
+        setTwoFactorToken(result.twoFactorToken);
+        setTwoFactorEmail(result.identifier || effectiveEmail);
+        setTwoFactorMode('totp');
+        setTotpCode('');
+        setBackupCodeInput('');
+        setInfoMessage(result.message || 'Enter the 6-digit code from your Authenticator app.');
+        setStep('2fa_challenge');
+        setTimer(300);
         setLoading(false);
         return;
       }
@@ -1083,7 +1108,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           )}
 
           {/* STEP: OTP Verification */}
-          {step !== 'form' ? (
+          {(step === 'otp_register' || step === 'otp_existing') ? (
             <form onSubmit={handleOtpSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
               <div
                 style={{
@@ -1179,6 +1204,292 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                 style={{ background: 'none', border: 'none', color: '#94A3B8', fontSize: 13, cursor: 'pointer' }}
               >
                 Back to details
+              </button>
+            </form>
+          ) : step === '2fa_challenge' ? (
+            /* STEP: Google / Microsoft Authenticator 2FA Challenge */
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setError(null);
+                setLoading(true);
+                try {
+                  const res = await verifyTwoFactorLogin({
+                    twoFactorToken,
+                    totpCode: twoFactorMode === 'totp' ? totpCode.trim() : undefined,
+                    backupCode: twoFactorMode === 'backup' ? backupCodeInput.trim() : undefined
+                  });
+                  if (res.success) {
+                    onLoginSuccess();
+                  } else {
+                    setError(res.message || 'Invalid verification code.');
+                  }
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+            >
+              <div style={{
+                padding: '12px 14px',
+                borderRadius: 12,
+                background: 'rgba(99, 102, 241, 0.12)',
+                border: '1px solid rgba(99, 102, 241, 0.35)',
+                color: '#A5B4FC',
+                fontSize: 12.5,
+                lineHeight: 1.5
+              }}>
+                <div style={{ fontWeight: 700, color: '#FFF', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <ShieldCheck size={16} color="#818CF8" /> Two-Step Verification
+                </div>
+                Signing in as <strong>{twoFactorEmail}</strong>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => { setTwoFactorMode('totp'); setError(null); }}
+                  style={{
+                    flex: 1,
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    border: twoFactorMode === 'totp' ? '1.5px solid #6366F1' : '1px solid #1E2638',
+                    background: twoFactorMode === 'totp' ? 'rgba(99, 102, 241, 0.18)' : '#090C13',
+                    color: '#FFF',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Authenticator App
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setTwoFactorMode('backup'); setError(null); }}
+                  style={{
+                    flex: 1,
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    border: twoFactorMode === 'backup' ? '1.5px solid #6366F1' : '1px solid #1E2638',
+                    background: twoFactorMode === 'backup' ? 'rgba(99, 102, 241, 0.18)' : '#090C13',
+                    color: '#FFF',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Backup Code
+                </button>
+              </div>
+
+              {twoFactorMode === 'totp' ? (
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8', display: 'block', marginBottom: 6 }}>
+                    6-Digit Google / Microsoft Authenticator Code
+                  </label>
+                  <input
+                    className="auth-input"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="000000"
+                    value={totpCode}
+                    onChange={e => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    required
+                    autoFocus
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '14px',
+                      borderRadius: 10,
+                      border: '1px solid #1E2638',
+                      background: '#090C13',
+                      color: '#FFF',
+                      fontSize: 22,
+                      letterSpacing: '0.35em',
+                      textAlign: 'center',
+                      fontWeight: 700,
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8', display: 'block', marginBottom: 6 }}>
+                    Single-Use Backup Recovery Code
+                  </label>
+                  <input
+                    className="auth-input"
+                    type="text"
+                    placeholder="XXXX-XXXX"
+                    value={backupCodeInput}
+                    onChange={e => setBackupCodeInput(e.target.value.toUpperCase())}
+                    required
+                    autoFocus
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '14px',
+                      borderRadius: 10,
+                      border: '1px solid #1E2638',
+                      background: '#090C13',
+                      color: '#FFF',
+                      fontSize: 18,
+                      letterSpacing: '0.18em',
+                      textAlign: 'center',
+                      fontWeight: 700,
+                      outline: 'none'
+                    }}
+                  />
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  width: '100%',
+                  padding: '14px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #6366F1 0%, #3B82F6 100%)',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
+                  fontSize: 14,
+                  cursor: 'pointer'
+                }}
+              >
+                {loading ? 'Verifying...' : 'Verify & Sign In'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => { setStep('form'); setError(null); setInfoMessage(null); }}
+                style={{ background: 'none', border: 'none', color: '#94A3B8', fontSize: 13, cursor: 'pointer' }}
+              >
+                Back to Sign In
+              </button>
+            </form>
+          ) : step === 'forgot_backup' ? (
+            /* STEP: Forgot Password Reset using Backup Code */
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setError(null);
+                setInfoMessage(null);
+                if (resetNewPass !== resetConfirmPass) {
+                  setError('New passwords do not match.');
+                  return;
+                }
+                setLoading(true);
+                try {
+                  const res = await resetPasswordWithBackup({
+                    email: resetEmail,
+                    backupCode: resetBackupCode,
+                    newPassword: resetNewPass
+                  });
+                  setInfoMessage(res.message || 'Password reset successfully! Please sign in.');
+                  setResetBackupCode('');
+                  setResetNewPass('');
+                  setResetConfirmPass('');
+                  setStep('form');
+                } catch (err: any) {
+                  setError(err.message || 'Failed to reset password.');
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+            >
+              <div style={{
+                padding: '10px 14px',
+                borderRadius: 10,
+                background: 'rgba(245, 158, 11, 0.12)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                color: '#FCD34D',
+                fontSize: 12.5,
+                lineHeight: 1.45
+              }}>
+                <strong>Recover Account with Backup Code</strong><br />
+                Enter your registered email, one unused Backup Code, and a strong new password (8+ chars with upper, lower, number &amp; special char).
+              </div>
+
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8', display: 'block', marginBottom: 6 }}>Email</label>
+                <input
+                  className="auth-input"
+                  type="email"
+                  required
+                  placeholder="Enter your email"
+                  value={resetEmail}
+                  onChange={e => setResetEmail(e.target.value)}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '12px 14px', borderRadius: 10, border: '1px solid #1E2638', background: '#090C13', color: '#FFF', fontSize: 14, outline: 'none' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8', display: 'block', marginBottom: 6 }}>Backup Recovery Code</label>
+                <input
+                  className="auth-input"
+                  type="text"
+                  required
+                  placeholder="XXXX-XXXX"
+                  value={resetBackupCode}
+                  onChange={e => setResetBackupCode(e.target.value.toUpperCase())}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '12px 14px', borderRadius: 10, border: '1px solid #1E2638', background: '#090C13', color: '#FFF', fontSize: 15, letterSpacing: '0.14em', fontWeight: 700, outline: 'none' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8', display: 'block', marginBottom: 6 }}>New Strong Password</label>
+                <input
+                  className="auth-input"
+                  type="password"
+                  required
+                  placeholder="Min 8 chars, Aa1@"
+                  value={resetNewPass}
+                  onChange={e => setResetNewPass(e.target.value)}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '12px 14px', borderRadius: 10, border: '1px solid #1E2638', background: '#090C13', color: '#FFF', fontSize: 14, outline: 'none' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8', display: 'block', marginBottom: 6 }}>Confirm New Password</label>
+                <input
+                  className="auth-input"
+                  type="password"
+                  required
+                  placeholder="Re-type new password"
+                  value={resetConfirmPass}
+                  onChange={e => setResetConfirmPass(e.target.value)}
+                  style={{ width: '100%', boxSizing: 'border-box', padding: '12px 14px', borderRadius: 10, border: '1px solid #1E2638', background: '#090C13', color: '#FFF', fontSize: 14, outline: 'none' }}
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                style={{
+                  width: '100%',
+                  padding: '13px',
+                  borderRadius: 10,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #F59E0B 0%, #D97706 100%)',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
+                  fontSize: 14,
+                  cursor: 'pointer'
+                }}
+              >
+                {loading ? 'Resetting...' : 'Reset Password & Sign Out Old Sessions'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => { setStep('form'); setError(null); }}
+                style={{ background: 'none', border: 'none', color: '#94A3B8', fontSize: 13, cursor: 'pointer' }}
+              >
+                Back to Sign In
               </button>
             </form>
           ) : (
@@ -1302,6 +1613,30 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
+                {authMode === 'signin' && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetEmail(activeTab === 'user' ? email : adminEmail);
+                        setError(null);
+                        setInfoMessage(null);
+                        setStep('forgot_backup');
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        color: '#818CF8',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Forgot password? Reset with Backup Code
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Primary Action Button */}

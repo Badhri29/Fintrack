@@ -30,11 +30,18 @@ public class SecurityConfig {
         http
             .csrf(AbstractHttpConfigurer::disable)
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .headers(headers -> headers
+                .frameOptions(frame -> frame.deny())
+                .contentTypeOptions(org.springframework.security.config.Customizer.withDefaults())
+                .referrerPolicy(ref -> ref.policy(
+                    org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN
+                ))
+            )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/system/maintenance", "/api/system/inactivity-timeout", "/api/subscription-plans", "/api/system/public-defaults", "/api/public/**").permitAll()
-                .requestMatchers("/api/auth/me", "/api/auth/change-password", "/api/auth/change-temp-password").authenticated()
+                .requestMatchers("/api/auth/me", "/api/auth/change-password", "/api/auth/change-temp-password", "/api/auth/security-status", "/api/auth/2fa/**", "/api/auth/revoke-all-sessions").authenticated()
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/error", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                 .requestMatchers("/api/**").authenticated()

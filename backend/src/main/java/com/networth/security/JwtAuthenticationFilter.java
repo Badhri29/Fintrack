@@ -49,16 +49,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
 
-        if (token != null && jwtUtil.validateToken(token)) {
+        if (token != null && jwtUtil.validateToken(token) && !jwtUtil.isTwoFactorPendingToken(token)) {
             Long userId = jwtUtil.extractUserId(token);
             if (userId != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 Optional<User> userOpt = userRepository.findById(userId);
                 if (userOpt.isPresent()) {
-                    UserPrincipal principal = new UserPrincipal(userOpt.get());
-                    UsernamePasswordAuthenticationToken auth =
-                            new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
-                    auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(auth);
+                    User user = userOpt.get();
+                    Integer claimTv = jwtUtil.extractTokenVersion(token);
+                    int currentTv = user.getTokenVersion() != null ? user.getTokenVersion() : 0;
+                    if (claimTv == null || claimTv == currentTv) {
+                        UserPrincipal principal = new UserPrincipal(user);
+                        UsernamePasswordAuthenticationToken auth =
+                                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());
+                        auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                        SecurityContextHolder.getContext().setAuthentication(auth);
+                    }
                 }
             }
         }

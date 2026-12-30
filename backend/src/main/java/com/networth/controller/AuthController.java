@@ -72,6 +72,9 @@ public class AuthController {
     @Autowired
     private com.networth.repository.SubscriptionPlanRepository subscriptionPlanRepository;
 
+    @Autowired
+    private com.networth.service.TotpService totpService;
+
     /**
      * Step 1 of Registration: Send OTP to Email after strict domain and disposable checks.
      */
@@ -314,19 +317,52 @@ public class AuthController {
                             .build());
         }
 
+        // Brute-force cooldown check
+        if (user.getLoginCooldownUntil() != null) {
+            if (LocalDateTime.now().isBefore(user.getLoginCooldownUntil())) {
+                long secsLeft = Math.max(1, java.time.temporal.ChronoUnit.SECONDS.between(LocalDateTime.now(), user.getLoginCooldownUntil()));
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                        .body(AuthResponse.builder()
+                                .success(false)
+                                .error("Too many failed attempts. Please wait " + secsLeft + " seconds before trying again, or reset your password using a Backup Code.")
+                                .build());
+            } else {
+                user.setFailedLoginAttempts(0);
+                user.setLoginCooldownUntil(null);
+            }
+        }
+
         // Check password
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            int fails = (user.getFailedLoginAttempts() != null ? user.getFailedLoginAttempts() : 0) + 1;
+            user.setFailedLoginAttempts(fails);
+            if (fails >= 5) {
+                user.setLoginCooldownUntil(LocalDateTime.now().plusMinutes(5));
+            }
+            userRepository.save(user);
+
             userActivityLogRepository.save(UserActivityLog.builder()
                     .userId(user.getId())
                     .userEmail(user.getEmail())
-                    .action("FAILED_LOGIN")
-                    .details("Failed login attempt (invalid password)")
+                    .action(fails >= 5 ? "LOGIN_COOLDOWN" : "FAILED_LOGIN")
+                    .details(fails >= 5 ? "5 failed login attempts — 5 minute cooldown activated" : "Failed login attempt (invalid password)")
                     .ipAddress(httpRequest.getRemoteAddr())
                     .userAgent(httpRequest.getHeader("User-Agent"))
                     .build());
 
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(AuthResponse.builder().success(false).error("Invalid email or password.").build());
+                    .body(AuthResponse.builder().success(false).error(
+                            fails >= 5
+                                    ? "Too many failed attempts. Login temporarily locked for 5 minutes."
+                                    : "Invalid email or password."
+                    ).build());
+        }
+
+        // Reset failed attempt counter on valid password
+        if ((user.getFailedLoginAttempts() != null && user.getFailedLoginAttempts() > 0) || user.getLoginCooldownUntil() != null) {
+            user.setFailedLoginAttempts(0);
+            user.setLoginCooldownUntil(null);
+            user = userRepository.save(user);
         }
 
         boolean isAdminUser = user.getRole() != null &&
@@ -385,6 +421,29 @@ public class AuthController {
                     .build());
         }
 
+        // Check if Two-Step Authentication (2FA) is enabled
+        if (Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
+            String pending2faToken = jwtUtil.generateTwoFactorPendingToken(user.getId(), user.getEmail());
+            return ResponseEntity.ok(AuthResponse.builder()
+                    .success(true)
+                    .requiresTwoFactor(true)
+                    .twoFactorToken(pending2faToken)
+                    .identifier(user.getEmail())
+                    .expiresInSeconds(300)
+                    .message("Enter the 6-digit code from your Google/Microsoft Authenticator app or a backup code.")
+                    .build());
+        }
+
+        return completeUserLogin(user, httpRequest, response, "LOGIN",
+                "Signed in successfully (" + (user.getRole() != null ? user.getRole() : "USER") + ")");
+    }
+
+    private ResponseEntity<AuthResponse> completeUserLogin(
+            User user,
+            HttpServletRequest httpRequest,
+            HttpServletResponse response,
+            String actionName,
+            String actionDetails) {
         // Update login stats
         user.setLastLoginAt(LocalDateTime.now());
         user.setLastActivityAt(LocalDateTime.now());
@@ -395,8 +454,8 @@ public class AuthController {
         userActivityLogRepository.save(UserActivityLog.builder()
                 .userId(user.getId())
                 .userEmail(user.getEmail())
-                .action("LOGIN")
-                .details("Signed in successfully (" + (user.getRole() != null ? user.getRole() : "USER") + ")")
+                .action(actionName)
+                .details(actionDetails)
                 .ipAddress(httpRequest.getRemoteAddr())
                 .userAgent(httpRequest.getHeader("User-Agent"))
                 .build());
@@ -429,7 +488,7 @@ public class AuthController {
             });
         }
 
-        String token = jwtUtil.generateToken(user.getId(), user.getEmail());
+        String token = jwtUtil.generateToken(user.getId(), user.getEmail(), user.getTokenVersion());
         setAuthCookie(response, token);
 
         User parent = null;
@@ -444,6 +503,170 @@ public class AuthController {
                 .isTemporaryPassword(isTempPwd)
                 .mustChangePassword(mustChangePwd)
                 .build());
+    }
+
+    /**
+     * Step 2 of Login when Two-Step Authentication (2FA) is enabled.
+     * Accepts either a 6-digit TOTP code (Google/Microsoft Authenticator) or a single-use Backup Code.
+     */
+    @PostMapping("/verify-2fa-login")
+    public ResponseEntity<AuthResponse> verifyTwoFactorLogin(
+            @RequestBody AuthRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse response) {
+        String pendingToken = request.getTwoFactorToken();
+        if (pendingToken == null || !jwtUtil.validateToken(pendingToken) || !jwtUtil.isTwoFactorPendingToken(pendingToken)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(AuthResponse.builder().success(false).error("2FA session expired. Please sign in again.").build());
+        }
+
+        Long userId = jwtUtil.extractUserId(pendingToken);
+        User user = userId != null ? userRepository.findById(userId).orElse(null) : null;
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(AuthResponse.builder().success(false).error("Account not found.").build());
+        }
+
+        if (user.getLoginCooldownUntil() != null && LocalDateTime.now().isBefore(user.getLoginCooldownUntil())) {
+            long secsLeft = Math.max(1, java.time.temporal.ChronoUnit.SECONDS.between(LocalDateTime.now(), user.getLoginCooldownUntil()));
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(AuthResponse.builder().success(false).error("Too many failed attempts. Wait " + secsLeft + "s before retrying.").build());
+        }
+
+        String totpCode = request.getTotpCode();
+        String backupCode = request.getBackupCode();
+
+        boolean verified = false;
+        boolean usedBackup = false;
+        if (totpCode != null && !totpCode.isBlank()) {
+            verified = totpService.verifyCode(user.getTwoFactorSecret(), totpCode);
+        } else if (backupCode != null && !backupCode.isBlank()) {
+            verified = totpService.consumeBackupCode(user, backupCode, passwordEncoder);
+            usedBackup = verified;
+        }
+
+        if (!verified) {
+            int fails = (user.getFailedLoginAttempts() != null ? user.getFailedLoginAttempts() : 0) + 1;
+            user.setFailedLoginAttempts(fails);
+            if (fails >= 5) {
+                user.setLoginCooldownUntil(LocalDateTime.now().plusMinutes(5));
+            }
+            userRepository.save(user);
+
+            userActivityLogRepository.save(UserActivityLog.builder()
+                    .userId(user.getId())
+                    .userEmail(user.getEmail())
+                    .action("FAILED_2FA")
+                    .details("Failed Two-Step verification attempt")
+                    .ipAddress(httpRequest.getRemoteAddr())
+                    .userAgent(httpRequest.getHeader("User-Agent"))
+                    .build());
+
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(AuthResponse.builder().success(false).error(
+                            fails >= 5
+                                    ? "Too many invalid codes. Locked for 5 minutes."
+                                    : "Invalid verification code. Please check your Authenticator app or backup code."
+                    ).build());
+        }
+
+        user.setFailedLoginAttempts(0);
+        user.setLoginCooldownUntil(null);
+
+        String action = usedBackup ? "BACKUP_CODE_USED" : "LOGIN";
+        String details = usedBackup
+                ? "Signed in using single-use Backup Recovery Code (" + totpService.countRemainingBackupCodes(user) + " remaining)"
+                : "Signed in with Two-Step Authentication (" + (user.getRole() != null ? user.getRole() : "USER") + ")";
+
+        return completeUserLogin(user, httpRequest, response, action, details);
+    }
+
+    /**
+     * Forgot Password recovery using a single-use Backup Code.
+     * Enforces strong password policy, consumes the backup code, and revokes all existing sessions.
+     */
+    @PostMapping("/reset-password-backup")
+    public ResponseEntity<?> resetPasswordWithBackupCode(
+            @RequestBody AuthRequest request,
+            HttpServletRequest httpRequest) {
+        String email = request.getEffectiveEmail();
+        String backupCode = request.getBackupCode();
+        String newPassword = request.getNewPassword() != null ? request.getNewPassword() : request.getPassword();
+
+        if (email == null || backupCode == null || backupCode.isBlank() || newPassword == null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Email, backup code, and new password are required."));
+        }
+
+        try {
+            totpService.validateStrongPassword(newPassword);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", e.getMessage()));
+        }
+
+        Optional<User> userOpt = userRepository.findByEmail(email.trim().toLowerCase());
+        if (userOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", "No account found for this email."));
+        }
+        User user = userOpt.get();
+
+        if (user.getLoginCooldownUntil() != null && LocalDateTime.now().isBefore(user.getLoginCooldownUntil())) {
+            long secsLeft = Math.max(1, java.time.temporal.ChronoUnit.SECONDS.between(LocalDateTime.now(), user.getLoginCooldownUntil()));
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of("success", false, "error", "Too many failed attempts. Please wait " + secsLeft + " seconds."));
+        }
+
+        if (!totpService.consumeBackupCode(user, backupCode, passwordEncoder)) {
+            int fails = (user.getFailedLoginAttempts() != null ? user.getFailedLoginAttempts() : 0) + 1;
+            user.setFailedLoginAttempts(fails);
+            if (fails >= 5) {
+                user.setLoginCooldownUntil(LocalDateTime.now().plusMinutes(5));
+            }
+            userRepository.save(user);
+
+            userActivityLogRepository.save(UserActivityLog.builder()
+                    .userId(user.getId())
+                    .userEmail(user.getEmail())
+                    .action("FAILED_BACKUP_RESET")
+                    .details("Invalid backup code entered during password reset")
+                    .ipAddress(httpRequest.getRemoteAddr())
+                    .userAgent(httpRequest.getHeader("User-Agent"))
+                    .build());
+
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("success", false, "error", "Invalid or already used backup code."));
+        }
+
+        user.setPassword(passwordEncoder.encode(newPassword));
+        user.setIsTemporaryPassword(false);
+        user.setTemporaryPasswordExpiresAt(null);
+        user.setMustChangePassword(false);
+        user.setFailedLoginAttempts(0);
+        user.setLoginCooldownUntil(null);
+        user.setTokenVersion((user.getTokenVersion() != null ? user.getTokenVersion() : 0) + 1);
+        userRepository.save(user);
+
+        int remaining = totpService.countRemainingBackupCodes(user);
+        userActivityLogRepository.save(UserActivityLog.builder()
+                .userId(user.getId())
+                .userEmail(user.getEmail())
+                .action("PASSWORD_RESET_VIA_BACKUP")
+                .details("Password reset using Backup Recovery Code (" + remaining + " codes remaining). All active sessions signed out.")
+                .ipAddress(httpRequest.getRemoteAddr())
+                .userAgent(httpRequest.getHeader("User-Agent"))
+                .build());
+
+        try {
+            Optional<UserNotificationSetting> notifOpt = userNotificationSettingRepository.findByUserId(user.getId());
+            if (notifOpt.isEmpty() || Boolean.TRUE.equals(notifOpt.get().getPwdResetMail())) {
+                emailService.sendPasswordResetEmail(user.getEmail(), user.getName());
+            }
+        } catch (Exception ignored) {}
+
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Password reset successfully! All previous sessions were signed out. You can now sign in with your new password.",
+                "backupCodesRemaining", remaining
+        ));
     }
 
     /**
@@ -649,7 +872,11 @@ public class AuthController {
     }
 
     @PostMapping("/change-password")
-    public ResponseEntity<?> changePassword(@AuthenticationPrincipal UserPrincipal principal, @RequestBody Map<String, String> body) {
+    public ResponseEntity<?> changePassword(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest httpRequest,
+            HttpServletResponse response) {
         if (principal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
         }
@@ -657,8 +884,14 @@ public class AuthController {
         String currentPassword = body.get("currentPassword");
         String newPassword = body.get("newPassword");
 
-        if (currentPassword == null || newPassword == null || newPassword.trim().length() < 6) {
-            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Valid current password and new password (min 6 chars) required."));
+        if (currentPassword == null || newPassword == null) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Current password and new password are required."));
+        }
+
+        try {
+            totpService.validateStrongPassword(newPassword);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", e.getMessage()));
         }
 
         User user = userRepository.findById(principal.getId()).orElse(null);
@@ -671,13 +904,19 @@ public class AuthController {
         }
 
         user.setPassword(passwordEncoder.encode(newPassword));
-        userRepository.save(user);
+        user.setTokenVersion((user.getTokenVersion() != null ? user.getTokenVersion() : 0) + 1);
+        user = userRepository.save(user);
+
+        String freshToken = jwtUtil.generateToken(user.getId(), user.getEmail(), user.getTokenVersion());
+        setAuthCookie(response, freshToken);
 
         userActivityLogRepository.save(UserActivityLog.builder()
                 .userId(user.getId())
                 .userEmail(user.getEmail())
                 .action("PASSWORD_RESET")
-                .details("Password changed by user")
+                .details("Password changed by user (other sessions signed out)")
+                .ipAddress(httpRequest.getRemoteAddr())
+                .userAgent(httpRequest.getHeader("User-Agent"))
                 .build());
 
         // Send confirmation email
@@ -686,7 +925,251 @@ public class AuthController {
             emailService.sendPasswordResetEmail(user.getEmail(), user.getName());
         }
 
-        return ResponseEntity.ok(Map.of("success", true, "message", "Password changed successfully."));
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Password changed successfully. Other sessions have been signed out.",
+                "token", freshToken
+        ));
+    }
+
+    @GetMapping("/security-status")
+    public ResponseEntity<?> getSecurityStatus(@AuthenticationPrincipal UserPrincipal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
+        }
+        User user = userRepository.findById(principal.getId()).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", "User not found."));
+        }
+
+        var logs = userActivityLogRepository.findByUserIdOrderByCreatedAtDesc(
+                user.getId(),
+                org.springframework.data.domain.PageRequest.of(0, 12)
+        );
+        java.util.List<Map<String, Object>> recentActivity = new java.util.ArrayList<>();
+        for (UserActivityLog log : logs) {
+            Map<String, Object> item = new java.util.LinkedHashMap<>();
+            item.put("id", log.getId());
+            item.put("action", log.getAction());
+            item.put("details", log.getDetails());
+            item.put("ipAddress", log.getIpAddress());
+            item.put("userAgent", log.getUserAgent());
+            item.put("createdAt", log.getCreatedAt());
+            recentActivity.add(item);
+        }
+
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("twoFactorEnabled", Boolean.TRUE.equals(user.getTwoFactorEnabled()));
+        data.put("twoFactorEnabledAt", user.getTwoFactorEnabledAt());
+        data.put("backupCodesRemaining", totpService.countRemainingBackupCodes(user));
+        data.put("isVerified", Boolean.TRUE.equals(user.getIsVerified()));
+        data.put("email", user.getEmail());
+        data.put("recentActivity", recentActivity);
+
+        return ResponseEntity.ok(Map.of("success", true, "data", data));
+    }
+
+    @PostMapping("/2fa/setup")
+    public ResponseEntity<?> setupTwoFactor(@AuthenticationPrincipal UserPrincipal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
+        }
+        User user = userRepository.findById(principal.getId()).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", "User not found."));
+        }
+
+        String secret = totpService.generateBase32Secret();
+        user.setTwoFactorPendingSecret(secret);
+        userRepository.save(user);
+
+        String otpAuthUri = totpService.buildOtpAuthUri(user.getEmail(), secret);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "data", Map.of(
+                        "secret", secret,
+                        "otpAuthUri", otpAuthUri
+                )
+        ));
+    }
+
+    @PostMapping("/2fa/enable")
+    public ResponseEntity<?> enableTwoFactor(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
+        }
+        User user = userRepository.findById(principal.getId()).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", "User not found."));
+        }
+
+        String code = body.get("totpCode");
+        String secret = user.getTwoFactorPendingSecret() != null && !user.getTwoFactorPendingSecret().isBlank()
+                ? user.getTwoFactorPendingSecret()
+                : user.getTwoFactorSecret();
+
+        if (secret == null || secret.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Please start 2FA setup first."));
+        }
+        if (!totpService.verifyCode(secret, code)) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Invalid 6-digit Authenticator code. Make sure your device time is synced."));
+        }
+
+        java.util.List<String> backupCodes = totpService.generateBackupCodes(8);
+        user.setTwoFactorSecret(secret);
+        user.setTwoFactorPendingSecret(null);
+        user.setTwoFactorEnabled(true);
+        user.setTwoFactorEnabledAt(LocalDateTime.now());
+        user.setTwoFactorBackupCodesJson(totpService.hashBackupCodes(backupCodes, passwordEncoder));
+        userRepository.save(user);
+
+        userActivityLogRepository.save(UserActivityLog.builder()
+                .userId(user.getId())
+                .userEmail(user.getEmail())
+                .action("2FA_ENABLED")
+                .details("Enabled Google/Microsoft Two-Step Authentication & generated 8 backup codes")
+                .ipAddress(httpRequest.getRemoteAddr())
+                .userAgent(httpRequest.getHeader("User-Agent"))
+                .build());
+
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Two-Step Authentication is now active! Save these 8 single-use backup codes safely.",
+                "data", Map.of(
+                        "backupCodes", backupCodes,
+                        "backupCodesRemaining", backupCodes.size()
+                )
+        ));
+    }
+
+    @PostMapping("/2fa/disable")
+    public ResponseEntity<?> disableTwoFactor(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
+        }
+        User user = userRepository.findById(principal.getId()).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", "User not found."));
+        }
+
+        String password = body.get("password");
+        if (password == null || !passwordEncoder.matches(password, user.getPassword())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Incorrect account password."));
+        }
+
+        if (Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
+            String totpCode = body.get("totpCode");
+            String backupCode = body.get("backupCode");
+            boolean ok = (totpCode != null && totpService.verifyCode(user.getTwoFactorSecret(), totpCode))
+                    || (backupCode != null && totpService.consumeBackupCode(user, backupCode, passwordEncoder));
+            if (!ok) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(Map.of("success", false, "error", "Enter a valid Authenticator code or Backup Code to disable 2FA."));
+            }
+        }
+
+        user.setTwoFactorEnabled(false);
+        user.setTwoFactorSecret(null);
+        user.setTwoFactorPendingSecret(null);
+        user.setTwoFactorBackupCodesJson(null);
+        user.setTwoFactorEnabledAt(null);
+        userRepository.save(user);
+
+        userActivityLogRepository.save(UserActivityLog.builder()
+                .userId(user.getId())
+                .userEmail(user.getEmail())
+                .action("2FA_DISABLED")
+                .details("Disabled Two-Step Authentication")
+                .ipAddress(httpRequest.getRemoteAddr())
+                .userAgent(httpRequest.getHeader("User-Agent"))
+                .build());
+
+        return ResponseEntity.ok(Map.of("success", true, "message", "Two-Step Authentication disabled."));
+    }
+
+    @PostMapping("/2fa/regenerate-backup-codes")
+    public ResponseEntity<?> regenerateBackupCodes(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestBody Map<String, String> body,
+            HttpServletRequest httpRequest) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
+        }
+        User user = userRepository.findById(principal.getId()).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", "User not found."));
+        }
+        if (!Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Enable Two-Step Authentication first."));
+        }
+
+        String password = body.get("password");
+        if (password == null || !passwordEncoder.matches(password, user.getPassword())) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Incorrect account password."));
+        }
+
+        java.util.List<String> backupCodes = totpService.generateBackupCodes(8);
+        user.setTwoFactorBackupCodesJson(totpService.hashBackupCodes(backupCodes, passwordEncoder));
+        userRepository.save(user);
+
+        userActivityLogRepository.save(UserActivityLog.builder()
+                .userId(user.getId())
+                .userEmail(user.getEmail())
+                .action("BACKUP_CODES_REGENERATED")
+                .details("Generated 8 new single-use Backup Recovery Codes (old codes invalidated)")
+                .ipAddress(httpRequest.getRemoteAddr())
+                .userAgent(httpRequest.getHeader("User-Agent"))
+                .build());
+
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "8 new backup codes generated. Previous backup codes are now invalid.",
+                "data", Map.of(
+                        "backupCodes", backupCodes,
+                        "backupCodesRemaining", backupCodes.size()
+                )
+        ));
+    }
+
+    @PostMapping("/revoke-all-sessions")
+    public ResponseEntity<?> revokeAllSessions(
+            @AuthenticationPrincipal UserPrincipal principal,
+            HttpServletRequest httpRequest,
+            HttpServletResponse response) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("success", false, "error", "Unauthorized"));
+        }
+        User user = userRepository.findById(principal.getId()).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("success", false, "error", "User not found."));
+        }
+
+        user.setTokenVersion((user.getTokenVersion() != null ? user.getTokenVersion() : 0) + 1);
+        user = userRepository.save(user);
+
+        String freshToken = jwtUtil.generateToken(user.getId(), user.getEmail(), user.getTokenVersion());
+        setAuthCookie(response, freshToken);
+
+        userActivityLogRepository.save(UserActivityLog.builder()
+                .userId(user.getId())
+                .userEmail(user.getEmail())
+                .action("SESSIONS_REVOKED")
+                .details("Signed out all other active devices & browsers")
+                .ipAddress(httpRequest.getRemoteAddr())
+                .userAgent(httpRequest.getHeader("User-Agent"))
+                .build());
+
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "All other devices and browser sessions have been signed out.",
+                "token", freshToken
+        ));
     }
 
     @PostMapping("/change-temp-password")

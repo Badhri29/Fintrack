@@ -47,6 +47,7 @@ public class UserDto {
     private Boolean isMember;
     private String memberId;
     private LocalDateTime memberExpiresAt;
+    private Boolean twoFactorEnabled;
 
     public static UserDto fromEntity(User user) {
         return fromEntity(user, null);
@@ -108,6 +109,7 @@ public class UserDto {
                 .mustChangePassword(user.getMustChangePassword() != null ? user.getMustChangePassword() : false)
                 .isTemporaryPassword(user.getIsTemporaryPassword() != null ? user.getIsTemporaryPassword() : false)
                 .temporaryPasswordExpiresAt(user.getTemporaryPasswordExpiresAt())
+                .twoFactorEnabled(Boolean.TRUE.equals(user.getTwoFactorEnabled()))
                 .build();
     }
 }

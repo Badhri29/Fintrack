@@ -35,4 +35,10 @@ public class AuthResponse {
     // Temporary password & mandatory reset
     private Boolean mustChangePassword;
     private Boolean isTemporaryPassword;
+
+    // Two-Factor Authentication (2FA)
+    private Boolean requiresTwoFactor;
+    private String twoFactorToken;
+    private Boolean twoFactorEnabled;
+    private Integer backupCodesRemaining;
 }
