@@ -341,9 +341,25 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   const transactionsSectionRef = useRef<HTMLElement>(null);
   const [activeSection, setActiveSection] = useState<'budget' | 'transactions'>('transactions');
 
-  // Transactions ledger state
-  const [rawTransactions, setRawTransactions] = useState<any[]>([]);
-  const [loadingTransactions, setLoadingTransactions] = useState<boolean>(true);
+  // Stale-while-revalidate instant cache keys for fast transactions rendering
+  const txCacheKey = `fintrack_cached_transactions_${user?.email || 'guest'}`;
+  const catCacheKey = `fintrack_cached_categories_${user?.email || 'guest'}`;
+  const subCacheKey = `fintrack_cached_subcategories_${user?.email || 'guest'}`;
+
+  const readCachedList = (key: string): any[] => {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  };
+
+  // Transactions ledger state (instant render from cache while fresh data syncs in background)
+  const [rawTransactions, setRawTransactions] = useState<any[]>(() => readCachedList(txCacheKey));
+  const [loadingTransactions, setLoadingTransactions] = useState<boolean>(() => readCachedList(txCacheKey).length === 0);
   const [filterType, setFilterType] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('All Categories');
   const [searchQuery, setSearchQuery] = useState<string>(globalSearchQuery || '');
@@ -367,8 +383,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   const [pageSize, setPageSize] = useState<number>(10);
 
   // Categories API state
-  const [apiCategories, setApiCategories] = useState<ApiCategory[]>([]);
-  const [apiSubcategories, setApiSubcategories] = useState<ApiSubcategory[]>([]);
+  const [apiCategories, setApiCategories] = useState<ApiCategory[]>(() => readCachedList(catCacheKey));
+  const [apiSubcategories, setApiSubcategories] = useState<ApiSubcategory[]>(() => readCachedList(subCacheKey));
 
   // Budget spreadsheet state
   const [sections, setSections] = useState<Record<Section, Category[]>>({
@@ -964,44 +980,88 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
     };
   }, [user?.email]);
 
+  useEffect(() => {
+    const cachedTxs = readCachedList(txCacheKey);
+    const cachedCats = readCachedList(catCacheKey);
+    const cachedSubs = readCachedList(subCacheKey);
+    setRawTransactions(cachedTxs);
+    setApiCategories(cachedCats);
+    setApiSubcategories(cachedSubs);
+    setLoadingTransactions(cachedTxs.length === 0);
+    latestDataRef.current = { txs: cachedTxs, cats: cachedCats, subcats: cachedSubs };
+  }, [txCacheKey, catCacheKey, subCacheKey]);
+
   const isFetchingDataRef = useRef<boolean>(false);
+  const latestDataRef = useRef<{ txs: any[]; cats: ApiCategory[]; subcats: ApiSubcategory[] }>({
+    txs: rawTransactions,
+    cats: apiCategories,
+    subcats: apiSubcategories
+  });
+
+  useEffect(() => {
+    latestDataRef.current = { txs: rawTransactions, cats: apiCategories, subcats: apiSubcategories };
+  }, [rawTransactions, apiCategories, apiSubcategories]);
+
   const loadAllData = async (force: boolean = false) => {
     if (isFetchingDataRef.current && !force) return;
     isFetchingDataRef.current = true;
-    if (rawTransactions.length === 0) {
+    if (latestDataRef.current.txs.length === 0) {
       setLoadingTransactions(true);
     }
+
+    const extractArray = (res: any) =>
+      res?.data?.success && Array.isArray(res.data.data)
+        ? res.data.data
+        : (Array.isArray(res?.data) ? res.data : null);
+
     try {
-      const [transactionsResult, categoriesResult, subcategoriesResult] = await Promise.all([
-        api.get('/transactions').catch((err) => {
+      // Progressive non-blocking fetches: transactions render as soon as /transactions resolves
+      // without waiting for /categories or /subcategories.
+      const txPromise = api.get('/transactions')
+        .then((res) => {
+          const txs = extractArray(res);
+          if (txs) {
+            latestDataRef.current.txs = txs;
+            setRawTransactions(txs);
+            setSections(makeSections(txs, latestDataRef.current.cats, latestDataRef.current.subcats));
+            try { localStorage.setItem(txCacheKey, JSON.stringify(txs)); } catch {}
+          }
+        })
+        .catch((err) => {
           console.debug('Transactions fetch notice:', err?.message);
-          return { data: { data: [] } };
-        }),
+        })
+        .finally(() => {
+          setLoadingTransactions(false);
+        });
+
+      const catSubPromise = Promise.all([
         api.get('/categories').catch((err) => {
           console.debug('Categories fetch notice:', err?.message);
-          return { data: { data: [] } };
+          return null;
         }),
         api.get('/subcategories').catch((err) => {
           console.debug('Subcategories fetch notice:', err?.message);
-          return { data: { data: [] } };
+          return null;
         }),
-      ]);
+      ]).then(([categoriesResult, subcategoriesResult]) => {
+        const cats = extractArray(categoriesResult);
+        const subcats = extractArray(subcategoriesResult);
+        if (cats) {
+          latestDataRef.current.cats = cats;
+          setApiCategories(cats);
+          try { localStorage.setItem(catCacheKey, JSON.stringify(cats)); } catch {}
+        }
+        if (subcats) {
+          latestDataRef.current.subcats = subcats;
+          setApiSubcategories(subcats);
+          try { localStorage.setItem(subCacheKey, JSON.stringify(subcats)); } catch {}
+        }
+        if (cats || subcats) {
+          setSections(makeSections(latestDataRef.current.txs, latestDataRef.current.cats, latestDataRef.current.subcats));
+        }
+      });
 
-      const txs = transactionsResult.data?.success && Array.isArray(transactionsResult.data.data)
-        ? transactionsResult.data.data
-        : (Array.isArray(transactionsResult.data) ? transactionsResult.data : []);
-      const cats = categoriesResult.data?.success && Array.isArray(categoriesResult.data.data)
-        ? categoriesResult.data.data
-        : (Array.isArray(categoriesResult.data) ? categoriesResult.data : []);
-      const subcats = subcategoriesResult.data?.success && Array.isArray(subcategoriesResult.data.data)
-        ? subcategoriesResult.data.data
-        : (Array.isArray(subcategoriesResult.data) ? subcategoriesResult.data : []);
-
-      setRawTransactions(txs);
-      setApiCategories(cats);
-      setApiSubcategories(subcats);
-
-      setSections(makeSections(txs, cats, subcats));
+      await Promise.all([txPromise, catSubPromise]);
     } catch (err) {
       console.error('Data load notice:', err);
     } finally {

@@ -205,6 +205,11 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onTabChange, onOpenPr
       // Fetch all transactions first to accurately calculate dues
       const res = await api.get('/transactions');
       const allTx: any[] = (res.data && res.data.success && Array.isArray(res.data.data)) ? res.data.data : [];
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        try {
+          localStorage.setItem(`fintrack_cached_transactions_${user?.email || 'guest'}`, JSON.stringify(allTx));
+        } catch {}
+      }
 
       const dueAlerts: NotificationItem[] = [];
       const now = new Date();
