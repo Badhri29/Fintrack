@@ -280,7 +280,7 @@ export const CashflowView: React.FC = () => {
     () => accounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0),
     [accounts]
   );
-  const cashInHand = useMemo(() => Number(cashWallet?.balance) || 0, [cashWallet]);
+  const cashInHand = useMemo(() => (cashWallet?.isFrozen ? 0 : (Number(cashWallet?.balance) || 0)), [cashWallet]);
   const liveLiquidBalance = Math.round((totalBankBalance + cashInHand) * 100) / 100;
   const effectiveOpeningBalance = openingOverride !== null ? openingOverride : liveLiquidBalance;
 

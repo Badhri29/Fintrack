@@ -518,7 +518,7 @@ export const AiChatWidget: React.FC = () => {
       last4: a.accountNumberLast4,
       balance: Math.round((Number(a.balance) || 0) * 100) / 100
     }));
-    const cashInHand = Math.round((Number(bankAccountService.getCashBalance(user?.email)?.balance) || 0) * 100) / 100;
+    const cashInHand = Math.round(bankAccountService.getActiveCashBalance(user?.email) * 100) / 100;
     const totalBankBalance = Math.round(bankAccounts.reduce((s, a) => s + a.balance, 0) * 100) / 100;
     const totalLiquidFunds = Math.round((totalBankBalance + cashInHand) * 100) / 100;
 

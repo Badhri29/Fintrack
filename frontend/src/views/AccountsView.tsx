@@ -124,9 +124,23 @@ export const AccountsView: React.FC = () => {
 
   // Aggregate Calculations
   const activeAccounts = accounts.filter(acc => !acc.isFrozen);
+  const isCashFrozen = Boolean(cashWallet.isFrozen);
   const totalBankBalance = activeAccounts.reduce((sum, acc) => sum + (acc.balance || 0), 0);
-  const totalLiquidBalance = totalBankBalance + (cashWallet.balance || 0);
+  const totalLiquidBalance = totalBankBalance + (isCashFrozen ? 0 : (cashWallet.balance || 0));
   const totalDebitCards = activeAccounts.reduce((sum, acc) => sum + (acc.debitCards?.length || (acc.hasDebitCard ? 1 : 0)), 0);
+
+  const handleToggleFreezeCash = () => {
+    if (isViewOnly) return;
+    const updated = bankAccountService.toggleFreezeCash(user?.email);
+    setCashWallet(updated);
+    showToast({
+      title: updated.isFrozen ? 'Cash in Hand Frozen' : 'Cash in Hand Unfrozen',
+      message: updated.isFrozen
+        ? 'Cash in Hand is frozen and excluded from all totals & transactions.'
+        : 'Cash in Hand is active again.',
+      type: updated.isFrozen ? 'warning' : 'success'
+    });
+  };
 
   const handleToggleFreezeAccount = (acc: BankAccountModel) => {
     if (isViewOnly) return;
@@ -492,47 +506,100 @@ export const AccountsView: React.FC = () => {
         </div>
 
         {/* Cash in Hand / Wallet */}
-        <div className="kpi-card" style={{ padding: 20, borderRadius: 16, background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              Cash in Hand (Wallet)
-            </span>
+        <div
+          className="kpi-card"
+          style={{
+            padding: 20,
+            borderRadius: 16,
+            background: 'var(--bg-card)',
+            border: isCashFrozen ? '1px solid rgba(56, 189, 248, 0.45)' : '1px solid var(--border-color)',
+            opacity: isCashFrozen ? 0.8 : 1
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                Cash in Hand (Wallet)
+              </span>
+              {isCashFrozen && (
+                <span
+                  style={{
+                    fontSize: 9.5,
+                    fontWeight: 800,
+                    padding: '1.5px 6px',
+                    borderRadius: 999,
+                    background: 'rgba(56, 189, 248, 0.16)',
+                    color: '#38BDF8',
+                    border: '1px solid rgba(56, 189, 248, 0.35)'
+                  }}
+                >
+                  FROZEN
+                </span>
+              )}
+            </div>
             {!isViewOnly ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setCashInputValue(String(cashWallet.balance || 0));
-                  setCashNotes(cashWallet.notes || '');
-                  setCashRecordTransaction(true);
-                  setIsCashModalOpen(true);
-                }}
-                title="Update Cash Balance"
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 8,
-                  background: 'rgba(16, 185, 129, 0.15)',
-                  color: '#34D399',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  border: '1px solid rgba(16, 185, 129, 0.3)',
-                  cursor: 'pointer'
-                }}
-              >
-                <RefreshCw size={14} />
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={handleToggleFreezeCash}
+                  title={isCashFrozen ? 'Unfreeze Cash in Hand' : 'Freeze Cash in Hand'}
+                  style={{
+                    height: 32,
+                    padding: '0 8px',
+                    borderRadius: 8,
+                    background: isCashFrozen ? 'rgba(56, 189, 248, 0.18)' : 'rgba(255, 255, 255, 0.05)',
+                    color: isCashFrozen ? '#38BDF8' : 'var(--text-secondary)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                    border: isCashFrozen ? '1px solid rgba(56, 189, 248, 0.45)' : '1px solid var(--border-color)',
+                    cursor: 'pointer',
+                    fontSize: 11,
+                    fontWeight: 700
+                  }}
+                >
+                  <Snowflake size={13} />
+                  <span>{isCashFrozen ? 'Unfreeze' : 'Freeze'}</span>
+                </button>
+                {!isCashFrozen && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCashInputValue(String(cashWallet.balance || 0));
+                      setCashNotes(cashWallet.notes || '');
+                      setCashRecordTransaction(true);
+                      setIsCashModalOpen(true);
+                    }}
+                    title="Update Cash Balance"
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 8,
+                      background: 'rgba(16, 185, 129, 0.15)',
+                      color: '#34D399',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      border: '1px solid rgba(16, 185, 129, 0.3)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <RefreshCw size={14} />
+                  </button>
+                )}
+              </div>
             ) : (
               <div style={{ width: 32, height: 32, borderRadius: 8, background: 'rgba(16, 185, 129, 0.15)', color: '#34D399', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Wallet size={16} />
               </div>
             )}
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#10B981' }}>
-            {currencyService.format(cashWallet.balance || 0)}
+          <div style={{ fontSize: 24, fontWeight: 800, color: isCashFrozen ? '#38BDF8' : '#10B981' }}>
+            {isCashFrozen ? 'Hidden' : currencyService.format(cashWallet.balance || 0)}
           </div>
           <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 6, display: 'block' }}>
-            Updated: {cashWallet.lastUpdated ? new Date(cashWallet.lastUpdated).toLocaleDateString() : 'Active'}
+            {isCashFrozen ? 'Excluded from totals & transactions' : `Updated: ${cashWallet.lastUpdated ? new Date(cashWallet.lastUpdated).toLocaleDateString() : 'Active'}`}
           </span>
         </div>
 

@@ -39,6 +39,7 @@ export interface CashWalletModel {
   balance: number;
   lastUpdated: string;
   notes?: string;
+  isFrozen?: boolean;
 }
 
 const DEFAULT_ACCOUNTS: BankAccountModel[] = [
@@ -335,8 +336,9 @@ export const bankAccountService = {
     const isIncome = type === 'income';
     const delta = isIncome ? (revert ? -rawAmt : rawAmt) : (revert ? rawAmt : -rawAmt);
 
-    // 1. Cash In Hand
+    // 1. Cash In Hand (never touch frozen cash wallet)
     if (mode === 'cash' || mode.includes('cash')) {
+      if (this.isCashFrozen(email)) return;
       const currentCash = this.getCashBalance(email);
       const newCashBalance = Math.max(0, (currentCash.balance || 0) + delta);
       this.updateCashBalance(
@@ -407,14 +409,52 @@ export const bankAccountService = {
   },
 
   // CASH IN HAND & WALLET MANAGEMENT
+  isCashFrozen(email?: string): boolean {
+    const userEmail = getActiveUserEmail(email);
+    try {
+      const flag = localStorage.getItem(`fintrack_cash_frozen_${userEmail}`);
+      if (flag !== null) return flag === 'true';
+    } catch {}
+    return Boolean(this.getCashBalance(userEmail)?.isFrozen);
+  },
+
+  getActiveCashBalance(email?: string): number {
+    if (this.isCashFrozen(email)) return 0;
+    return Number(this.getCashBalance(email)?.balance) || 0;
+  },
+
+  toggleFreezeCash(email?: string): CashWalletModel {
+    const userEmail = getActiveUserEmail(email);
+    const current = this.getCashBalance(userEmail);
+    const nextFrozen = !this.isCashFrozen(userEmail);
+    const model: CashWalletModel = {
+      ...current,
+      isFrozen: nextFrozen
+    };
+    try {
+      localStorage.setItem(`fintrack_cash_frozen_${userEmail}`, String(nextFrozen));
+      localStorage.setItem(getCashStorageKey(userEmail), JSON.stringify(model));
+      window.dispatchEvent(new CustomEvent('fintrack-cash-updated', { detail: model }));
+    } catch {}
+    return model;
+  },
+
   getCashBalance(email?: string): CashWalletModel {
     const userEmail = getActiveUserEmail(email);
+    const frozen = (() => {
+      try {
+        const flag = localStorage.getItem(`fintrack_cash_frozen_${userEmail}`);
+        return flag === 'true';
+      } catch {
+        return false;
+      }
+    })();
     try {
       const stored = localStorage.getItem(getCashStorageKey(userEmail));
       if (stored) {
         const parsed = JSON.parse(stored);
         if (typeof parsed.balance === 'number') {
-          return parsed;
+          return { ...parsed, isFrozen: frozen || Boolean(parsed.isFrozen) };
         }
       }
     } catch (err) {
@@ -422,9 +462,9 @@ export const bankAccountService = {
     }
 
     if (userEmail === 'demo@fintrack.io') {
-      return { balance: 15000, lastUpdated: new Date().toISOString(), notes: 'Demo Cash Reserve' };
+      return { balance: 15000, lastUpdated: new Date().toISOString(), notes: 'Demo Cash Reserve', isFrozen: frozen };
     }
-    return { balance: 0, lastUpdated: new Date().toISOString(), notes: 'Cash in Hand' };
+    return { balance: 0, lastUpdated: new Date().toISOString(), notes: 'Cash in Hand', isFrozen: frozen };
   },
 
   updateCashBalance(newBalance: number, notes?: string, email?: string): CashWalletModel {
@@ -432,7 +472,8 @@ export const bankAccountService = {
     const model: CashWalletModel = {
       balance: Math.max(0, Number(newBalance) || 0),
       lastUpdated: new Date().toISOString(),
-      notes: notes || 'Updated cash balance'
+      notes: notes || 'Updated cash balance',
+      isFrozen: this.isCashFrozen(userEmail)
     };
     try {
       localStorage.setItem(getCashStorageKey(userEmail), JSON.stringify(model));
@@ -454,12 +495,13 @@ export const bankAccountService = {
       const res = await api.get('/bank-accounts/cash-wallet');
       if (res.data?.success && res.data.data) {
         const d = res.data.data;
+        const userEmail = getActiveUserEmail(email);
         const model: CashWalletModel = {
           balance: d.balance || 0,
           lastUpdated: d.lastUpdated || new Date().toISOString(),
-          notes: d.notes || 'Cash in Hand'
+          notes: d.notes || 'Cash in Hand',
+          isFrozen: this.isCashFrozen(userEmail)
         };
-        const userEmail = getActiveUserEmail(email);
         localStorage.setItem(getCashStorageKey(userEmail), JSON.stringify(model));
         window.dispatchEvent(new CustomEvent('fintrack-cash-updated', { detail: model }));
         return model;
@@ -472,11 +514,12 @@ export const bankAccountService = {
 
   getPaymentModeOptions(email?: string): { value: string; label: string; group?: string }[] {
     const accounts = this.getActiveAccounts(email);
+    const cashFrozen = this.isCashFrozen(email);
     const options: { value: string; label: string; group?: string }[] = [
       { value: 'upi', label: 'UPI', group: 'Standard' },
       { value: 'credit', label: '💳 Credit Card', group: 'Standard' },
       { value: 'netbanking', label: '🌐 Net Banking / NEFT', group: 'Standard' },
-      { value: 'cash', label: '💵 Cash in Hand', group: 'Standard' }
+      ...(cashFrozen ? [] : [{ value: 'cash', label: '💵 Cash in Hand', group: 'Standard' }])
     ];
 
     if (accounts.length > 0) {
