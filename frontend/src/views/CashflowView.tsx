@@ -1214,7 +1214,7 @@ export const CashflowView: React.FC = () => {
         </div>
 
         {/* Right Controls: Month Switcher & Add Entry */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', flexWrap: isMobileView ? 'nowrap' : 'wrap', alignItems: 'center', gap: isMobileView ? 4 : 10, width: isMobileView ? '100%' : 'auto', justifyContent: isMobileView ? 'space-between' : 'flex-end', overflowX: isMobileView ? 'auto' : 'visible' }}>
           <div
             style={{
               display: 'inline-flex',
@@ -1353,20 +1353,29 @@ export const CashflowView: React.FC = () => {
           background: 'var(--bg-card)',
           border: '1px solid var(--border-color)',
           borderRadius: 14,
-          padding: '12px 16px',
+          padding: isMobileView ? '10px 10px' : '12px 16px',
           marginBottom: 18,
           display: 'flex',
-          flexWrap: 'wrap',
+          flexDirection: isMobileView ? 'column' : 'row',
+          flexWrap: isMobileView ? 'nowrap' : 'wrap',
           justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 12
+          alignItems: isMobileView ? 'stretch' : 'center',
+          gap: isMobileView ? 8 : 12
         }}
       >
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+        {isMobileView && (
+          <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Wallet size={14} color="#10B981" />
+            Available Liquid Funds:
+          </span>
+        )}
+        <div style={{ display: 'flex', flexWrap: isMobileView ? 'nowrap' : 'wrap', overflowX: isMobileView ? 'auto' : 'visible', alignItems: 'center', gap: isMobileView ? 6 : 10, fontSize: isMobileView ? 10.5 : undefined }}>
+          {!isMobileView && (
           <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Wallet size={15} color="#10B981" />
             Available Liquid Funds:
           </span>
+          )}
 
           <span
             style={{
@@ -2252,8 +2261,8 @@ export const CashflowView: React.FC = () => {
             background: 'var(--bg-card)',
             border: '1px solid var(--border-color)',
             borderRadius: 16,
-            padding: 18,
-            overflow: 'hidden'
+            padding: isMobileView ? 12 : 18,
+            overflow: 'visible'
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>

@@ -1432,10 +1432,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
         align: isMobileView ? 'center' : 'end',
         labels: {
           color: isLight ? '#475569' : '#94A3B8',
-          font: { family: 'Plus Jakarta Sans', size: isMobileView ? 9.5 : 11, weight: '600' },
-          boxWidth: isMobileView ? 7 : 10,
-          boxHeight: isMobileView ? 7 : 10,
-          padding: isMobileView ? 8 : 12,
+          font: { family: 'Plus Jakarta Sans', size: isMobileView ? 8.5 : 11, weight: '600' },
+          boxWidth: isMobileView ? 6 : 10,
+          boxHeight: isMobileView ? 6 : 10,
+          padding: isMobileView ? 6 : 12,
           usePointStyle: true
         }
       },
@@ -1455,14 +1455,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
     scales: {
       x: {
         grid: { display: false },
-        ticks: { color: isLight ? '#64748B' : '#94A3B8', font: { family: 'Plus Jakarta Sans', size: isMobileView ? 9 : 11, weight: '500' } }
+        ticks: { color: isLight ? '#64748B' : '#94A3B8', font: { family: 'Plus Jakarta Sans', size: isMobileView ? 8 : 11, weight: '500' } }
       },
       y: {
         border: { dash: [4, 4] },
         grid: { color: isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.04)' },
         ticks: {
           color: isLight ? '#64748B' : '#94A3B8',
-          font: { family: 'Plus Jakarta Sans', size: isMobileView ? 9 : 11 },
+          font: { family: 'Plus Jakarta Sans', size: isMobileView ? 8 : 11 },
           precision: 0,
           callback: (val: any) => currencyService.format(val)
         }
@@ -3635,20 +3635,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
               <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
                 Credit Card Usage Graph
               </span>
-              <span
-                style={{
-                  fontSize: 10.5,
-                  fontWeight: 700,
-                  padding: '2px 8px',
-                  borderRadius: 999,
-                  background: 'rgba(99, 102, 241, 0.14)',
-                  color: 'var(--accent-indigo)'
-                }}
-              >
-                {selectedCcGraphCardId === 'all'
-                  ? 'All Cards Combined'
-                  : (cardStats.find(c => c.id === selectedCcGraphCardId)?.name || 'Selected Card')} • {ccGraphDuration.toUpperCase()}
-              </span>
+              {!isMobileView && (
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    background: 'rgba(99, 102, 241, 0.14)',
+                    color: 'var(--accent-indigo)'
+                  }}
+                >
+                  {selectedCcGraphCardId === 'all'
+                    ? 'All Cards Combined'
+                    : (cardStats.find(c => c.id === selectedCcGraphCardId)?.name || 'Selected Card')} • {ccGraphDuration.toUpperCase()}
+                </span>
+              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
               <span>{isCcGraphExpanded ? 'Hide Graph' : 'Show Graph'}</span>
@@ -3663,8 +3665,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
           </button>
 
           {isCcGraphExpanded && (
-            <div style={{ padding: isMobileView ? '4px 10px 12px' : '4px 16px 16px', borderTop: '1px solid var(--border-color)' }}>
-              {/* Controls: Card Filter + Duration Filter */}
+            <div style={{ padding: isMobileView ? '6px 6px 10px' : '4px 16px 16px', borderTop: '1px solid var(--border-color)', overflow: 'hidden', maxWidth: '100%' }}>
+              {/* Controls: Card Filter + Duration Filter (Desktop only; hidden on mobile for clean full-fit view) */}
+              {!isMobileView && (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, margin: '10px 0 10px' }}>
                 <div
                   className="ft-cc-hide-scroll"
@@ -3796,8 +3799,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                   </div>
                 </div>
               </div>
+              )}
 
-              <div className="dashboard-chart-canvas-container" style={{ width: '100%', height: isMobileView ? 210 : 240, position: 'relative' }}>
+              <div className="dashboard-chart-canvas-container" style={{ width: '100%', maxWidth: '100%', height: isMobileView ? 195 : 240, position: 'relative', overflow: 'hidden' }}>
                 <Line data={ccUsageChartData} options={ccUsageChartOptions} />
               </div>
             </div>

@@ -468,7 +468,9 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
             }}
           >
             <CheckCircle2 size={14} />
-            <span>All credit card and loan payments for {MONTH_SHORT[currentMonth]} {currentYear} are completely cleared!</span>
+            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', maxWidth: '100%', fontSize: 'inherit' }}>
+            All credit card and loan payments for {MONTH_SHORT[currentMonth]} {currentYear} are completely cleared!
+          </span>
           </div>
         ) : (
           <div className={`global-ticker-track ${isPaused ? 'paused' : ''}`}>
