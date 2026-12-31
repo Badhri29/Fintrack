@@ -1711,9 +1711,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           }
 
           .fintrack-calendar-month-summary {
-            display: grid !important;
-            grid-template-columns: repeat(3, 1fr) !important;
-            gap: 6px !important;
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 8px !important;
             margin-top: 10px !important;
             padding-top: 8px !important;
           }
