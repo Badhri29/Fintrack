@@ -5043,17 +5043,128 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     overflow: hidden !important;
   }
 
-  /* Fixed height & width card front on mobile as requested (no grow, no shrink) */
-  .credit-card-front-frame {
-    padding: 6px 7px 5px !important;
+  /* Fixed height & width card front & back on mobile (no grow, no overlap when flipped) */
+  .credit-card-front-frame,
+  .cc-flip-scene,
+  .cc-flip-inner,
+  .cc-flip-face,
+  .cc-flip-front,
+  .cc-flip-back {
     height: 128px !important;
     min-height: 128px !important;
     max-height: 128px !important;
+    border-radius: 10px !important;
+    box-sizing: border-box !important;
+  }
+
+  .credit-card-front-frame {
+    padding: 6px 7px 5px !important;
     display: flex !important;
     flex-direction: column !important;
     justify-content: space-between !important;
     gap: 1px !important;
-    box-sizing: border-box !important;
+  }
+
+  .cc-flip-back {
+    padding: 20px 8px 6px 8px !important;
+  }
+
+  .cc-flip-magstripe {
+    top: 5px !important;
+    height: 10px !important;
+  }
+
+  .cc-flip-hologram {
+    width: 24px !important;
+    height: 14px !important;
+  }
+
+  .cc-flip-emify-banner {
+    font-size: 6px !important;
+    padding: 1.5px 6px !important;
+  }
+
+  .cc-flip-front .cc-front-header {
+    padding-right: 44px !important;
+  }
+
+  .cc-flip-front .cc-front-header > div:first-child > div:first-child {
+    width: 16px !important;
+    height: 16px !important;
+    font-size: 9px !important;
+  }
+
+  .cc-flip-front .cc-front-header > div:first-child > div:last-child > div:first-child {
+    font-size: 6.5px !important;
+  }
+
+  .cc-flip-front .cc-front-header > div:first-child > div:last-child > div:last-child {
+    font-size: 6.5px !important;
+  }
+
+  .cc-flip-front .cc-front-header > div:last-child span {
+    width: 10px !important;
+    height: 10px !important;
+  }
+
+  .cc-flip-back > div:nth-child(4) {
+    gap: 2px !important;
+  }
+
+  .cc-flip-back > div:nth-child(4) > div:first-child > div:first-child {
+    font-size: 6px !important;
+  }
+
+  .cc-flip-back > div:nth-child(4) > div:first-child > div:last-child {
+    font-size: 9px !important;
+  }
+
+  .cc-flip-back > div:last-child {
+    font-size: 6px !important;
+  }
+
+  .cc-back-number {
+    font-size: 8px !important;
+    letter-spacing: 0.04em !important;
+  }
+
+  .cc-back-meta-row {
+    gap: 10px !important;
+    margin-top: 3px !important;
+  }
+
+  .cc-back-meta-label {
+    font-size: 5px !important;
+  }
+
+  .cc-back-meta-value {
+    font-size: 7px !important;
+  }
+
+  .cc-back-bank-label {
+    font-size: 5.5px !important;
+  }
+
+  .cc-back-card-name {
+    font-size: 7.5px !important;
+  }
+
+  .cc-back-network {
+    font-size: 6.5px !important;
+  }
+
+  .cc-front-actions {
+    top: 5px !important;
+    right: 6px !important;
+    gap: 2px !important;
+  }
+
+  .cc-pay-bill-btn {
+    bottom: 5px !important;
+    right: 6px !important;
+    font-size: 6.5px !important;
+    padding: 2px 5px !important;
+    border-radius: 4px !important;
   }
 
   /* 1. Header Row */
@@ -5660,6 +5771,43 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     line-height: 1.1 !important;
     color: #EF4444 !important;
     display: block !important;
+  }
+
+  .cc-drawer-breakdown-strip {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    gap: 2px !important;
+    padding: 3px 4px !important;
+    margin-bottom: 4px !important;
+    border-radius: 4px !important;
+    font-size: 5px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+  }
+
+  .cc-drawer-edit-btn {
+    font-size: 4.8px !important;
+    padding: 1px 3px !important;
+    gap: 1px !important;
+    border-radius: 3px !important;
+  }
+
+  .cc-drawer-edit-btn svg {
+    width: 5.5px !important;
+    height: 5.5px !important;
+  }
+
+  .cc-drawer-dates-row {
+    gap: 4px !important;
+    padding-bottom: 4px !important;
+    margin-bottom: 5px !important;
+  }
+
+  .cc-drawer-date-value {
+    font-size: 7px !important;
+    line-height: 1.1 !important;
   }
 
   .cc-drawer-cat-title {

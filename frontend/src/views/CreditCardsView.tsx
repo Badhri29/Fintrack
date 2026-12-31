@@ -2486,19 +2486,19 @@ export const CreditCardsView: React.FC = () => {
                         </div>
 
                         {/* Top: Dynamic Card Number */}
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                        <div className="cc-back-top-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                           <div>
-                            <div style={{ fontSize: 15, fontFamily: 'monospace', fontWeight: 800, letterSpacing: '0.12em', color: '#F8FAFC', textShadow: '0 1px 2px rgba(0,0,0,0.28)' }}>
+                            <div className="cc-back-number" style={{ fontSize: 15, fontFamily: 'monospace', fontWeight: 800, letterSpacing: '0.12em', color: '#F8FAFC', textShadow: '0 1px 2px rgba(0,0,0,0.28)' }}>
                               {displayedNumber}
                             </div>
-                            <div style={{ display: 'flex', gap: 18, marginTop: 8 }}>
+                            <div className="cc-back-meta-row" style={{ display: 'flex', gap: 18, marginTop: 8 }}>
                               <div>
-                                <div style={{ fontSize: 7.5, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.75)', fontWeight: 700 }}>VALID THRU</div>
-                                <div style={{ fontSize: 12.5, fontFamily: 'monospace', fontWeight: 800 }}>{displayedExpiry}</div>
+                                <div className="cc-back-meta-label" style={{ fontSize: 7.5, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.75)', fontWeight: 700 }}>VALID THRU</div>
+                                <div className="cc-back-meta-value" style={{ fontSize: 12.5, fontFamily: 'monospace', fontWeight: 800 }}>{displayedExpiry}</div>
                               </div>
                               <div>
-                                <div style={{ fontSize: 7.5, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.75)', fontWeight: 700 }}>CVC</div>
-                                <div style={{ fontSize: 12.5, fontFamily: 'monospace', fontWeight: 800 }}>{displayedCvv}</div>
+                                <div className="cc-back-meta-label" style={{ fontSize: 7.5, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.75)', fontWeight: 700 }}>CVC</div>
+                                <div className="cc-back-meta-value" style={{ fontSize: 12.5, fontFamily: 'monospace', fontWeight: 800 }}>{displayedCvv}</div>
                               </div>
                             </div>
                           </div>
@@ -2800,35 +2800,35 @@ export const CreditCardsView: React.FC = () => {
                       }}
                     >
                       <div className="cc-flip-magstripe" />
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                      <div className="cc-back-top-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                         <div>
-                          <div style={{ fontSize: 15, fontFamily: 'monospace', fontWeight: 800, letterSpacing: '0.1em', color: '#F8FAFC', textShadow: '0 1px 2px rgba(0,0,0,0.35)' }}>
+                          <div className="cc-back-number" style={{ fontSize: 15, fontFamily: 'monospace', fontWeight: 800, letterSpacing: '0.1em', color: '#F8FAFC', textShadow: '0 1px 2px rgba(0,0,0,0.35)' }}>
                             {displayedNumber}
                           </div>
-                          <div style={{ display: 'flex', gap: 20, marginTop: 10 }}>
+                          <div className="cc-back-meta-row" style={{ display: 'flex', gap: 20, marginTop: 10 }}>
                             <div>
-                              <div style={{ fontSize: 7.5, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.75)', fontWeight: 700 }}>VALID THRU</div>
-                              <div style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 800 }}>{displayedExpiry}</div>
+                              <div className="cc-back-meta-label" style={{ fontSize: 7.5, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.75)', fontWeight: 700 }}>VALID THRU</div>
+                              <div className="cc-back-meta-value" style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 800 }}>{displayedExpiry}</div>
                             </div>
                             <div>
-                              <div style={{ fontSize: 7.5, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.75)', fontWeight: 700 }}>CVC</div>
-                              <div style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 800 }}>{displayedCvv}</div>
+                              <div className="cc-back-meta-label" style={{ fontSize: 7.5, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.75)', fontWeight: 700 }}>CVC</div>
+                              <div className="cc-back-meta-value" style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 800 }}>{displayedCvv}</div>
                             </div>
                           </div>
                         </div>
                         <div className="cc-flip-hologram" />
                       </div>
 
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+                      <div className="cc-back-footer-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                         <div>
-                          <div style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: '0.06em', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase' }}>
+                          <div className="cc-back-bank-label" style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: '0.06em', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase' }}>
                             {c.bank}
                           </div>
-                          <div style={{ fontSize: 13, fontWeight: 800, color: '#FFFFFF' }}>
+                          <div className="cc-back-card-name" style={{ fontSize: 13, fontWeight: 800, color: '#FFFFFF' }}>
                             {c.name}
                           </div>
                         </div>
-                        <span style={{ fontSize: 10, fontWeight: 800, color: 'rgba(255,255,255,0.88)', letterSpacing: '0.06em' }}>
+                        <span className="cc-back-network" style={{ fontSize: 10, fontWeight: 800, color: 'rgba(255,255,255,0.88)', letterSpacing: '0.06em' }}>
                           {c.network}
                         </span>
                       </div>
@@ -2865,7 +2865,7 @@ export const CreditCardsView: React.FC = () => {
                       </div>
 
                       {/* Outstanding Breakdown: Real Txns + Manual Outstanding + Billed Loan EMI */}
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', borderRadius: 8, background: 'rgba(99, 102, 241, 0.06)', border: '1px solid rgba(99, 102, 241, 0.16)', marginBottom: 10, fontSize: 10.5 }}>
+                      <div className="cc-drawer-breakdown-strip" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', borderRadius: 8, background: 'rgba(99, 102, 241, 0.06)', border: '1px solid rgba(99, 102, 241, 0.16)', marginBottom: 10, fontSize: 10.5 }}>
                         <span style={{ color: 'var(--text-secondary)' }}>
                           Txns: <strong style={{ color: 'var(--text-primary)' }}>{currencyService.format(cardStats.purchases)}</strong>
                         </span>
@@ -2874,6 +2874,7 @@ export const CreditCardsView: React.FC = () => {
                           {!isViewOnly && (
                             <button
                               type="button"
+                              className="cc-drawer-edit-btn"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 const target = c.isAddon && c.primaryCardId ? (cards.find(p => p.id === c.primaryCardId) || c) : c;
@@ -2908,20 +2909,20 @@ export const CreditCardsView: React.FC = () => {
                       </div>
 
                       {/* Billing Cycle, Due Date & EMI/Due Details (Visible on Hover) */}
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, paddingBottom: 10, borderBottom: '1px dashed var(--border-color)', marginBottom: 12 }}>
+                      <div className="cc-drawer-dates-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, paddingBottom: 10, borderBottom: '1px dashed var(--border-color)', marginBottom: 12 }}>
                         <div>
                           <span className="cc-drawer-micro-label" style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>Bill Date</span>
-                          <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>{formatOrdinalDay(c.billingDay)}</strong>
+                          <strong className="cc-drawer-date-value" style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>{formatOrdinalDay(c.billingDay)}</strong>
                         </div>
                         <div>
                           <span className="cc-drawer-micro-label" style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>Due Date</span>
-                          <strong style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>{formatOrdinalDay(c.dueDay)}</strong>
+                          <strong className="cc-drawer-date-value" style={{ fontSize: 12.5, color: 'var(--text-primary)' }}>{formatOrdinalDay(c.dueDay)}</strong>
                         </div>
                         <div style={{ textAlign: 'right' }}>
                           <span className="cc-drawer-micro-label" style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block' }}>
                             {cardStats.activeLoanEmis > 0 ? 'Monthly EMI' : 'Due Amount'}
                           </span>
-                          <strong style={{ fontSize: 12.5, color: cardStats.activeLoanEmis > 0 ? '#38BDF8' : 'var(--text-primary)' }}>
+                          <strong className="cc-drawer-date-value" style={{ fontSize: 12.5, color: cardStats.activeLoanEmis > 0 ? '#38BDF8' : 'var(--text-primary)' }}>
                             {currencyService.format(cardStats.activeLoanEmis > 0 ? cardStats.activeLoanEmis : drawerDisplayOutstanding)}
                           </strong>
                         </div>
