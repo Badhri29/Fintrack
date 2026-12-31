@@ -1212,7 +1212,7 @@ export const CashflowView: React.FC = () => {
             <Activity size={isMobileView ? 17 : 23} />
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <h1 style={{ fontSize: isMobileView ? 13 : 23, fontWeight: 800, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <h1 style={{ fontSize: isMobileView ? 11.5 : 23, fontWeight: 800, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               Cashflow Runway &amp; Liquidity Planner
             </h1>
             <p style={{ fontSize: isMobileView ? 10 : 13, color: 'var(--text-secondary)', margin: '2px 0 0', whiteSpace: 'normal', lineHeight: 1.35 }}>
@@ -1863,8 +1863,8 @@ export const CashflowView: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: isMobileView ? 8 : 12, minWidth: 0, width: '100%' }}>
             <AlertTriangle size={isMobileView ? 18 : 22} color="#EF4444" style={{ flexShrink: 0, marginTop: 2 }} />
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: isMobileView ? 11.5 : 14, fontWeight: 800, color: '#EF4444', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Pre-Income Cashflow Shortfall Detected ({currencyService.format(simulation.lowestBalance)})
+              <div style={{ fontSize: isMobileView ? 12 : 14, fontWeight: 800, color: '#EF4444', whiteSpace: 'normal' }}>
+                Pre-Income Cashflow Shortfall Detected
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--text-primary)', marginTop: 3, lineHeight: 1.5 }}>
                 Your month ends positive at <strong>{currencyService.format(simulation.closingBalance)}</strong>, but your liquid balance drops into deficit on{' '}
@@ -2051,7 +2051,7 @@ export const CashflowView: React.FC = () => {
           <div style={{ fontSize: isMobileView ? 18 : 24, fontWeight: 800, color: chainedOpeningBalance < 0 ? '#EF4444' : 'var(--text-primary)', whiteSpace: 'nowrap' }}>
             {currencyService.format(chainedOpeningBalance)}
           </div>
-          <div style={{ fontSize: isMobileView ? 9.5 : 11.5, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div style={{ fontSize: isMobileView ? 9.5 : 11.5, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: 'normal', lineHeight: 1.3 }}>
             {carriedFromLabel || `Day ${simStartDay} starting balance (${MONTH_SHORT[viewMonth]})`}
           </div>
         </div>
@@ -2075,7 +2075,7 @@ export const CashflowView: React.FC = () => {
           <div style={{ fontSize: isMobileView ? 18 : 24, fontWeight: 800, color: '#10B981', whiteSpace: 'nowrap' }}>
             +{currencyService.format(simulation.totalInflows)}
           </div>
-          <div style={{ fontSize: isMobileView ? 9.5 : 11.5, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div style={{ fontSize: isMobileView ? 9.5 : 11.5, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: 'normal', lineHeight: 1.3 }}>
             {simulation.primaryInflow
               ? `Main: ${currencyService.format(simulation.primaryInflow.amount)} on ${ordinal(simulation.primaryInflow.day)} • Total Pool ${currencyService.format(simulation.totalResources)}`
               : `Total Pool: ${currencyService.format(simulation.totalResources)}`}
@@ -2101,7 +2101,7 @@ export const CashflowView: React.FC = () => {
           <div style={{ fontSize: isMobileView ? 18 : 24, fontWeight: 800, color: '#F59E0B', whiteSpace: 'nowrap' }}>
             -{currencyService.format(simulation.totalOutflows)}
           </div>
-          <div style={{ fontSize: isMobileView ? 9.5 : 11.5, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div style={{ fontSize: isMobileView ? 9.5 : 11.5, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: 'normal', lineHeight: 1.3 }}>
             {simulation.bridgeInflowDay !== null
               ? `Before ${ordinal(simulation.bridgeInflowDay)}: ${currencyService.format(simulation.preIncomeOutflows)} • After: ${currencyService.format(simulation.postIncomeOutflows)}`
               : `${rawEvents.filter(e => !e.excluded && e.flow === 'outflow').length} active obligations`}
@@ -2129,7 +2129,7 @@ export const CashflowView: React.FC = () => {
           <div style={{ fontSize: isMobileView ? 18 : 24, fontWeight: 800, color: hasTimingCrunch ? '#EF4444' : '#10B981', whiteSpace: 'nowrap' }}>
             {currencyService.format(simulation.lowestBalance)}
           </div>
-          <div style={{ fontSize: isMobileView ? 9.5 : 11.5, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div style={{ fontSize: isMobileView ? 9.5 : 11.5, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: 'normal', lineHeight: 1.3 }}>
             On {ordinal(simulation.lowestBalanceDay)} {MONTH_SHORT[viewMonth]} • Month-End: <strong>{currencyService.format(simulation.closingBalance)}</strong>
           </div>
         </div>
