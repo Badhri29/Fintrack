@@ -839,6 +839,7 @@ export const AccountsView: React.FC = () => {
                     >
                       <style>{`
                         @media (max-width: 768px) {
+                          .accounts-cards-grid { grid-template-columns: 1fr !important; gap: 14px !important; }
                           .acc-meta-grid { display: none !important; }
                           .acc-balance-label { font-size: 8.5px !important; white-space: nowrap !important; }
                           .acc-balance-amount { font-size: 14px !important; }
