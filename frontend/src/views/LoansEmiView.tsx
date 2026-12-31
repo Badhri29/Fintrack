@@ -1832,13 +1832,11 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   <Landmark size={14} />
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
-                <div className="kpi-value" style={{ fontSize: 17, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {currencyService.format(metrics.totalPrincipal)}
-                </div>
-                <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
-                  Across {sortedLoans.length} accounts
-                </div>
+              <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                Across {sortedLoans.length} accounts
+              </div>
+              <div className="kpi-value" style={{ fontSize: 17, margin: '2px 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {currencyService.format(metrics.totalPrincipal)}
               </div>
             </div>
 
@@ -1850,13 +1848,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   {metrics.payoffProgress}%
                 </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
-                <div className="kpi-value" style={{ fontSize: 17, margin: 0, color: '#10B981', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {currencyService.format(metrics.totalPaid)}
-                </div>
-                <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
-                  {metrics.payoffProgress}% cleared
-                </div>
+              <div className="kpi-value" style={{ fontSize: 17, margin: '6px 0 0', color: '#10B981', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {currencyService.format(metrics.totalPaid)}
               </div>
               <div style={{ width: '100%', height: 4, background: 'var(--border-color)', borderRadius: 999, marginTop: 6, overflow: 'hidden' }}>
                 <div style={{ width: `${metrics.payoffProgress}%`, height: '100%', background: '#10B981', borderRadius: 999 }} />
@@ -1871,15 +1864,13 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   <TrendingDown size={14} />
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
-                <div className="kpi-value" style={{ fontSize: 17, margin: 0, color: '#EF4444', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {currencyService.format(metrics.totalOutstanding)}
-                </div>
-                <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
-                  {metrics.netWorthLiabilities !== metrics.totalOutstanding
-                    ? `${currencyService.format(metrics.netWorthLiabilities)} Net Worth`
-                    : 'Remaining'}
-                </div>
+              <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {metrics.netWorthLiabilities !== metrics.totalOutstanding
+                  ? `${currencyService.format(metrics.netWorthLiabilities)} Net Worth`
+                  : 'Remaining'}
+              </div>
+              <div className="kpi-value" style={{ fontSize: 17, margin: '2px 0 0', color: '#EF4444', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {currencyService.format(metrics.totalOutstanding)}
               </div>
             </div>
 
@@ -1891,13 +1882,11 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   <Clock size={14} />
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
-                <div className="kpi-value" style={{ fontSize: 17, margin: 0, color: '#F59E0B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {currencyService.format(metrics.totalMonthlyEmi)}
-                </div>
-                <div style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
-                  Monthly debit
-                </div>
+              <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                Monthly debit
+              </div>
+              <div className="kpi-value" style={{ fontSize: 17, margin: '2px 0 0', color: '#F59E0B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {currencyService.format(metrics.totalMonthlyEmi)}
               </div>
             </div>
           </div>
@@ -1974,6 +1963,19 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 }}
               >
               {/* Loan Cards Filter Bar (Search + Filters + Clear Filter) */}
+              <style>{`
+                @media (max-width: 768px) {
+                  .loans-filter-toolbar {
+                    display: grid !important;
+                    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                    gap: 6px !important;
+                  }
+                  .loans-filter-toolbar > * {
+                    width: 100% !important;
+                    min-width: 0 !important;
+                  }
+                }
+              `}</style>
               <div
                 className="loans-filter-toolbar"
                 style={{
