@@ -1095,10 +1095,12 @@ export const CashflowView: React.FC = () => {
             above: 'rgba(16, 185, 129, 0.14)',
             below: 'rgba(239, 68, 68, 0.22)'
           },
-          pointRadius: values.map((v, i) => {
-            if (v < 0 && (i === 0 || values[i - 1] >= 0 || v === simulation.lowestBalance)) return 5;
-            return 2.5;
-          }),
+          pointRadius: isMobileView
+            ? 0
+            : values.map((v, i) => {
+                if (v < 0 && (i === 0 || values[i - 1] >= 0 || v === simulation.lowestBalance)) return 5;
+                return 2.5;
+              }),
           pointHoverRadius: 6,
           pointBackgroundColor: values.map(v => (v < 0 ? '#EF4444' : '#10B981')),
           pointBorderColor: values.map(v => (v < 0 ? '#EF4444' : '#10B981')),
@@ -2270,19 +2272,19 @@ export const CashflowView: React.FC = () => {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 6 }}>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: isMobileView ? 13 : 15, fontWeight: 800, color: 'var(--text-primary)', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div style={{ fontSize: isMobileView ? 11.5 : 15, fontWeight: 800, color: 'var(--text-primary)', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 Daily Running Balance — {MONTH_NAMES[viewMonth]} {viewYear}
               </div>
-              <div style={{ fontSize: isMobileView ? 10 : 12, color: 'var(--text-secondary)', marginTop: 2, whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div style={{ fontSize: isMobileView ? 9.5 : 12, color: 'var(--text-secondary)', marginTop: 2, whiteSpace: 'normal', lineHeight: 1.3 }}>
                 Green stays funded above {currencyService.format(0)} • Red highlights shortfall days
               </div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: isMobileView ? 10.5 : 12, fontWeight: 700, flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: isMobileView ? 10 : 12, fontWeight: 700, flexShrink: 0 }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#10B981' }}>
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981' }} /> Surplus
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10B981' }} /> Positive
               </span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#EF4444' }}>
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#EF4444' }} /> Deficit
+                <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#EF4444' }} /> Shortfall
               </span>
             </div>
           </div>
