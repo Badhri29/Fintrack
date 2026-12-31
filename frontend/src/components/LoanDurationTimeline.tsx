@@ -292,13 +292,13 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
       {/* 1. Loan Duration Timeline (Compact Gantt-style Straight Horizontal Lines) */}
       {showTimeline && (
       <div className="summary-card ldt-card" style={{ padding: '16px 20px', borderRadius: 16, width: '100%', boxSizing: 'border-box' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div className="ldt-icon-box" style={{ width: 34, height: 34, borderRadius: 10, background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(139, 92, 246, 0.12))', border: '1px solid rgba(99, 102, 241, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1', flexShrink: 0 }}>
-              <CalendarRange size={17} />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: typeof window !== 'undefined' && window.innerWidth <= 768 ? 'nowrap' : 'wrap', gap: typeof window !== 'undefined' && window.innerWidth <= 768 ? 6 : 10, marginBottom: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: typeof window !== 'undefined' && window.innerWidth <= 768 ? 6 : 10, minWidth: 0, flex: 1 }}>
+            <div className="ldt-icon-box" style={{ width: typeof window !== 'undefined' && window.innerWidth <= 768 ? 24 : 34, height: typeof window !== 'undefined' && window.innerWidth <= 768 ? 24 : 34, borderRadius: 8, background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(139, 92, 246, 0.12))', border: '1px solid rgba(99, 102, 241, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1', flexShrink: 0 }}>
+              <CalendarRange size={typeof window !== 'undefined' && window.innerWidth <= 768 ? 13 : 17} />
             </div>
-            <div>
-              <h3 className="ldt-title" style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h3 className="ldt-title" style={{ margin: 0, fontSize: typeof window !== 'undefined' && window.innerWidth <= 768 ? 11.5 : 15, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.01em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 Loan Duration Timeline
               </h3>
               <p className="ldt-subtitle" style={{ margin: '1px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>
@@ -307,7 +307,7 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
             </div>
           </div>
 
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3, padding: 3, borderRadius: 9, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: typeof window !== 'undefined' && window.innerWidth <= 768 ? 2 : 3, padding: 2, borderRadius: 9, background: 'var(--bg-secondary)', border: '1px solid var(--border-color)', flexShrink: 0 }}>
             {(['1Y', '2Y', '3Y', '5Y', 'ALL'] as TimelineRange[]).map(opt => {
               const active = range === opt;
               return (
@@ -316,12 +316,12 @@ export const LoanDurationTimeline: React.FC<LoanDurationTimelineProps> = ({ loan
                   type="button"
                   onClick={() => handleRangeChange(opt)}
                   style={{
-                    padding: '4px 10px',
+                    padding: typeof window !== 'undefined' && window.innerWidth <= 768 ? '3px 6px' : '4px 10px',
+                    fontSize: typeof window !== 'undefined' && window.innerWidth <= 768 ? 9.5 : 11,
                     borderRadius: 6,
                     border: 'none',
                     background: active ? 'linear-gradient(135deg, #6366F1 0%, #7C3AED 100%)' : 'transparent',
                     color: active ? '#FFFFFF' : 'var(--text-secondary)',
-                    fontSize: 11,
                     fontWeight: 700,
                     cursor: 'pointer',
                     boxShadow: active ? '0 3px 10px rgba(99, 102, 241, 0.35)' : 'none',
