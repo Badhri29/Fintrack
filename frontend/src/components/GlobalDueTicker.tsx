@@ -460,15 +460,18 @@ export const GlobalDueTicker: React.FC<GlobalDueTickerProps> = ({ userEmail, onN
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 8,
-              paddingLeft: 18,
-              fontSize: 11,
+              gap: typeof window !== 'undefined' && window.innerWidth <= 768 ? 4 : 8,
+              paddingLeft: typeof window !== 'undefined' && window.innerWidth <= 768 ? 8 : 18,
+              paddingRight: 8,
+              fontSize: typeof window !== 'undefined' && window.innerWidth <= 768 ? 9 : 11,
               fontWeight: 600,
-              color: '#10B981'
+              color: '#10B981',
+              minWidth: 0,
+              flex: 1
             }}
           >
-            <CheckCircle2 size={14} />
-            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', maxWidth: '100%', fontSize: 'inherit' }}>
+            <CheckCircle2 size={typeof window !== 'undefined' && window.innerWidth <= 768 ? 11 : 14} style={{ flexShrink: 0 }} />
+            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', minWidth: 0, flex: 1, fontSize: 'inherit' }}>
             All credit card and loan payments for {MONTH_SHORT[currentMonth]} {currentYear} are completely cleared!
           </span>
           </div>
