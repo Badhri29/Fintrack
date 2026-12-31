@@ -1557,16 +1557,16 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           }
 
           .fintrack-calendar-mobile-filter-grid {
-            display: grid !important;
-            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-            gap: 5px !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: center !important;
+            gap: 6px !important;
             flex: 1 !important;
             min-width: 0 !important;
             background: var(--bg-card) !important;
             border: 1px solid var(--border-color) !important;
             border-radius: 12px !important;
             padding: 8px !important;
-            align-content: center !important;
           }
 
           /* PANEL 1: Mobile Left Year Selection Card */
@@ -2240,43 +2240,54 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
         </div>
 
-        {/* Mobile-Only Right Filter Grid */}
+        {/* Mobile-Only Right Filter Grid: Row 1 (3), Row 2 (2), Row 3 (2) */}
         <div className="fintrack-calendar-mobile-filter-grid" style={{ display: 'none' }}>
           {[
-            { label: 'Income', active: filterIncome, color: '#10B981', bg: 'rgba(16, 185, 129, 0.15)', border: 'rgba(16, 185, 129, 0.45)', onClick: () => setFilterIncome(p => !p) },
-            { label: 'Expense', active: filterExpense, color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)', border: 'rgba(239, 68, 68, 0.45)', onClick: () => setFilterExpense(p => !p) },
-            { label: 'Savings', active: filterSavings, color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.15)', border: 'rgba(139, 92, 246, 0.45)', onClick: () => setFilterSavings(p => !p) },
-            { label: 'Credit Card', active: filterCreditCards, color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.15)', border: 'rgba(245, 158, 11, 0.45)', onClick: () => setFilterCreditCards(p => !p) },
-            { label: 'Loan & EMI', active: filterLoanEmi, color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.15)', border: 'rgba(56, 189, 248, 0.45)', onClick: () => setFilterLoanEmi(p => !p) },
-            { label: showAllLoansInCalendar ? 'Merged' : 'Not Merged', active: showAllLoansInCalendar, color: '#6366F1', bg: 'rgba(99, 102, 241, 0.15)', border: 'rgba(99, 102, 241, 0.45)', onClick: () => setShowAllLoansInCalendar(p => !p) },
-            { label: 'Expected', active: showExpectedAmounts, color: '#10B981', bg: 'rgba(16, 185, 129, 0.15)', border: 'rgba(16, 185, 129, 0.45)', onClick: () => setShowExpectedAmounts(p => !p) }
-          ].map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              onClick={f.onClick}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                width: '100%',
-                minWidth: 0,
-                background: f.active ? f.bg : 'var(--bg-secondary)',
-                border: f.active ? `1px solid ${f.border}` : '1px solid var(--border-color)',
-                color: f.active ? f.color : '#64748B',
-                borderRadius: 8,
-                padding: '5px 6px',
-                fontSize: 10,
-                fontWeight: 700,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                cursor: 'pointer'
-              }}
-            >
-              <span style={{ width: 5, height: 5, borderRadius: '50%', background: f.active ? f.color : '#64748B', flexShrink: 0 }} />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.label}</span>
-            </button>
+            [
+              { label: 'Income', active: filterIncome, color: '#10B981', bg: 'rgba(16, 185, 129, 0.15)', border: 'rgba(16, 185, 129, 0.45)', onClick: () => setFilterIncome(p => !p) },
+              { label: 'Expense', active: filterExpense, color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)', border: 'rgba(239, 68, 68, 0.45)', onClick: () => setFilterExpense(p => !p) },
+              { label: 'Savings', active: filterSavings, color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.15)', border: 'rgba(139, 92, 246, 0.45)', onClick: () => setFilterSavings(p => !p) }
+            ],
+            [
+              { label: 'Credit Card', active: filterCreditCards, color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.15)', border: 'rgba(245, 158, 11, 0.45)', onClick: () => setFilterCreditCards(p => !p) },
+              { label: 'Loan & EMI', active: filterLoanEmi, color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.15)', border: 'rgba(56, 189, 248, 0.45)', onClick: () => setFilterLoanEmi(p => !p) }
+            ],
+            [
+              { label: showAllLoansInCalendar ? 'Merged' : 'Not Merged', active: showAllLoansInCalendar, color: '#6366F1', bg: 'rgba(99, 102, 241, 0.15)', border: 'rgba(99, 102, 241, 0.45)', onClick: () => setShowAllLoansInCalendar(p => !p) },
+              { label: 'Expected', active: showExpectedAmounts, color: '#10B981', bg: 'rgba(16, 185, 129, 0.15)', border: 'rgba(16, 185, 129, 0.45)', onClick: () => setShowExpectedAmounts(p => !p) }
+            ]
+          ].map((row, rIdx) => (
+            <div key={rIdx} style={{ display: 'grid', gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))`, gap: 5 }}>
+              {row.map((f) => (
+                <button
+                  key={f.label}
+                  type="button"
+                  onClick={f.onClick}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                    width: '100%',
+                    minWidth: 0,
+                    background: f.active ? f.bg : 'var(--bg-secondary)',
+                    border: f.active ? `1px solid ${f.border}` : '1px solid var(--border-color)',
+                    color: f.active ? f.color : '#64748B',
+                    borderRadius: 8,
+                    padding: '5px 4px',
+                    fontSize: 9.5,
+                    fontWeight: 700,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <span style={{ width: 5, height: 5, borderRadius: '50%', background: f.active ? f.color : '#64748B', flexShrink: 0 }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.label}</span>
+                </button>
+              ))}
+            </div>
           ))}
         </div>
         </div>

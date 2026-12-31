@@ -792,7 +792,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             marginBottom: 20,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
             <div
               style={{
                 width: 38,
@@ -1033,7 +1033,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               </div>
 
               {/* Quick Amount Chips */}
-              <div style={{ display: 'flex', gap: 4, marginTop: 6, flexWrap: 'nowrap' }}>
+              <div style={{ display: 'flex', gap: 3, marginTop: 6, flexWrap: 'nowrap', width: '100%', minWidth: 0 }}>
                 {[10, 20, 50, 100, 1000].map((quick) => (
                   <button
                     key={quick}
@@ -1044,8 +1044,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     }}
                     style={{
                       flex: 1,
-                      padding: '2px 4px',
-                      fontSize: 10,
+                      minWidth: 0,
+                      padding: '2px 2px',
+                      fontSize: 9,
                       fontWeight: 600,
                       whiteSpace: 'nowrap',
                       textAlign: 'center',
@@ -1620,7 +1621,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 Delete
               </button>
             ) : null}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
             <button
               type="button"
               onClick={onClose}
