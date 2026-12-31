@@ -115,11 +115,11 @@ jobs:
           npm ci
           npm run build
 
-      - name: Sync Capacitor Android
+      - name: Copy web assets to Capacitor Android
         working-directory: frontend
         env:
           CI: "true"
-        run: npx cap sync android
+        run: npx cap copy android
 
       - name: Build Android APK
         working-directory: frontend/android
