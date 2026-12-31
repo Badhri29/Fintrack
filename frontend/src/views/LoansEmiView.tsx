@@ -143,6 +143,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
   const [loanLenderSelect, setLoanLenderSelect] = useState<string>('all');
   const loanDueDayFilter: string = 'all';
   const [loanNetWorthFilter, setLoanNetWorthFilter] = useState<'all' | 'included' | 'excluded'>('included');
+  const [mobileLoanFilterModal, setMobileLoanFilterModal] = useState<'networth' | 'lender' | 'status' | 'sort' | null>(null);
   const [loanStatusFilter, setLoanStatusFilter] = useState<'all' | 'active' | 'closed'>('all');
 
   const availableLoanLenders = useMemo(() => {
@@ -2014,6 +2015,167 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                 </div>
 
                 <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', flexShrink: 0 }}>
+                  {typeof window !== 'undefined' && window.innerWidth <= 768 ? (
+                    <>
+                      {[
+                        {
+                          key: 'networth' as const,
+                          label: loanNetWorthFilter === 'included' ? '✓ My Loans' : loanNetWorthFilter === 'excluded' ? '✕ Not My Loans' : 'All Loans'
+                        },
+                        {
+                          key: 'lender' as const,
+                          label: loanLenderSelect === 'all' ? 'All Lenders' : loanLenderSelect
+                        },
+                        {
+                          key: 'status' as const,
+                          label: loanStatusFilter === 'all' ? 'All Status' : loanStatusFilter === 'active' ? 'Active' : 'Closed'
+                        },
+                        {
+                          key: 'sort' as const,
+                          label: loanSortOption === 'latest' ? 'Sort: Default' : loanSortOption === 'monthly_high' ? 'EMI: High' : loanSortOption === 'monthly_low' ? 'EMI: Low' : 'Sorted'
+                        }
+                      ].map(btn => (
+                        <button
+                          key={btn.key}
+                          type="button"
+                          onClick={() => setMobileLoanFilterModal(btn.key)}
+                          className="modal-select"
+                          style={{
+                            width: '100%',
+                            padding: '6px 6px',
+                            fontSize: 10.5,
+                            borderRadius: 8,
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            background: 'var(--bg-input)',
+                            border: '1px solid var(--border-color)',
+                            color: 'var(--text-primary)'
+                          }}
+                        >
+                          {btn.label}
+                        </button>
+                      ))}
+
+                      {mobileLoanFilterModal && (
+                        <div
+                          onClick={() => setMobileLoanFilterModal(null)}
+                          style={{
+                            position: 'fixed',
+                            inset: 0,
+                            background: 'rgba(0, 0, 0, 0.55)',
+                            zIndex: 1300,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: 16
+                          }}
+                        >
+                          <div
+                            onClick={e => e.stopPropagation()}
+                            style={{
+                              width: '100%',
+                              maxWidth: 340,
+                              maxHeight: '60vh',
+                              background: document.documentElement.getAttribute('data-theme') === 'light' ? '#FFFFFF' : '#1E293B',
+                              border: '1px solid var(--border-color)',
+                              borderRadius: 14,
+                              padding: 14,
+                              boxShadow: '0 20px 44px rgba(0, 0, 0, 0.45)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 10
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                              <span style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                                {mobileLoanFilterModal === 'networth'
+                                  ? 'Loan Ownership'
+                                  : mobileLoanFilterModal === 'lender'
+                                    ? 'Select Lender'
+                                    : mobileLoanFilterModal === 'status'
+                                      ? 'Loan Status'
+                                      : 'Sort Loans'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setMobileLoanFilterModal(null)}
+                                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2, width: 'auto' }}
+                              >
+                                <X size={16} />
+                              </button>
+                            </div>
+                            <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              {(mobileLoanFilterModal === 'networth'
+                                ? [
+                                    { value: 'included', label: '✓ My Loans' },
+                                    { value: 'excluded', label: '✕ Not My Loans' },
+                                    { value: 'all', label: 'All Loans' }
+                                  ]
+                                : mobileLoanFilterModal === 'lender'
+                                  ? [{ value: 'all', label: 'All Lenders' }, ...availableLoanLenders.map(l => ({ value: l, label: l }))]
+                                  : mobileLoanFilterModal === 'status'
+                                    ? [
+                                        { value: 'all', label: 'All Status' },
+                                        { value: 'active', label: 'Active' },
+                                        { value: 'closed', label: 'Closed' }
+                                      ]
+                                    : [
+                                        { value: 'latest', label: 'Sort: Default' },
+                                        { value: 'monthly_high', label: 'EMI: High' },
+                                        { value: 'monthly_low', label: 'EMI: Low' },
+                                        { value: 'amount_high', label: 'Loan: High' },
+                                        { value: 'amount_low', label: 'Loan: Low' },
+                                        { value: 'due_day', label: 'Due: Early' },
+                                        { value: 'due_day_desc', label: 'Due: Late' }
+                                      ]
+                              ).map(opt => {
+                                const currentVal =
+                                  mobileLoanFilterModal === 'networth'
+                                    ? loanNetWorthFilter
+                                    : mobileLoanFilterModal === 'lender'
+                                      ? loanLenderSelect
+                                      : mobileLoanFilterModal === 'status'
+                                        ? loanStatusFilter
+                                        : loanSortOption;
+                                const isSel = currentVal === opt.value;
+                                return (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() => {
+                                      if (mobileLoanFilterModal === 'networth') setLoanNetWorthFilter(opt.value as any);
+                                      else if (mobileLoanFilterModal === 'lender') setLoanLenderSelect(opt.value);
+                                      else if (mobileLoanFilterModal === 'status') setLoanStatusFilter(opt.value as any);
+                                      else setLoanSortOption(opt.value);
+                                      setMobileLoanFilterModal(null);
+                                    }}
+                                    style={{
+                                      width: '100%',
+                                      textAlign: 'left',
+                                      padding: '9px 12px',
+                                      borderRadius: 8,
+                                      border: `1px solid ${isSel ? '#3B82F6' : 'var(--border-color)'}`,
+                                      background: isSel ? 'rgba(59, 130, 246, 0.14)' : 'var(--bg-input)',
+                                      color: isSel ? '#3B82F6' : 'var(--text-primary)',
+                                      fontSize: 12.5,
+                                      fontWeight: isSel ? 700 : 500,
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                  <>
                   <select
                     value={loanNetWorthFilter}
                     onChange={e => setLoanNetWorthFilter(e.target.value as 'all' | 'included' | 'excluded')}
@@ -2063,6 +2225,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                     <option value="due_day">Due: Early</option>
                     <option value="due_day_desc">Due: Late</option>
                   </select>
+                  </>
+                  )}
 
                   {(() => {
                     const hasActiveLoanFilters =
