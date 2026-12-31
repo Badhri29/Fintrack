@@ -2177,8 +2177,9 @@ export const CreditCardsView: React.FC = () => {
                 width: 100% !important;
               }
               .credit-cards-grid > div {
-                height: auto !important;
-                min-height: 0 !important;
+                height: 215px !important;
+                max-height: 215px !important;
+                overflow-y: auto !important;
                 transition: all 0.25s ease !important;
               }
             }
