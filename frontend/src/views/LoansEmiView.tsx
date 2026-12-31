@@ -1835,7 +1835,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 Across {sortedLoans.length} accounts
               </div>
-              <div className="kpi-value" style={{ fontSize: 17, margin: '2px 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div className="kpi-value" style={{ fontSize: 17, fontWeight: 800, margin: '2px 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {currencyService.format(metrics.totalPrincipal)}
               </div>
             </div>
@@ -1869,7 +1869,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   ? `${currencyService.format(metrics.netWorthLiabilities)} Net Worth`
                   : 'Remaining'}
               </div>
-              <div className="kpi-value" style={{ fontSize: 17, margin: '2px 0 0', color: '#EF4444', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div className="kpi-value" style={{ fontSize: 17, fontWeight: 800, margin: '2px 0 0', color: '#EF4444', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {currencyService.format(metrics.totalOutstanding)}
               </div>
             </div>
@@ -1885,7 +1885,7 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               <div style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 Monthly debit
               </div>
-              <div className="kpi-value" style={{ fontSize: 17, margin: '2px 0 0', color: '#F59E0B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div className="kpi-value" style={{ fontSize: 17, fontWeight: 800, margin: '2px 0 0', color: '#F59E0B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {currencyService.format(metrics.totalMonthlyEmi)}
               </div>
             </div>
@@ -1979,7 +1979,8 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               <div
                 className="loans-filter-toolbar"
                 style={{
-                  display: 'flex',
+                  display: typeof window !== 'undefined' && window.innerWidth <= 768 ? 'grid' : 'flex',
+                  gridTemplateColumns: typeof window !== 'undefined' && window.innerWidth <= 768 ? 'repeat(3, minmax(0, 1fr))' : undefined,
                   flexWrap: 'nowrap',
                   alignItems: 'center',
                   gap: 6,
