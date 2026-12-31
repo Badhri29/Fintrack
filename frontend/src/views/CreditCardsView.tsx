@@ -2173,6 +2173,11 @@ export const CreditCardsView: React.FC = () => {
               .credit-cards-grid img {
                 display: none !important;
               }
+              .credit-cards-grid > div {
+                height: 130px !important;
+                max-height: 130px !important;
+                overflow-y: auto !important;
+              }
             }
           `}</style>
           {cards.map((c, idx) => {
