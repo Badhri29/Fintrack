@@ -5856,6 +5856,19 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     margin-top: 1.5px !important;
   }
 
+  .cc-drawer-cat-txs {
+    margin-top: 3px !important;
+    padding: 3px 5px !important;
+    gap: 3px !important;
+    border-radius: 5px !important;
+  }
+
+  .cc-drawer-cat-txs > div,
+  .cc-drawer-cat-txs > div * {
+    font-size: 6.2px !important;
+    line-height: 1.15 !important;
+  }
+
   .cc-drawer-empty,
   .cc-drawer-empty-addon {
     font-size: 5.5px !important;

@@ -2997,6 +2997,7 @@ export const CreditCardsView: React.FC = () => {
                                   </div>
                                   {isCatExpanded && (
                                     <div
+                                      className="cc-drawer-cat-txs"
                                       onClick={e => e.stopPropagation()}
                                       style={{
                                         marginTop: 6,
