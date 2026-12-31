@@ -111,6 +111,7 @@ jobs:
       - name: Build frontend & sync Capacitor Android
         working-directory: frontend
         run: |
+          npm install --package-lock-only --ignore-scripts
           npm ci
           npm run build
           npx cap sync android
