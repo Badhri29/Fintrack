@@ -1857,24 +1857,26 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
               )}
 
               {/* Legal & Government Compliance Footer */}
-              <div style={{ textAlign: 'center', marginTop: 10, fontSize: 8, color: '#94A3B8', lineHeight: 1.4, whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                By continuing, you agree to FinTrack&apos;s{' '}
-                <button
-                  type="button"
-                  onClick={() => setLegalModal({ open: true, tab: 'terms' })}
-                  style={{ background: 'none', border: 'none', padding: 0, color: '#818CF8', fontSize: 8, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
-                >
-                  Terms &amp; Conditions
-                </button>{' '}
-                and{' '}
-                <button
-                  type="button"
-                  onClick={() => setLegalModal({ open: true, tab: 'privacy' })}
-                  style={{ background: 'none', border: 'none', padding: 0, color: '#818CF8', fontSize: 8, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
-                >
-                  Privacy Policy (DPDP 2023)
-                </button>
-                .
+              <div style={{ textAlign: 'center', marginTop: 10, fontSize: 10, color: '#94A3B8', lineHeight: 1.5, maxWidth: '100%' }}>
+                <div>By continuing, you agree to FinTrack&apos;s</div>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setLegalModal({ open: true, tab: 'terms' })}
+                    style={{ background: 'none', border: 'none', padding: 0, color: '#818CF8', fontSize: 10, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                  >
+                    Terms &amp; Conditions
+                  </button>{' '}
+                  and{' '}
+                  <button
+                    type="button"
+                    onClick={() => setLegalModal({ open: true, tab: 'privacy' })}
+                    style={{ background: 'none', border: 'none', padding: 0, color: '#818CF8', fontSize: 10, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                  >
+                    Privacy Policy (DPDP 2023)
+                  </button>
+                  .
+                </div>
               </div>
 
               {/* Demo Account Access Tip (Hidden from UI, kept intact for future use) */}
