@@ -11,7 +11,6 @@ import {
   Layers,
   CreditCard,
   FileText,
-  Calculator,
   ChevronDown
 } from 'lucide-react';
 import api from '../services/api';
@@ -393,6 +392,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [selectedDebitCard, setSelectedDebitCard] = useState<string>('');
   const [upiApp, setUpiApp] = useState<string>('upi_gpay');
   const [bankAccounts, setBankAccounts] = useState(() => bankAccountService.getActiveAccounts(user?.email));
+  const [mobilePickerType, setMobilePickerType] = useState<'category' | 'subcategory' | null>(null);
+  const isMobileModal = typeof window !== 'undefined' && window.innerWidth <= 768;
   const [selectedBankMode, setSelectedBankMode] = useState<string>('');
 
   useEffect(() => {
@@ -823,9 +824,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               </h2>
               <p
                 style={{
-                  fontSize: 12,
+                  fontSize: 10.5,
                   color: 'var(--text-secondary)',
-                  margin: '3px 0 0',
+                  margin: '2px 0 0',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
                 }}
               >
                 {isExpectedMode
@@ -970,10 +974,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   <IndianRupee size={13} style={{ color: activeConfig.color }} />
                   <span>Amount</span>
                 </label>
-                <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 3 }}>
-                  <Calculator size={11} />
-                  <span>Supports math (+,-,*,/)</span>
-                </span>
               </div>
 
               <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
@@ -1033,8 +1033,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               </div>
 
               {/* Quick Amount Chips */}
-              <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-                {[100, 500, 1000, 5000].map((quick) => (
+              <div style={{ display: 'flex', gap: 4, marginTop: 6, flexWrap: 'nowrap' }}>
+                {[10, 20, 50, 100, 1000].map((quick) => (
                   <button
                     key={quick}
                     type="button"
@@ -1043,12 +1043,15 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                       setAmount(String(cur + quick));
                     }}
                     style={{
-                      padding: '2px 8px',
-                      fontSize: 11,
+                      flex: 1,
+                      padding: '2px 4px',
+                      fontSize: 10,
                       fontWeight: 600,
+                      whiteSpace: 'nowrap',
+                      textAlign: 'center',
                       borderRadius: 5,
-                      border: '1px solid rgba(255, 255, 255, 0.08)',
-                      background: 'rgba(255, 255, 255, 0.04)',
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-input)',
                       color: 'var(--text-secondary, #94a3b8)',
                       cursor: 'pointer',
                       transition: 'all 0.15s ease',
@@ -1086,28 +1089,47 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 <Tag size={13} style={{ color: activeConfig.color }} />
                 <span>Category</span>
               </label>
-              <select
-                value={category}
-                onChange={(e) => handleCategoryChange(e.target.value)}
-                style={{
-                  ...inputStyle,
-                  cursor: 'pointer',
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = activeConfig.borderColor;
-                  e.currentTarget.style.boxShadow = `0 0 0 3px ${activeConfig.bg}`;
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)';
-                  e.currentTarget.style.boxShadow = 'none';
-                }}
-              >
-                {categoryList.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+              {isMobileModal ? (
+                <button
+                  type="button"
+                  onClick={() => setMobilePickerType('category')}
+                  style={{
+                    ...inputStyle,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    width: '100%'
+                  }}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{category}</span>
+                  <ChevronDown size={14} style={{ flexShrink: 0, opacity: 0.7 }} />
+                </button>
+              ) : (
+                <select
+                  value={category}
+                  onChange={(e) => handleCategoryChange(e.target.value)}
+                  style={{
+                    ...inputStyle,
+                    cursor: 'pointer',
+                  }}
+                  onFocus={(e) => {
+                    e.currentTarget.style.borderColor = activeConfig.borderColor;
+                    e.currentTarget.style.boxShadow = `0 0 0 3px ${activeConfig.bg}`;
+                  }}
+                  onBlur={(e) => {
+                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)';
+                    e.currentTarget.style.boxShadow = 'none';
+                  }}
+                >
+                  {categoryList.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <div>
@@ -1125,28 +1147,123 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 <Layers size={13} style={{ color: activeConfig.color }} />
                 <span>Subcategory</span>
               </label>
-              <select
-                value={subcategory}
-                onChange={(e) => handleSubcategoryChange(e.target.value)}
-                style={{
-                  ...inputStyle,
-                  cursor: 'pointer',
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = activeConfig.borderColor;
-                  e.currentTarget.style.boxShadow = `0 0 0 3px ${activeConfig.bg}`;
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)';
-                  e.currentTarget.style.boxShadow = 'none';
-                }}
-              >
-                {subcategoryList.map((sub) => (
-                  <option key={sub} value={sub}>
-                    {sub}
-                  </option>
-                ))}
-              </select>
+              {isMobileModal ? (
+                <button
+                  type="button"
+                  onClick={() => setMobilePickerType('subcategory')}
+                  style={{
+                    ...inputStyle,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    width: '100%'
+                  }}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{subcategory}</span>
+                  <ChevronDown size={14} style={{ flexShrink: 0, opacity: 0.7 }} />
+                </button>
+              ) : (
+                <select
+                  value={subcategory}
+                  onChange={(e) => handleSubcategoryChange(e.target.value)}
+                  style={{
+                    ...inputStyle,
+                    cursor: 'pointer',
+                  }}
+                  onFocus={(e) => {
+                    e.currentTarget.style.borderColor = activeConfig.borderColor;
+                    e.currentTarget.style.boxShadow = `0 0 0 3px ${activeConfig.bg}`;
+                  }}
+                  onBlur={(e) => {
+                    e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)';
+                    e.currentTarget.style.boxShadow = 'none';
+                  }}
+                >
+                  {subcategoryList.map((sub) => (
+                    <option key={sub} value={sub}>
+                      {sub}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {mobilePickerType && (
+                <div
+                  onClick={() => setMobilePickerType(null)}
+                  style={{
+                    position: 'fixed',
+                    inset: 0,
+                    background: 'rgba(0, 0, 0, 0.55)',
+                    zIndex: 1300,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: 16
+                  }}
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      width: '100%',
+                      maxWidth: 340,
+                      maxHeight: '65vh',
+                      background: document.documentElement.getAttribute('data-theme') === 'light' ? '#FFFFFF' : '#1E293B',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: 14,
+                      padding: 14,
+                      boxShadow: '0 20px 44px rgba(0, 0, 0, 0.45)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                        {mobilePickerType === 'category' ? 'Select Category' : 'Select Subcategory'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setMobilePickerType(null)}
+                        style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 2 }}
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                    <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 2 }}>
+                      {(mobilePickerType === 'category' ? categoryList : subcategoryList).map((item) => {
+                        const isSelected = (mobilePickerType === 'category' ? category : subcategory) === item;
+                        return (
+                          <button
+                            key={item}
+                            type="button"
+                            onClick={() => {
+                              if (mobilePickerType === 'category') handleCategoryChange(item);
+                              else handleSubcategoryChange(item);
+                              setMobilePickerType(null);
+                            }}
+                            style={{
+                              width: '100%',
+                              textAlign: 'left',
+                              padding: '9px 12px',
+                              borderRadius: 8,
+                              border: `1px solid ${isSelected ? activeConfig.borderColor : 'var(--border-color)'}`,
+                              background: isSelected ? activeConfig.bg : 'var(--bg-input)',
+                              color: isSelected ? activeConfig.color : 'var(--text-primary)',
+                              fontSize: 12.5,
+                              fontWeight: isSelected ? 700 : 500,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {item}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

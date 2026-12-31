@@ -943,6 +943,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const isTouchDraggingMonthsRef = useRef(false);
   const touchLongPressTriggeredRef = useRef(false);
 
+  // Mobile long-press non-contiguous multi-date selection state
+  const [selectedDateKeys, setSelectedDateKeys] = useState<string[]>([]);
+  const [mobileDateMultiSelectActive, setMobileDateMultiSelectActive] = useState(false);
+  const mobileDateLongPressTimerRef = useRef<number | null>(null);
+  const isTouchDraggingDatesRef = useRef(false);
+  const touchDateLongPressTriggeredRef = useRef(false);
+
   // Month drag & click handler (multi-select supported)
   const handleMonthMouseDown = (mIdx: number, event?: React.MouseEvent) => {
     const primaryYear = selectedYears[0] || todayYear;
@@ -2756,21 +2763,71 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         return (
                           <div
                             key={day}
+                            data-date-str={dateStr}
                             className="fintrack-calendar-date-cell"
-                            onMouseDown={(e) => handleDateMouseDown(dateObj, e)}
-                            onMouseEnter={(e) => handleDateMouseEnter(dateObj, e)}
+                            onMouseDown={(e) => {
+                              if (typeof window !== 'undefined' && window.innerWidth <= 768) return;
+                              setSelectedDateKeys([]);
+                              handleDateMouseDown(dateObj, e);
+                            }}
+                            onMouseEnter={(e) => {
+                              if (typeof window !== 'undefined' && window.innerWidth <= 768) return;
+                              handleDateMouseEnter(dateObj, e);
+                            }}
+                            onTouchStart={() => {
+                              touchDateLongPressTriggeredRef.current = false;
+                              if (mobileDateLongPressTimerRef.current) window.clearTimeout(mobileDateLongPressTimerRef.current);
+                              mobileDateLongPressTimerRef.current = window.setTimeout(() => {
+                                touchDateLongPressTriggeredRef.current = true;
+                                isTouchDraggingDatesRef.current = true;
+                                setMobileDateMultiSelectActive(true);
+                                setSelectedDateKeys(prev => (prev.includes(dateStr) ? prev : [...prev, dateStr]));
+                              }, 380);
+                            }}
+                            onTouchMove={(e) => {
+                              if (!isTouchDraggingDatesRef.current) return;
+                              const touch = e.touches[0];
+                              if (!touch) return;
+                              const el = document.elementFromPoint(touch.clientX, touch.clientY)?.closest('[data-date-str]');
+                              const dStr = el?.getAttribute('data-date-str');
+                              if (dStr) {
+                                setSelectedDateKeys(prev => (prev.includes(dStr) ? prev : [...prev, dStr]));
+                              }
+                            }}
+                            onTouchEnd={() => {
+                              if (mobileDateLongPressTimerRef.current) {
+                                window.clearTimeout(mobileDateLongPressTimerRef.current);
+                                mobileDateLongPressTimerRef.current = null;
+                              }
+                              if (isTouchDraggingDatesRef.current) {
+                                isTouchDraggingDatesRef.current = false;
+                                return;
+                              }
+                              if (!touchDateLongPressTriggeredRef.current) {
+                                if (mobileDateMultiSelectActive) {
+                                  setSelectedDateKeys(prev =>
+                                    prev.includes(dateStr)
+                                      ? (prev.length > 1 ? prev.filter(d => d !== dateStr) : prev)
+                                      : [...prev, dateStr]
+                                  );
+                                } else {
+                                  setSelectedDateKeys([]);
+                                  setSelectedDateRange({ start: dateObj, end: dateObj });
+                                }
+                              }
+                            }}
                             style={{
                               height: '100%',
                               minHeight: 0,
                               minWidth: 0,
                               overflow: 'hidden',
                               borderRadius: 10,
-                              background: inDateRange
+                              background: (selectedDateKeys.length > 0 ? selectedDateKeys.includes(dateStr) : inDateRange)
                                 ? (isSingleDateSelected
                                     ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.28) 0%, rgba(37, 99, 235, 0.18) 100%)'
                                     : 'linear-gradient(135deg, rgba(59, 130, 246, 0.18) 0%, rgba(37, 99, 235, 0.10) 100%)')
                                 : 'var(--bg-card)',
-                              border: (isRangeStart || isRangeEnd)
+                              border: (selectedDateKeys.includes(dateStr) || isRangeStart || isRangeEnd)
                                 ? '1.5px solid #3B82F6'
                                 : inDateRange
                                   ? '1px solid rgba(96, 165, 250, 0.4)'
@@ -3010,23 +3067,25 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     }}
                   >
                     {/* Row 1: Actual */}
-                    <div>
+                    <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 9, fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 3 }}>
                         Actual
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 5 }}>
                         <div
                           style={{
                             background: 'var(--bg-card)',
                             border: '1px solid rgba(16, 185, 129, 0.25)',
                             borderRadius: 8,
-                            padding: '4px 8px'
+                            padding: '4px 6px',
+                            minWidth: 0,
+                            overflow: 'hidden'
                           }}
                         >
-                          <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1 }}>
+                          <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             Monthly income
                           </div>
-                          <div style={{ fontSize: 11.5, fontWeight: 900, color: '#10B981' }}>
+                          <div style={{ fontSize: 10.5, fontWeight: 900, color: '#10B981', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             +{currencyService.format(mData.income)}
                           </div>
                         </div>
@@ -3036,13 +3095,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             background: 'var(--bg-card)',
                             border: '1px solid rgba(239, 68, 68, 0.25)',
                             borderRadius: 8,
-                            padding: '4px 8px'
+                            padding: '4px 6px',
+                            minWidth: 0,
+                            overflow: 'hidden'
                           }}
                         >
-                          <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1 }}>
+                          <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             Monthly outflow
                           </div>
-                          <div style={{ fontSize: 11.5, fontWeight: 900, color: '#EF4444' }}>
+                          <div style={{ fontSize: 10.5, fontWeight: 900, color: '#EF4444', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             -{currencyService.format(mData.expense)}
                           </div>
                         </div>
@@ -3052,10 +3113,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                             background: 'var(--bg-card)',
                             border: '1px solid rgba(139, 92, 246, 0.25)',
                             borderRadius: 8,
-                            padding: '4px 8px'
+                            padding: '4px 6px',
+                            minWidth: 0,
+                            overflow: 'hidden'
                           }}
                         >
-                          <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1 }}>
+                          <div style={{ fontSize: 8.5, color: '#94A3B8', fontWeight: 600, marginBottom: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             Monthly savings
                           </div>
                           <div style={{ fontSize: 11.5, fontWeight: 900, color: '#8B5CF6' }}>
