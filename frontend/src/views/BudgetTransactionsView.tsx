@@ -5510,37 +5510,153 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                     />
                   </div>
                 </div>
-                {/* Dual Day Range Slider */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {/* Single Unified Dual-Thumb Day Range Slider */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--text-secondary)', fontWeight: 600 }}>
-                    <span>Day {fromDate ? Number(fromDate.split('-')[2]) || 1 : 1}</span>
-                    <span>Day {toDate ? Number(toDate.split('-')[2]) || 31 : 31}</span>
+                    <span>From: Day {fromDate ? Number(fromDate.split('-')[2]) || 1 : 1}</span>
+                    <span>To: Day {toDate ? Number(toDate.split('-')[2]) || 31 : 31}</span>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <input
-                      type="range"
-                      min={1}
-                      max={31}
-                      value={fromDate ? Number(fromDate.split('-')[2]) || 1 : 1}
-                      onChange={(e) => {
-                        const d = Math.min(Number(e.target.value), toDate ? Number(toDate.split('-')[2]) || 31 : 31);
-                        const base = (fromDate || toDate || `${selectedYear}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`).slice(0, 7);
-                        setFromDate(`${base}-${String(d).padStart(2, '0')}`);
-                      }}
-                      style={{ flex: 1, accentColor: '#3B82F6' }}
-                    />
-                    <input
-                      type="range"
-                      min={1}
-                      max={31}
-                      value={toDate ? Number(toDate.split('-')[2]) || 31 : 31}
-                      onChange={(e) => {
-                        const d = Math.max(Number(e.target.value), fromDate ? Number(fromDate.split('-')[2]) || 1 : 1);
-                        const base = (toDate || fromDate || `${selectedYear}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`).slice(0, 7);
-                        setToDate(`${base}-${String(d).padStart(2, '0')}`);
-                      }}
-                      style={{ flex: 1, accentColor: '#3B82F6' }}
-                    />
+                  {(() => {
+                    const fromDay = fromDate ? Number(fromDate.split('-')[2]) || 1 : 1;
+                    const toDay = toDate ? Number(toDate.split('-')[2]) || 31 : 31;
+                    const leftPct = ((fromDay - 1) / 30) * 100;
+                    const rightPct = ((toDay - 1) / 30) * 100;
+                    return (
+                      <div style={{ position: 'relative', height: 24, display: 'flex', alignItems: 'center' }}>
+                        <style>{`
+                          .ft-dual-range {
+                            position: absolute;
+                            width: 100%;
+                            pointer-events: none;
+                            -webkit-appearance: none;
+                            appearance: none;
+                            background: transparent;
+                            margin: 0;
+                            height: 24px;
+                          }
+                          .ft-dual-range::-webkit-slider-thumb {
+                            pointer-events: auto;
+                            -webkit-appearance: none;
+                            appearance: none;
+                            width: 16px;
+                            height: 16px;
+                            border-radius: 50%;
+                            background: #3B82F6;
+                            border: 2px solid #FFFFFF;
+                            box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+                            cursor: pointer;
+                          }
+                        `}</style>
+                        <div style={{ position: 'absolute', left: 0, right: 0, height: 5, borderRadius: 999, background: 'var(--border-color)' }} />
+                        <div
+                          style={{
+                            position: 'absolute',
+                            left: `${leftPct}%`,
+                            width: `${Math.max(0, rightPct - leftPct)}%`,
+                            height: 5,
+                            borderRadius: 999,
+                            background: '#3B82F6'
+                          }}
+                        />
+                        <input
+                          type="range"
+                          className="ft-dual-range"
+                          min={1}
+                          max={31}
+                          value={fromDay}
+                          onChange={(e) => {
+                            const d = Math.min(Number(e.target.value), toDay);
+                            const base = (fromDate || toDate || `${selectedYear}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`).slice(0, 7);
+                            setFromDate(`${base}-${String(d).padStart(2, '0')}`);
+                          }}
+                        />
+                        <input
+                          type="range"
+                          className="ft-dual-range"
+                          min={1}
+                          max={31}
+                          value={toDay}
+                          onChange={(e) => {
+                            const d = Math.max(Number(e.target.value), fromDay);
+                            const base = (toDate || fromDate || `${selectedYear}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`).slice(0, 7);
+                            setToDate(`${base}-${String(d).padStart(2, '0')}`);
+                          }}
+                        />
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Quick Pick Presets */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
+                    Quick Pick
+                  </span>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                    {[
+                      {
+                        label: '1 Day',
+                        onClick: () => {
+                          const d = new Date().toISOString().slice(0, 10);
+                          setFromDate(d);
+                          setToDate(d);
+                        }
+                      },
+                      {
+                        label: '1 Week',
+                        onClick: () => {
+                          const now = new Date();
+                          const prev = new Date(now);
+                          prev.setDate(now.getDate() - 6);
+                          setFromDate(prev.toISOString().slice(0, 10));
+                          setToDate(now.toISOString().slice(0, 10));
+                        }
+                      },
+                      {
+                        label: '1 Month',
+                        onClick: () => {
+                          const now = new Date();
+                          const start = new Date(now.getFullYear(), now.getMonth(), 1);
+                          setFromDate(start.toISOString().slice(0, 10));
+                          setToDate(now.toISOString().slice(0, 10));
+                        }
+                      },
+                      {
+                        label: '6 Months',
+                        onClick: () => {
+                          const now = new Date();
+                          const start = new Date(now);
+                          start.setMonth(now.getMonth() - 6);
+                          setFromDate(start.toISOString().slice(0, 10));
+                          setToDate(now.toISOString().slice(0, 10));
+                        }
+                      },
+                      {
+                        label: 'All',
+                        onClick: () => {
+                          setFromDate('');
+                          setToDate('');
+                        }
+                      }
+                    ].map((q) => (
+                      <button
+                        key={q.label}
+                        type="button"
+                        onClick={q.onClick}
+                        style={{
+                          padding: '4px 8px',
+                          borderRadius: 6,
+                          border: '1px solid var(--border-color)',
+                          background: 'var(--bg-input)',
+                          color: 'var(--text-primary)',
+                          fontSize: 10.5,
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {q.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
