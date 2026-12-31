@@ -2129,6 +2129,32 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       overflow: 'hidden'
                     }}
                   >
+                    {typeof window !== 'undefined' && window.innerWidth <= 768 ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: 2, position: 'relative', zIndex: 3 }}>
+                        <span style={{ fontSize: 10, fontWeight: 600, color: '#64748B', lineHeight: 1.1 }}>
+                          {(selectedYears[0] || todayYear) - 1}
+                        </span>
+                        <div
+                          style={{
+                            padding: '3px 14px',
+                            borderRadius: 7,
+                            border: '1.5px solid #3B82F6',
+                            background: 'linear-gradient(135deg, #1E40AF 0%, #2563EB 100%)',
+                            boxShadow: '0 3px 10px rgba(37, 99, 235, 0.35)',
+                            fontSize: 13,
+                            fontWeight: 900,
+                            color: '#FFFFFF',
+                            letterSpacing: 0.5
+                          }}
+                        >
+                          {selectedYears[0] || todayYear}
+                        </div>
+                        <span style={{ fontSize: 10, fontWeight: 600, color: '#64748B', lineHeight: 1.1 }}>
+                          {(selectedYears[0] || todayYear) + 1}
+                        </span>
+                      </div>
+                    ) : (
+                    <>
                     {/* Fixed Center Highlight Pill */}
                     <div
                       style={{
@@ -2148,13 +2174,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         justifyContent: 'center',
                         zIndex: 2
                       }}
-                    >
-                      {typeof window !== 'undefined' && window.innerWidth <= 768 && (
-                        <span style={{ fontSize: 13, fontWeight: 900, color: '#FFFFFF', letterSpacing: 0.5 }}>
-                          {selectedYears[0] || todayYear}
-                        </span>
-                      )}
-                    </div>
+                    />
 
                     {/* Smoothly Translating Year Track */}
                     <div
@@ -2201,6 +2221,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         );
                       })}
                     </div>
+                    </>
+                    )}
                   </div>
 
                   <button
