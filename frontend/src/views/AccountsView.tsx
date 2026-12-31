@@ -830,49 +830,60 @@ export const AccountsView: React.FC = () => {
                         background: isFrozen ? 'rgba(56, 189, 248, 0.06)' : 'rgba(255, 255, 255, 0.03)',
                         border: isFrozen ? '1px dashed rgba(56, 189, 248, 0.35)' : '1px solid var(--border-color)',
                         borderRadius: 12,
-                        padding: '12px 16px',
+                        padding: '10px 12px',
                         display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
+                        flexDirection: 'column',
+                        gap: 6,
                         marginBottom: 14
                       }}
                     >
-                      <div>
-                        <span className="acc-balance-label" style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                          {isFrozen ? 'Account Frozen' : 'Current Account Balance'}
-                        </span>
-                        <div className="acc-balance-amount" style={{ fontSize: 20, fontWeight: 800, color: isFrozen ? '#38BDF8' : '#10B981', marginTop: 2 }}>
+                      <style>{`
+                        @media (max-width: 768px) {
+                          .acc-meta-grid { display: none !important; }
+                          .acc-balance-label { font-size: 8.5px !important; white-space: nowrap !important; }
+                          .acc-balance-amount { font-size: 14px !important; }
+                          .acc-update-balance-btn { padding: 4px 7px !important; font-size: 9px !important; white-space: nowrap !important; }
+                          .acc-debit-card-row { padding: 6px 8px !important; font-size: 9.5px !important; }
+                        }
+                      `}</style>
+                      <span className="acc-balance-label" style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                        {isFrozen ? 'Account Frozen' : 'Current Account Balance'}
+                      </span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <div className="acc-balance-amount" style={{ fontSize: 20, fontWeight: 800, color: isFrozen ? '#38BDF8' : '#10B981', whiteSpace: 'nowrap' }}>
                           {isFrozen ? 'Hidden' : currencyService.format(acc.balance || 0)}
                         </div>
-                      </div>
 
-                      {!isViewOnly && !isFrozen && (
-                        <button
-                          type="button"
-                          className="acc-update-balance-btn"
-                          onClick={() => {
-                            setBalanceEditAcc(acc);
-                            setNewBalanceValue(String(acc.balance || 0));
-                            setBalanceRecordTransaction(true);
-                          }}
-                          style={{
-                            padding: '6px 12px',
-                            borderRadius: 8,
-                            border: '1px solid rgba(16, 185, 129, 0.4)',
-                            background: 'rgba(16, 185, 129, 0.12)',
-                            color: '#34D399',
-                            fontWeight: 700,
-                            fontSize: 11.5,
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 5
-                          }}
-                        >
-                          <RefreshCw size={12} />
-                          <span>Update Balance</span>
-                        </button>
-                      )}
+                        {!isViewOnly && !isFrozen && (
+                          <button
+                            type="button"
+                            className="acc-update-balance-btn"
+                            onClick={() => {
+                              setBalanceEditAcc(acc);
+                              setNewBalanceValue(String(acc.balance || 0));
+                              setBalanceRecordTransaction(true);
+                            }}
+                            style={{
+                              padding: '6px 12px',
+                              borderRadius: 8,
+                              border: '1px solid rgba(16, 185, 129, 0.4)',
+                              background: 'rgba(16, 185, 129, 0.12)',
+                              color: '#34D399',
+                              fontWeight: 700,
+                              fontSize: 11.5,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              whiteSpace: 'nowrap',
+                              flexShrink: 0
+                            }}
+                          >
+                            <RefreshCw size={12} />
+                            <span>Update Balance</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {/* Meta info (Holder, IFSC, Branch) */}
@@ -943,6 +954,7 @@ export const AccountsView: React.FC = () => {
                         {debitCards.map(dc => (
                           <div
                             key={dc.id}
+                            className="acc-debit-card-row"
                             style={{
                               background: 'rgba(255, 255, 255, 0.02)',
                               border: '1px solid var(--border-color)',
@@ -951,14 +963,15 @@ export const AccountsView: React.FC = () => {
                               display: 'flex',
                               justifyContent: 'space-between',
                               alignItems: 'center',
+                              gap: 6,
                               fontSize: 12
                             }}
                           >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <CreditCard size={14} style={{ color: '#60A5FA' }} />
-                              <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+                              <CreditCard size={13} style={{ color: '#60A5FA', flexShrink: 0 }} />
+                              <div style={{ minWidth: 0, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{dc.name}</span>
-                                <span style={{ color: 'var(--text-secondary)', marginLeft: 6 }}>•••• {dc.last4}</span>
+                                <span style={{ color: 'var(--text-secondary)', marginLeft: 5 }}>•••• {dc.last4}</span>
                                 {dc.expiry && (
                                   <span style={{ color: 'var(--text-muted)', marginLeft: 6 }}>
                                     ({(() => {
