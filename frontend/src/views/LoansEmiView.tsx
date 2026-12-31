@@ -1965,14 +1965,24 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
               {/* Loan Cards Filter Bar (Search + Filters + Clear Filter) */}
               <style>{`
                 @media (max-width: 768px) {
-                  .loans-filter-toolbar {
+                  .kpi-card .kpi-value {
+                    font-size: 17px !important;
+                    font-weight: 800 !important;
+                  }
+                  .loans-cards-column .loans-filter-toolbar {
                     display: grid !important;
                     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
                     gap: 6px !important;
                   }
-                  .loans-filter-toolbar > * {
+                  .loans-cards-column .loans-filter-toolbar > *,
+                  .loans-cards-column .loans-filter-toolbar select,
+                  .loans-cards-column .loans-filter-toolbar input {
                     width: 100% !important;
                     min-width: 0 !important;
+                    max-width: 100% !important;
+                    font-size: 10.5px !important;
+                    padding-left: 6px !important;
+                    padding-right: 6px !important;
                   }
                 }
               `}</style>
