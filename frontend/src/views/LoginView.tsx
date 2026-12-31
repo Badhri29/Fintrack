@@ -720,11 +720,31 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
       )}
 
       {/* Modern Two-Column Glassmorphic Auth Shell */}
+      <style>{`
+        @media (max-width: 768px) {
+          .ft-auth-shell {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
+            border-radius: 20px !important;
+          }
+          .ft-auth-shell > div {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
+            padding: 20px 14px !important;
+          }
+        }
+      `}</style>
       <div
         className="ft-auth-shell"
         style={{
           width: '100%',
           maxWidth: '940px',
+          minWidth: 0,
+          boxSizing: 'border-box',
           background: isLight ? 'rgba(255, 255, 255, 0.86)' : 'rgba(13, 18, 30, 0.82)',
           backdropFilter: 'blur(22px)',
           WebkitBackdropFilter: 'blur(22px)',
