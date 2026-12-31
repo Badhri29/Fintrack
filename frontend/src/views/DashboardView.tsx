@@ -1490,7 +1490,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
         ticks: {
           ...smoothChartOptions.scales.y.ticks,
           precision: 0,
-          callback: (val: any) => currencyService.format(Math.max(0, Math.round(Number(val) || 0)))
+          callback: (val: any) => {
+            const n = Math.max(0, Math.round(Number(val) || 0));
+            if (isMobileView) {
+              if (n >= 100000) return `${(n / 100000).toFixed(1).replace(/\.0$/, '')}L`;
+              if (n >= 1000) return `${Math.round(n / 1000)}k`;
+              return String(n);
+            }
+            return currencyService.format(n);
+          }
         }
       }
     }
