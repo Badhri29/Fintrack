@@ -942,6 +942,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const mobileLongPressTimerRef = useRef<number | null>(null);
   const isTouchDraggingMonthsRef = useRef(false);
   const touchLongPressTriggeredRef = useRef(false);
+  const lastMonthTapRef = useRef<{ idx: number; time: number } | null>(null);
 
   // Mobile long-press non-contiguous multi-date selection state
   const [selectedDateKeys, setSelectedDateKeys] = useState<string[]>([]);
@@ -949,6 +950,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const mobileDateLongPressTimerRef = useRef<number | null>(null);
   const isTouchDraggingDatesRef = useRef(false);
   const touchDateLongPressTriggeredRef = useRef(false);
+  const lastDateTapRef = useRef<{ str: string; time: number } | null>(null);
 
   // Month drag & click handler (multi-select supported)
   const handleMonthMouseDown = (mIdx: number, event?: React.MouseEvent) => {
@@ -2398,6 +2400,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                           }
                           if (!touchLongPressTriggeredRef.current) {
                             const primaryYear = selectedYears[0] || todayYear;
+                            const now = Date.now();
+                            const isDoubleTap = lastMonthTapRef.current && lastMonthTapRef.current.idx === mIdx && (now - lastMonthTapRef.current.time) < 320;
+                            lastMonthTapRef.current = { idx: mIdx, time: now };
+                            if (mobileMultiSelectActive && isDoubleTap) {
+                              setMobileMultiSelectActive(false);
+                              setSelectedMonths([mIdx]);
+                              setSelectedDateRange({ start: new Date(primaryYear, mIdx, 1), end: new Date(primaryYear, mIdx + 1, 0) });
+                              return;
+                            }
                             if (mobileMultiSelectActive) {
                               setSelectedMonths(prev => {
                                 const next = prev.includes(mIdx)
@@ -2808,6 +2819,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                 return;
                               }
                               if (!touchDateLongPressTriggeredRef.current) {
+                                const now = Date.now();
+                                const isDoubleTap = lastDateTapRef.current && lastDateTapRef.current.str === dateStr && (now - lastDateTapRef.current.time) < 320;
+                                lastDateTapRef.current = { str: dateStr, time: now };
+                                if (mobileDateMultiSelectActive && isDoubleTap) {
+                                  setMobileDateMultiSelectActive(false);
+                                  setSelectedDateKeys([]);
+                                  setSelectedDateRange({ start: dateObj, end: dateObj });
+                                  return;
+                                }
                                 if (mobileDateMultiSelectActive) {
                                   setSelectedDateKeys(prev =>
                                     prev.includes(dateStr)
