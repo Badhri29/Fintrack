@@ -4587,23 +4587,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: 10
+                      flexWrap: isMobileView ? 'nowrap' : 'wrap',
+                      gap: isMobileView ? 8 : 10
                     }}
                   >
-                    <div>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#8B5CF6', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: isMobileView ? 10 : 11, fontWeight: 700, color: '#8B5CF6', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                         Total Available Limit ({creditCards.length} Cards)
                       </div>
-                      <div style={{ fontSize: 22, fontWeight: 800, color: '#8B5CF6', marginTop: 2 }}>
+                      <div style={{ fontSize: isMobileView ? 17 : 22, fontWeight: 800, color: '#8B5CF6', marginTop: 2, whiteSpace: 'nowrap' }}>
                         {currencyService.format(totalCreditAvailable)}
                       </div>
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>
+                    <div style={{ textAlign: 'right', minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: isMobileView ? 10 : 11, fontWeight: 600, color: 'var(--text-muted)' }}>
                         Combined Credit Limit
                       </div>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginTop: 2 }}>
+                      <div style={{ fontSize: isMobileView ? 15 : 16, fontWeight: 700, color: 'var(--text-primary)', marginTop: 2, whiteSpace: 'nowrap' }}>
                         {currencyService.format(totalCreditLimit)}
                       </div>
                     </div>
@@ -5064,23 +5064,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                           display: 'flex',
                           justifyContent: 'space-between',
                           alignItems: 'center',
-                          flexWrap: 'wrap',
-                          gap: 10
+                          flexWrap: isMobileView ? 'nowrap' : 'wrap',
+                          gap: isMobileView ? 8 : 10
                         }}
                       >
-                        <div>
-                          <div style={{ fontSize: 11, fontWeight: 700, color: '#F59E0B', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: isMobileView ? 10 : 11, fontWeight: 700, color: '#F59E0B', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
                             Total Active Loans Principal ({activeLoansList.length} Active)
                           </div>
-                          <div style={{ fontSize: 22, fontWeight: 800, color: '#F59E0B', marginTop: 2 }}>
+                          <div style={{ fontSize: isMobileView ? 17 : 22, fontWeight: 800, color: '#F59E0B', marginTop: 2, whiteSpace: 'nowrap' }}>
                             {currencyService.format(totalActiveLoansPrincipal)}
                           </div>
                         </div>
-                        <div style={{ textAlign: 'right' }}>
-                          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>
+                        <div style={{ textAlign: 'right', minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: isMobileView ? 10 : 11, fontWeight: 600, color: 'var(--text-muted)' }}>
                             Outstanding Remaining
                           </div>
-                          <div style={{ fontSize: 16, fontWeight: 700, color: '#EF4444', marginTop: 2 }}>
+                          <div style={{ fontSize: isMobileView ? 15 : 16, fontWeight: 700, color: '#EF4444', marginTop: 2, whiteSpace: 'nowrap' }}>
                             {currencyService.format(totalActiveLoansRemaining)}
                           </div>
                         </div>
@@ -5121,55 +5121,59 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                             title="Click to view complete details & print PDF"
                           >
                             {/* Top Row: Loan Name, Lender, Status & Print Button */}
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <div>
-                                <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontSize: isMobileView ? 13 : 14.5, fontWeight: 700, color: 'var(--text-primary)', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                   {loan.name}
                                 </div>
-                                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                                <div style={{ fontSize: isMobileView ? 11 : 11.5, color: 'var(--text-muted)', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                   Lender: <strong style={{ color: 'var(--text-secondary)' }}>{loan.lender}</strong>
                                 </div>
                               </div>
 
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    printLoanDetailsPdf(loan, user?.name, user?.email);
-                                  }}
-                                  style={{
-                                    background: 'rgba(99, 102, 241, 0.12)',
-                                    border: '1px solid rgba(99, 102, 241, 0.25)',
-                                    color: '#6366F1',
-                                    borderRadius: 6,
-                                    padding: '4px 8px',
-                                    fontSize: 11,
-                                    fontWeight: 700,
-                                    cursor: 'pointer',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 4
-                                  }}
-                                  title="Print / Save Loan Details as PDF"
-                                >
-                                  <Printer size={12} />
-                                  <span>Print PDF</span>
-                                </button>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                {!isMobileView && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        printLoanDetailsPdf(loan, user?.name, user?.email);
+                                      }}
+                                      style={{
+                                        background: 'rgba(99, 102, 241, 0.12)',
+                                        border: '1px solid rgba(99, 102, 241, 0.25)',
+                                        color: '#6366F1',
+                                        borderRadius: 6,
+                                        padding: '4px 8px',
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 4
+                                      }}
+                                      title="Print / Save Loan Details as PDF"
+                                    >
+                                      <Printer size={12} />
+                                      <span>Print PDF</span>
+                                    </button>
 
-                                <span
-                                  style={{
-                                    fontSize: 10,
-                                    fontWeight: 800,
-                                    padding: '2px 8px',
-                                    borderRadius: 999,
-                                    background: 'rgba(16, 185, 129, 0.15)',
-                                    color: '#10B981',
-                                    textTransform: 'uppercase'
-                                  }}
-                                >
-                                  Active
-                                </span>
+                                    <span
+                                      style={{
+                                        fontSize: 10,
+                                        fontWeight: 800,
+                                        padding: '2px 8px',
+                                        borderRadius: 999,
+                                        background: 'rgba(16, 185, 129, 0.15)',
+                                        color: '#10B981',
+                                        textTransform: 'uppercase'
+                                      }}
+                                    >
+                                      Active
+                                    </span>
+                                  </>
+                                )}
                                 <span
                                   style={{
                                     fontSize: 10.5,
@@ -5177,10 +5181,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                                     padding: '2px 8px',
                                     borderRadius: 999,
                                     background: 'rgba(245, 158, 11, 0.15)',
-                                    color: '#F59E0B'
+                                    color: '#F59E0B',
+                                    whiteSpace: 'nowrap'
                                   }}
                                 >
-                                  {loan.type || 'Loan'}
+                                  {isMobileView
+                                    ? (loan.type === 'Personal Loan' ? 'PL' : loan.type === 'Credit Card EMI' ? 'CC' : (loan.type || 'Loan'))
+                                    : (loan.type || 'Loan')}
                                 </span>
                               </div>
                             </div>
