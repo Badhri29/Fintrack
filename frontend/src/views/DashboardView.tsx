@@ -1995,9 +1995,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                 boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <span className="kpi-title" style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <span className="kpi-title" style={{ fontSize: isMobileView ? 8.5 : 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: isMobileView ? '0.01em' : '0.03em', whiteSpace: 'nowrap', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {isIncomeBasis ? 'COMBINED INCOME UTILIZATION' : 'ESTIMATE BUDGET USED'}
                   </span>
                   <div
