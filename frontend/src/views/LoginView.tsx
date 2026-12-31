@@ -1407,7 +1407,15 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
 
               <button
                 type="button"
-                onClick={() => { setStep('form'); setError(null); setInfoMessage(null); }}
+                onClick={() => {
+                  setStep('form');
+                  setTwoFactorToken('');
+                  setTotpCode('');
+                  setBackupCodeInput('');
+                  setLoading(false);
+                  setError(null);
+                  setInfoMessage(null);
+                }}
                 style={{ background: 'none', border: 'none', color: '#94A3B8', fontSize: 13, cursor: 'pointer' }}
               >
                 Back to Sign In
