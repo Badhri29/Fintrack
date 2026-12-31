@@ -5205,7 +5205,9 @@ export const SettingsView: React.FC = () => {
                   </div>
                 </div>
                 <a
-                  href="/downloads/FinTrack.apk"
+                  href="https://github.com/Badhri29/Fintrack/releases/latest/download/FinTrack.apk"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   download="FinTrack.apk"
                   className="btn-primary"
                   style={{

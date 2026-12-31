@@ -7,3 +7,5 @@ frontend/dist/
 dist/
 .idea/
 *.log
+
+frontend/public/downloads/FinTrack.apk
