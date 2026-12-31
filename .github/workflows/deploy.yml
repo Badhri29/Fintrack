@@ -103,18 +103,26 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      - name: Build frontend & sync Capacitor Android
+      - name: Build frontend
         working-directory: frontend
         run: |
           npm install --package-lock-only --ignore-scripts
           npm ci
           npm run build
-          npx cap sync android
+
+      - name: Sync Capacitor Android
+        working-directory: frontend
+        env:
+          CI: "true"
+        run: npx cap sync android
 
       - name: Build Android APK
         working-directory: frontend/android
