@@ -1464,7 +1464,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
           color: isLight ? '#64748B' : '#94A3B8',
           font: { family: 'Plus Jakarta Sans', size: isMobileView ? 8 : 11 },
           precision: 0,
-          callback: (val: any) => currencyService.format(val)
+          callback: (val: any) => {
+            const n = Math.round(Number(val) || 0);
+            if (isMobileView) {
+              if (Math.abs(n) >= 100000) return `${(n / 100000).toFixed(1).replace(/\.0$/, '')}L`;
+              if (Math.abs(n) >= 1000) return `${Math.round(n / 1000)}k`;
+              return String(n);
+            }
+            return currencyService.format(val);
+          }
         }
       }
     }
