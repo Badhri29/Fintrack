@@ -1728,7 +1728,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           }
 
           .fintrack-calendar-activities-list {
-            max-height: 400px !important;
+            max-height: 520px !important;
             overflow-y: auto !important;
             -webkit-overflow-scrolling: touch !important;
           }
