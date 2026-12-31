@@ -777,6 +777,81 @@ function AppContent() {
         </div>
       )}
 
+      {/* Mobile Bottom Previous / Next Page Navigation */}
+      {(() => {
+        if (typeof window !== 'undefined' && window.innerWidth > 768) return null;
+        const navTabs = [
+          'Dashboard',
+          'Cashflow',
+          'Transactions',
+          'Calendar',
+          'Accounts',
+          'Loans & EMI',
+          'Reports',
+          ...(!user?.isMember && !user?.parentUserId ? ['Account Access', 'Settings'] : [])
+        ];
+        const normalizedActive = activeTab === 'Budget & Transactions' || activeTab === 'Budget' ? 'Transactions' : activeTab;
+        const idx = navTabs.indexOf(normalizedActive);
+        if (idx === -1) return null;
+        const prevTab = idx > 0 ? navTabs[idx - 1] : null;
+        const nextTab = idx < navTabs.length - 1 ? navTabs[idx + 1] : null;
+        return (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '12px 16px 24px',
+              marginTop: 8,
+              borderTop: '1px solid var(--border-color)'
+            }}
+          >
+            {prevTab ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab(prevTab);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#3B82F6',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  padding: '4px 0',
+                  textDecoration: 'underline'
+                }}
+              >
+                ← Previous Page
+              </button>
+            ) : <span />}
+            {nextTab ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab(nextTab);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#3B82F6',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  padding: '4px 0',
+                  textDecoration: 'underline'
+                }}
+              >
+                Next Page →
+              </button>
+            ) : <span />}
+          </div>
+        );
+      })()}
+
       <TransactionModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
