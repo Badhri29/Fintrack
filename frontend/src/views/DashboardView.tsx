@@ -4249,10 +4249,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                   type="button"
                   onClick={() => { setActiveDrawer('bank_accounts'); setSelectedLoanDetail(null); }}
                   style={{
-                    padding: '7px 4px',
+                    padding: isMobileView ? '6px 2px' : '7px 4px',
                     borderRadius: 7,
                     border: 'none',
-                    fontSize: 11.5,
+                    fontSize: isMobileView ? 9.5 : 11.5,
                     fontWeight: 700,
                     cursor: 'pointer',
                     transition: 'all 0.15s ease',
@@ -4272,10 +4272,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                   type="button"
                   onClick={() => { setActiveDrawer('credit_cards'); setSelectedLoanDetail(null); }}
                   style={{
-                    padding: '7px 4px',
+                    padding: isMobileView ? '6px 2px' : '7px 4px',
                     borderRadius: 7,
                     border: 'none',
-                    fontSize: 11.5,
+                    fontSize: isMobileView ? 9.5 : 11.5,
                     fontWeight: 700,
                     cursor: 'pointer',
                     transition: 'all 0.15s ease',
@@ -4295,10 +4295,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                   type="button"
                   onClick={() => { setActiveDrawer('active_loans'); setSelectedLoanDetail(null); }}
                   style={{
-                    padding: '7px 4px',
+                    padding: isMobileView ? '6px 2px' : '7px 4px',
                     borderRadius: 7,
                     border: 'none',
-                    fontSize: 11.5,
+                    fontSize: isMobileView ? 9.5 : 11.5,
                     fontWeight: 700,
                     cursor: 'pointer',
                     transition: 'all 0.15s ease',
@@ -4318,10 +4318,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                   type="button"
                   onClick={() => { setActiveDrawer('monthly_emi'); setSelectedLoanDetail(null); }}
                   style={{
-                    padding: '7px 4px',
+                    padding: isMobileView ? '6px 2px' : '7px 4px',
                     borderRadius: 7,
                     border: 'none',
-                    fontSize: 11.5,
+                    fontSize: isMobileView ? 9.5 : 11.5,
                     fontWeight: 700,
                     cursor: 'pointer',
                     transition: 'all 0.15s ease',
