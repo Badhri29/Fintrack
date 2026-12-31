@@ -50,10 +50,11 @@ export const CurrencyOnboardingModal: React.FC = () => {
     const configured = localStorage.getItem(key);
     const isNewRegistration = sessionStorage.getItem('fintrack_is_new_registration') === 'true';
 
-    // Prompt currency selection upon account creation or first access on new device
+    // Default to INR automatically without prompting on new device or registration
     if (isNewRegistration || !configured) {
-      setSelectedCurrency('DEFAULT');
-      setIsOpen(true);
+      localStorage.setItem(key, 'true');
+      sessionStorage.removeItem('fintrack_is_new_registration');
+      setIsOpen(false);
     }
   }, [user]);
 
