@@ -503,14 +503,15 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
       className="auth-page ft-auth-root"
       style={{
         minHeight: '100vh',
-        width: '100vw',
+        width: '100%',
+        maxWidth: '100vw',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         background: isLight
           ? 'linear-gradient(135deg, #F8FAFC 0%, #EEF2FF 50%, #F0F9FF 100%)'
           : 'linear-gradient(135deg, #060913 0%, #0B1020 50%, #070B16 100%)',
-        padding: '24px',
+        padding: typeof window !== 'undefined' && window.innerWidth <= 768 ? '10px' : '24px',
         position: 'relative',
         overflow: 'hidden',
         boxSizing: 'border-box'
