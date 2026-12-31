@@ -1473,6 +1473,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
   // Dedicated options for Credit Card Usage Graph (never shows negative ticks or repeated ₹0/₹1 when all points are 0)
   const ccUsageChartOptions: any = {
     ...smoothChartOptions,
+    plugins: {
+      ...smoothChartOptions.plugins,
+      legend: {
+        ...smoothChartOptions.plugins.legend,
+        display: !isMobileView
+      }
+    },
     scales: {
       ...smoothChartOptions.scales,
       y: {
@@ -2131,14 +2138,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                 BANK ACCOUNTS
               </span>
               <div className="kpi-value" style={{ marginTop: 2, fontSize: 24, fontWeight: 800, color: '#0EA5E9', lineHeight: 1.15 }}>
-                {bankAccountsList.length} <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)' }}>{bankAccountsList.length === 1 ? 'Account' : 'Accounts'}</span>
+                {bankAccountsList.length}{' '}<span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)', marginLeft: 4 }}>{bankAccountsList.length === 1 ? 'Account' : 'Accounts'}</span>
               </div>
             </div>
             <div style={{ width: 34, height: 34, borderRadius: 8, background: 'rgba(14, 165, 233, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0EA5E9' }}>
               <Landmark size={18} />
             </div>
           </div>
-          <div className="quick-card-footer" style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
+          <div className="quick-card-footer" style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
             <span style={{ color: 'var(--text-muted)' }}>
               Total Balance: <strong style={{ color: '#10B981' }}>{currencyService.format(totalBankAccountsBalance)}</strong>
             </span>
@@ -2173,14 +2180,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                 CREDIT CARDS
               </span>
               <div className="kpi-value" style={{ marginTop: 2, fontSize: 24, fontWeight: 800, color: '#8B5CF6', lineHeight: 1.15 }}>
-                {creditCards.length} <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)' }}>{creditCards.length === 1 ? 'Card' : 'Cards'}</span>
+                {creditCards.length}{' '}<span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-secondary)', marginLeft: 4 }}>{creditCards.length === 1 ? 'Card' : 'Cards'}</span>
               </div>
             </div>
             <div style={{ width: 34, height: 34, borderRadius: 8, background: 'rgba(139, 92, 246, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8B5CF6' }}>
               <CreditCard size={18} />
             </div>
           </div>
-          <div className="quick-card-footer" style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
+          <div className="quick-card-footer" style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
             <span style={{ color: 'var(--text-muted)' }}>
               Available: <strong style={{ color: '#8B5CF6' }}>{currencyService.format(totalCreditAvailable)}</strong>
             </span>
@@ -2222,7 +2229,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
               <Building2 size={18} />
             </div>
           </div>
-          <div className="quick-card-footer" style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
+          <div className="quick-card-footer" style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
             <span style={{ color: 'var(--text-muted)' }}>
               Principal: <strong style={{ color: '#F59E0B' }}>{currencyService.format(totalActiveLoansPrincipal)}</strong>
             </span>
@@ -2264,7 +2271,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
               <Clock size={18} />
             </div>
           </div>
-          <div className="quick-card-footer" style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
+          <div className="quick-card-footer" style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
             <span style={{ color: 'var(--text-muted)' }}>
               Active EMIs: <strong style={{ color: '#EC4899' }}>{activeLoansWithEmiCount} {activeLoansWithEmiCount === 1 ? 'Loan' : 'Loans'}</strong>
             </span>
@@ -3665,10 +3672,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
           </button>
 
           {isCcGraphExpanded && (
-            <div style={{ padding: isMobileView ? '6px 6px 10px' : '4px 16px 16px', borderTop: '1px solid var(--border-color)', overflow: 'hidden', maxWidth: '100%' }}>
-              {/* Controls: Card Filter + Duration Filter (Desktop only; hidden on mobile for clean full-fit view) */}
-              {!isMobileView && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, margin: '10px 0 10px' }}>
+            <div style={{ padding: isMobileView ? '6px 8px 10px' : '4px 16px 16px', borderTop: '1px solid var(--border-color)', overflow: 'hidden', maxWidth: '100%' }}>
+              {/* Controls: Card Filter + Duration Filter */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, margin: '8px 0 8px' }}>
                 <div
                   className="ft-cc-hide-scroll"
                   style={{
@@ -3799,7 +3805,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                   </div>
                 </div>
               </div>
-              )}
 
               <div className="dashboard-chart-canvas-container" style={{ width: '100%', maxWidth: '100%', height: isMobileView ? 195 : 240, position: 'relative', overflow: 'hidden' }}>
                 <Line data={ccUsageChartData} options={ccUsageChartOptions} />

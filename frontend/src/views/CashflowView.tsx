@@ -1151,8 +1151,8 @@ export const CashflowView: React.FC = () => {
         grid: { display: false },
         ticks: {
           color: isLight ? '#64748B' : '#94A3B8',
-          font: { size: 11 },
-          maxTicksLimit: 12
+          font: { size: isMobileView ? 9.5 : 11 },
+          maxTicksLimit: isMobileView ? 7 : 12
         }
       },
       y: {
@@ -1161,12 +1161,20 @@ export const CashflowView: React.FC = () => {
         },
         ticks: {
           color: isLight ? '#64748B' : '#94A3B8',
-          font: { size: 11 },
-          callback: (val: any) => currencyService.format(Number(val) || 0)
+          font: { size: isMobileView ? 9.5 : 11 },
+          callback: (val: any) => {
+            const n = Number(val) || 0;
+            if (isMobileView) {
+              if (Math.abs(n) >= 100000) return `${(n / 100000).toFixed(1).replace(/\.0$/, '')}L`;
+              if (Math.abs(n) >= 1000) return `${Math.round(n / 1000)}k`;
+              return String(n);
+            }
+            return currencyService.format(n);
+          }
         }
       }
     }
-  }), [isLight, currencyTick]);
+  }), [isLight, currencyTick, isMobileView]);
 
   const hasTimingCrunch = simulation.lowestBalance < 0;
   const endsPositiveDespiteCrunch = hasTimingCrunch && simulation.closingBalance >= 0;
@@ -1204,37 +1212,39 @@ export const CashflowView: React.FC = () => {
             <Activity size={isMobileView ? 17 : 23} />
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <h1 style={{ fontSize: isMobileView ? 15 : 23, fontWeight: 800, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <h1 style={{ fontSize: isMobileView ? 13 : 23, fontWeight: 800, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               Cashflow Runway &amp; Liquidity Planner
             </h1>
-            <p style={{ fontSize: isMobileView ? 10.5 : 13, color: 'var(--text-secondary)', margin: '2px 0 0', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <p style={{ fontSize: isMobileView ? 10 : 13, color: 'var(--text-secondary)', margin: '2px 0 0', whiteSpace: 'normal', lineHeight: 1.35 }}>
               Track liquid funds, upcoming inflows, and exact pre-income timing shortfalls day by day
             </p>
           </div>
         </div>
 
         {/* Right Controls: Month Switcher & Add Entry */}
-        <div style={{ display: 'flex', flexWrap: isMobileView ? 'nowrap' : 'wrap', alignItems: 'center', gap: isMobileView ? 4 : 10, width: isMobileView ? '100%' : 'auto', justifyContent: isMobileView ? 'space-between' : 'flex-end', overflowX: isMobileView ? 'auto' : 'visible' }}>
+        <div style={{ display: 'flex', flexWrap: isMobileView ? 'nowrap' : 'wrap', alignItems: 'center', gap: isMobileView ? 4 : 10, width: isMobileView ? '100%' : 'auto', justifyContent: isMobileView ? 'space-between' : 'flex-end' }}>
           <div
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               background: 'var(--bg-card)',
               border: '1px solid var(--border-color)',
-              borderRadius: 10,
-              padding: 3,
-              gap: 3
+              borderRadius: isMobileView ? 8 : 10,
+              padding: isMobileView ? 2 : 3,
+              gap: isMobileView ? 2 : 3,
+              flexShrink: 0
             }}
           >
             <button
               type="button"
               onClick={jumpToThisMonth}
               style={{
-                padding: '6px 11px',
-                borderRadius: 8,
+                padding: isMobileView ? '4px 6px' : '6px 11px',
+                borderRadius: isMobileView ? 6 : 8,
                 border: 'none',
-                fontSize: 12,
+                fontSize: isMobileView ? 10 : 12,
                 fontWeight: 700,
+                whiteSpace: 'nowrap',
                 cursor: 'pointer',
                 background: (viewYear === todayYear && viewMonth === todayMonth) ? 'rgba(59, 130, 246, 0.16)' : 'transparent',
                 color: (viewYear === todayYear && viewMonth === todayMonth) ? '#3B82F6' : 'var(--text-secondary)'
@@ -1246,11 +1256,12 @@ export const CashflowView: React.FC = () => {
               type="button"
               onClick={jumpToNextMonth}
               style={{
-                padding: '6px 11px',
-                borderRadius: 8,
+                padding: isMobileView ? '4px 6px' : '6px 11px',
+                borderRadius: isMobileView ? 6 : 8,
                 border: 'none',
-                fontSize: 12,
+                fontSize: isMobileView ? 10 : 12,
                 fontWeight: 700,
+                whiteSpace: 'nowrap',
                 cursor: 'pointer',
                 background: (
                   (todayMonth === 11 && viewYear === todayYear + 1 && viewMonth === 0) ||
@@ -1270,11 +1281,12 @@ export const CashflowView: React.FC = () => {
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 6,
+              gap: isMobileView ? 2 : 6,
               background: 'var(--bg-card)',
               border: '1px solid var(--border-color)',
-              borderRadius: 10,
-              padding: '5px 8px'
+              borderRadius: isMobileView ? 8 : 10,
+              padding: isMobileView ? '4px 5px' : '5px 8px',
+              flexShrink: 0
             }}
           >
             <button
@@ -1287,14 +1299,14 @@ export const CashflowView: React.FC = () => {
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                padding: 4
+                padding: isMobileView ? 2 : 4
               }}
               aria-label="Previous month"
             >
-              <ChevronLeft size={16} />
+              <ChevronLeft size={isMobileView ? 13 : 16} />
             </button>
-            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)', minWidth: 112, textAlign: 'center' }}>
-              {MONTH_NAMES[viewMonth]} {viewYear}
+            <span style={{ fontSize: isMobileView ? 10.5 : 13.5, fontWeight: 700, color: 'var(--text-primary)', minWidth: isMobileView ? 62 : 112, textAlign: 'center', whiteSpace: 'nowrap' }}>
+              {isMobileView ? MONTH_NAMES[viewMonth].slice(0, 3) : MONTH_NAMES[viewMonth]} {viewYear}
             </span>
             <button
               type="button"
@@ -1306,11 +1318,11 @@ export const CashflowView: React.FC = () => {
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                padding: 4
+                padding: isMobileView ? 2 : 4
               }}
               aria-label="Next month"
             >
-              <ChevronRight size={16} />
+              <ChevronRight size={isMobileView ? 13 : 16} />
             </button>
           </div>
 
@@ -1328,20 +1340,22 @@ export const CashflowView: React.FC = () => {
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 6,
-                padding: '9px 15px',
-                borderRadius: 10,
+                gap: isMobileView ? 3 : 6,
+                padding: isMobileView ? '5px 8px' : '9px 15px',
+                borderRadius: isMobileView ? 8 : 10,
                 border: 'none',
                 background: 'linear-gradient(135deg, #3B82F6 0%, #2563EB 100%)',
                 color: '#FFFFFF',
-                fontSize: 13,
+                fontSize: isMobileView ? 10 : 13,
                 fontWeight: 700,
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
                 cursor: 'pointer',
                 boxShadow: '0 4px 14px rgba(37, 99, 235, 0.32)'
               }}
             >
-              <Plus size={16} />
-              <span>Add Planned Flow</span>
+              <Plus size={isMobileView ? 12 : 16} />
+              <span>{isMobileView ? 'Add Flow' : 'Add Planned Flow'}</span>
             </button>
           )}
         </div>
@@ -1369,7 +1383,7 @@ export const CashflowView: React.FC = () => {
             Available Liquid Funds:
           </span>
         )}
-        <div style={{ display: 'flex', flexWrap: isMobileView ? 'nowrap' : 'wrap', overflowX: isMobileView ? 'auto' : 'visible', alignItems: 'center', gap: isMobileView ? 6 : 10, fontSize: isMobileView ? 10.5 : undefined }}>
+        <div style={{ display: 'flex', flexWrap: isMobileView ? 'nowrap' : 'wrap', alignItems: 'center', gap: isMobileView ? 8 : 10, fontSize: isMobileView ? 10.5 : undefined }}>
           {!isMobileView && (
           <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Wallet size={15} color="#10B981" />
@@ -1379,15 +1393,18 @@ export const CashflowView: React.FC = () => {
 
           <span
             style={{
-              fontSize: 12,
+              fontSize: isMobileView ? 11 : 12,
               fontWeight: 600,
               color: 'var(--text-primary)',
               background: 'var(--bg-secondary)',
               border: '1px solid var(--border-color)',
-              padding: '4px 10px',
+              padding: isMobileView ? '6px 8px' : '4px 10px',
               borderRadius: 8,
               display: 'inline-flex',
               alignItems: 'center',
+              justifyContent: isMobileView ? 'center' : 'flex-start',
+              flex: isMobileView ? 1 : undefined,
+              whiteSpace: 'nowrap',
               gap: 5
             }}
           >
@@ -1397,15 +1414,18 @@ export const CashflowView: React.FC = () => {
 
           <span
             style={{
-              fontSize: 12,
+              fontSize: isMobileView ? 11 : 12,
               fontWeight: 600,
               color: 'var(--text-primary)',
               background: 'var(--bg-secondary)',
               border: '1px solid var(--border-color)',
-              padding: '4px 10px',
+              padding: isMobileView ? '6px 8px' : '4px 10px',
               borderRadius: 8,
               display: 'inline-flex',
               alignItems: 'center',
+              justifyContent: isMobileView ? 'center' : 'flex-start',
+              flex: isMobileView ? 1 : undefined,
+              whiteSpace: 'nowrap',
               gap: 5
             }}
           >
@@ -1413,7 +1433,7 @@ export const CashflowView: React.FC = () => {
             Cash: {currencyService.format(cashInHand)}
           </span>
 
-          {isEditingOpening ? (
+          {!isMobileView && (isEditingOpening ? (
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <input
                 type="number"
@@ -1515,23 +1535,26 @@ export const CashflowView: React.FC = () => {
                 </button>
               )}
             </div>
-          )}
+          ))}
         </div>
 
         {/* Simulation Filter Pills */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', flexWrap: isMobileView ? 'nowrap' : 'wrap', alignItems: 'center', gap: isMobileView ? 5 : 8 }}>
           {isViewingCurrentMonth && (
             <button
               type="button"
               onClick={() => setStartFromToday(v => !v)}
               style={{
-                padding: '5px 10px',
+                padding: isMobileView ? '5px 4px' : '5px 10px',
                 borderRadius: 8,
                 border: `1px solid ${startFromToday ? 'rgba(59, 130, 246, 0.4)' : 'var(--border-color)'}`,
                 background: startFromToday ? 'rgba(59, 130, 246, 0.12)' : 'transparent',
                 color: startFromToday ? '#3B82F6' : 'var(--text-secondary)',
-                fontSize: 11.5,
+                fontSize: isMobileView ? 10 : 11.5,
                 fontWeight: 700,
+                whiteSpace: 'nowrap',
+                flex: isMobileView ? 1 : undefined,
+                textAlign: 'center',
                 cursor: 'pointer'
               }}
             >
@@ -1543,13 +1566,16 @@ export const CashflowView: React.FC = () => {
             type="button"
             onClick={() => setOnlyMyLoans(v => !v)}
             style={{
-              padding: '5px 10px',
+              padding: isMobileView ? '5px 4px' : '5px 10px',
               borderRadius: 8,
               border: `1px solid ${onlyMyLoans ? 'rgba(139, 92, 246, 0.4)' : 'var(--border-color)'}`,
               background: onlyMyLoans ? 'rgba(139, 92, 246, 0.12)' : 'transparent',
               color: onlyMyLoans ? '#8B5CF6' : 'var(--text-secondary)',
-              fontSize: 11.5,
+              fontSize: isMobileView ? 10 : 11.5,
               fontWeight: 700,
+              whiteSpace: 'nowrap',
+              flex: isMobileView ? 1 : undefined,
+              textAlign: 'center',
               cursor: 'pointer'
             }}
           >
@@ -1560,13 +1586,16 @@ export const CashflowView: React.FC = () => {
             type="button"
             onClick={() => setIncludePlannedItems(v => !v)}
             style={{
-              padding: '5px 10px',
+              padding: isMobileView ? '5px 4px' : '5px 10px',
               borderRadius: 8,
               border: `1px solid ${includePlannedItems ? 'rgba(16, 185, 129, 0.4)' : 'var(--border-color)'}`,
               background: includePlannedItems ? 'rgba(16, 185, 129, 0.12)' : 'transparent',
               color: includePlannedItems ? '#10B981' : 'var(--text-secondary)',
-              fontSize: 11.5,
+              fontSize: isMobileView ? 10 : 11.5,
               fontWeight: 700,
+              whiteSpace: 'nowrap',
+              flex: isMobileView ? 1 : undefined,
+              textAlign: 'center',
               cursor: 'pointer'
             }}
           >
@@ -1831,10 +1860,10 @@ export const CashflowView: React.FC = () => {
             gap: 12
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-            <AlertTriangle size={22} color="#EF4444" style={{ flexShrink: 0, marginTop: 2 }} />
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 800, color: '#EF4444' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: isMobileView ? 8 : 12, minWidth: 0, width: '100%' }}>
+            <AlertTriangle size={isMobileView ? 18 : 22} color="#EF4444" style={{ flexShrink: 0, marginTop: 2 }} />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: isMobileView ? 11.5 : 14, fontWeight: 800, color: '#EF4444', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 Pre-Income Cashflow Shortfall Detected ({currencyService.format(simulation.lowestBalance)})
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--text-primary)', marginTop: 3, lineHeight: 1.5 }}>
@@ -2008,20 +2037,21 @@ export const CashflowView: React.FC = () => {
           style={{
             background: 'var(--bg-card)',
             border: '1px solid var(--border-color)',
-            borderRadius: 16,
-            padding: '16px 18px'
+            borderRadius: isMobileView ? 12 : 16,
+            padding: isMobileView ? '10px 10px' : '16px 18px',
+            minWidth: 0
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)' }}>
-              {carriedFromLabel ? 'Opening Balance (Carried)' : (openingOverride !== null ? 'Starting Cash (What-If)' : 'Available Liquid Funds')}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, marginBottom: isMobileView ? 4 : 8 }}>
+            <span style={{ fontSize: isMobileView ? 9 : 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: isMobileView ? '0.01em' : '0.04em', color: 'var(--text-secondary)', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
+              {carriedFromLabel ? (isMobileView ? 'Opening Balance' : 'Opening Balance (Carried)') : (openingOverride !== null ? 'Starting Cash (What-If)' : 'Available Liquid Funds')}
             </span>
-            <Wallet size={17} color="#3B82F6" />
+            <Wallet size={isMobileView ? 13 : 17} color="#3B82F6" style={{ flexShrink: 0 }} />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: chainedOpeningBalance < 0 ? '#EF4444' : 'var(--text-primary)' }}>
+          <div style={{ fontSize: isMobileView ? 18 : 24, fontWeight: 800, color: chainedOpeningBalance < 0 ? '#EF4444' : 'var(--text-primary)', whiteSpace: 'nowrap' }}>
             {currencyService.format(chainedOpeningBalance)}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+          <div style={{ fontSize: isMobileView ? 9.5 : 11.5, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {carriedFromLabel || `Day ${simStartDay} starting balance (${MONTH_SHORT[viewMonth]})`}
           </div>
         </div>
@@ -2031,20 +2061,21 @@ export const CashflowView: React.FC = () => {
           style={{
             background: 'var(--bg-card)',
             border: '1px solid var(--border-color)',
-            borderRadius: 16,
-            padding: '16px 18px'
+            borderRadius: isMobileView ? 12 : 16,
+            padding: isMobileView ? '10px 10px' : '16px 18px',
+            minWidth: 0
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, marginBottom: isMobileView ? 4 : 8 }}>
+            <span style={{ fontSize: isMobileView ? 9 : 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: isMobileView ? '0.01em' : '0.04em', color: 'var(--text-secondary)', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
               Expected Inflows
             </span>
-            <TrendingUp size={17} color="#10B981" />
+            <TrendingUp size={isMobileView ? 13 : 17} color="#10B981" style={{ flexShrink: 0 }} />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#10B981' }}>
+          <div style={{ fontSize: isMobileView ? 18 : 24, fontWeight: 800, color: '#10B981', whiteSpace: 'nowrap' }}>
             +{currencyService.format(simulation.totalInflows)}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+          <div style={{ fontSize: isMobileView ? 9.5 : 11.5, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {simulation.primaryInflow
               ? `Main: ${currencyService.format(simulation.primaryInflow.amount)} on ${ordinal(simulation.primaryInflow.day)} • Total Pool ${currencyService.format(simulation.totalResources)}`
               : `Total Pool: ${currencyService.format(simulation.totalResources)}`}
@@ -2056,20 +2087,21 @@ export const CashflowView: React.FC = () => {
           style={{
             background: 'var(--bg-card)',
             border: '1px solid var(--border-color)',
-            borderRadius: 16,
-            padding: '16px 18px'
+            borderRadius: isMobileView ? 12 : 16,
+            padding: isMobileView ? '10px 10px' : '16px 18px',
+            minWidth: 0
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-secondary)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, marginBottom: isMobileView ? 4 : 8 }}>
+            <span style={{ fontSize: isMobileView ? 9 : 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: isMobileView ? '0.01em' : '0.04em', color: 'var(--text-secondary)', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
               Scheduled Outflows
             </span>
-            <TrendingDown size={17} color="#F59E0B" />
+            <TrendingDown size={isMobileView ? 13 : 17} color="#F59E0B" style={{ flexShrink: 0 }} />
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: '#F59E0B' }}>
+          <div style={{ fontSize: isMobileView ? 18 : 24, fontWeight: 800, color: '#F59E0B', whiteSpace: 'nowrap' }}>
             -{currencyService.format(simulation.totalOutflows)}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+          <div style={{ fontSize: isMobileView ? 9.5 : 11.5, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {simulation.bridgeInflowDay !== null
               ? `Before ${ordinal(simulation.bridgeInflowDay)}: ${currencyService.format(simulation.preIncomeOutflows)} • After: ${currencyService.format(simulation.postIncomeOutflows)}`
               : `${rawEvents.filter(e => !e.excluded && e.flow === 'outflow').length} active obligations`}
@@ -2083,20 +2115,21 @@ export const CashflowView: React.FC = () => {
               ? (isLight ? 'rgba(239, 68, 68, 0.06)' : 'rgba(239, 68, 68, 0.12)')
               : (isLight ? 'rgba(16, 185, 129, 0.06)' : 'rgba(16, 185, 129, 0.10)'),
             border: `1px solid ${hasTimingCrunch ? 'rgba(239, 68, 68, 0.4)' : 'rgba(16, 185, 129, 0.35)'}`,
-            borderRadius: 16,
-            padding: '16px 18px'
+            borderRadius: isMobileView ? 12 : 16,
+            padding: isMobileView ? '10px 10px' : '16px 18px',
+            minWidth: 0
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: hasTimingCrunch ? '#EF4444' : '#10B981' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, marginBottom: isMobileView ? 4 : 8 }}>
+            <span style={{ fontSize: isMobileView ? 9 : 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: isMobileView ? '0.01em' : '0.04em', color: hasTimingCrunch ? '#EF4444' : '#10B981', whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
               {hasTimingCrunch ? 'Peak Cash Deficit' : 'Lowest Cash Runway'}
             </span>
-            {hasTimingCrunch ? <AlertTriangle size={17} color="#EF4444" /> : <CheckCircle2 size={17} color="#10B981" />}
+            {hasTimingCrunch ? <AlertTriangle size={isMobileView ? 13 : 17} color="#EF4444" style={{ flexShrink: 0 }} /> : <CheckCircle2 size={isMobileView ? 13 : 17} color="#10B981" style={{ flexShrink: 0 }} />}
           </div>
-          <div style={{ fontSize: 24, fontWeight: 800, color: hasTimingCrunch ? '#EF4444' : '#10B981' }}>
+          <div style={{ fontSize: isMobileView ? 18 : 24, fontWeight: 800, color: hasTimingCrunch ? '#EF4444' : '#10B981', whiteSpace: 'nowrap' }}>
             {currencyService.format(simulation.lowestBalance)}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
+          <div style={{ fontSize: isMobileView ? 9.5 : 11.5, color: 'var(--text-secondary)', marginTop: 4, whiteSpace: isMobileView ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             On {ordinal(simulation.lowestBalanceDay)} {MONTH_SHORT[viewMonth]} • Month-End: <strong>{currencyService.format(simulation.closingBalance)}</strong>
           </div>
         </div>
@@ -2229,7 +2262,10 @@ export const CashflowView: React.FC = () => {
             background: 'var(--bg-card)',
             border: '1px solid var(--border-color)',
             borderRadius: 16,
-            padding: isMobileView ? 12 : 18
+            padding: isMobileView ? 12 : 18,
+            minWidth: 0,
+            maxWidth: '100%',
+            overflow: 'hidden'
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 6 }}>
@@ -2250,7 +2286,7 @@ export const CashflowView: React.FC = () => {
               </span>
             </div>
           </div>
-          <div style={{ height: isMobileView ? 200 : 240, width: '100%' }}>
+          <div style={{ height: isMobileView ? 200 : 240, width: '100%', minWidth: 0, maxWidth: '100%', position: 'relative' }}>
             <Line data={chartData} options={chartOptions} />
           </div>
         </div>

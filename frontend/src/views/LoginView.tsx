@@ -1306,7 +1306,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
 
               {twoFactorMode === 'totp' ? (
                 <div>
-                  <label style={{ fontSize: 12, fontWeight: 600, color: '#94A3B8', display: 'block', marginBottom: 6 }}>
+                  <label style={{ fontSize: 10.5, fontWeight: 600, color: '#94A3B8', display: 'block', marginBottom: 6, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     6-Digit Google / Microsoft Authenticator Code
                   </label>
                   <input
@@ -1836,12 +1836,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
               )}
 
               {/* Legal & Government Compliance Footer */}
-              <div style={{ textAlign: 'center', marginTop: 10, fontSize: 11.5, color: '#94A3B8', lineHeight: 1.5 }}>
+              <div style={{ textAlign: 'center', marginTop: 10, fontSize: 9.5, color: '#94A3B8', lineHeight: 1.4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 By continuing, you agree to FinTrack&apos;s{' '}
                 <button
                   type="button"
                   onClick={() => setLegalModal({ open: true, tab: 'terms' })}
-                  style={{ background: 'none', border: 'none', padding: 0, color: '#818CF8', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                  style={{ background: 'none', border: 'none', padding: 0, color: '#818CF8', fontSize: 9.5, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
                 >
                   Terms &amp; Conditions
                 </button>{' '}
@@ -1849,7 +1849,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                 <button
                   type="button"
                   onClick={() => setLegalModal({ open: true, tab: 'privacy' })}
-                  style={{ background: 'none', border: 'none', padding: 0, color: '#818CF8', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                  style={{ background: 'none', border: 'none', padding: 0, color: '#818CF8', fontSize: 9.5, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
                 >
                   Privacy Policy (DPDP 2023)
                 </button>
