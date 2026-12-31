@@ -5526,13 +5526,19 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                         <style>{`
                           .ft-dual-range {
                             position: absolute;
-                            width: 100%;
+                            left: 0;
+                            top: 0;
+                            width: 100% !important;
                             pointer-events: none;
-                            -webkit-appearance: none;
-                            appearance: none;
-                            background: transparent;
-                            margin: 0;
+                            -webkit-appearance: none !important;
+                            appearance: none !important;
+                            background: transparent !important;
+                            border: none !important;
+                            box-shadow: none !important;
+                            padding: 0 !important;
+                            margin: 0 !important;
                             height: 24px;
+                            outline: none !important;
                           }
                           .ft-dual-range::-webkit-slider-thumb {
                             pointer-events: auto;
