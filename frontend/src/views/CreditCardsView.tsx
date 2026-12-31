@@ -2168,6 +2168,16 @@ export const CreditCardsView: React.FC = () => {
           </div>
         ) : (
           <div className="credit-cards-grid">
+          <style>{`
+            @media (max-width: 768px) {
+              .credit-cards-grid {
+                display: grid !important;
+                grid-template-columns: 1fr !important;
+                gap: 14px !important;
+                width: 100% !important;
+              }
+            }
+          `}</style>
           {cards.map((c, idx) => {
             const isCardLocked = !isEnterprise && idx >= cardLimit;
             const cardStats = cardBalancesMap[c.name] || { purchases: 0, payments: 0, netOutstanding: 0, avail: c.limit, util: 0 };
