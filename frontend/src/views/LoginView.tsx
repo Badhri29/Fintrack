@@ -1771,7 +1771,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                   type="button"
                   disabled={loading}
                   onClick={async () => {
-                    const targetEmail = (activeTab === 'user' ? email : adminEmail).trim();
+                    const targetEmail = (activeTab === 'user' ? email : adminEmail).trim() || localStorage.getItem('fintrack_passkey_email') || '';
                     if (!targetEmail) {
                       setError('Enter your email first to sign in with Passkey / Security Key.');
                       return;
@@ -1780,6 +1780,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                     setLoading(true);
                     try {
                       const data = await webAuthnService.loginWithPasskey(targetEmail);
+                      localStorage.setItem('fintrack_passkey_email', targetEmail);
                       const res = await completeExternalLogin(data);
                       if (res.success) {
                         onLoginSuccess();

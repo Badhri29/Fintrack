@@ -339,6 +339,9 @@ export const SettingsView: React.FC = () => {
     setSecurityMsg(null);
     try {
       await webAuthnService.registerPasskey(newPasskeyName || 'My Passkey / Security Key');
+      if (user?.email) {
+        localStorage.setItem('fintrack_passkey_email', user.email);
+      }
       setNewPasskeyName('');
       setSecurityMsg({ type: 'success', text: 'FIDO2 Passkey / Hardware Security Key registered!' });
       await loadSecurityStatus();
