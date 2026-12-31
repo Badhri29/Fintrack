@@ -1833,11 +1833,13 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   <Landmark size={14} />
                 </div>
               </div>
-              <div className="hide-on-mobile" style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Across {sortedLoans.length} accounts
-              </div>
-              <div className="kpi-value" style={{ fontSize: 17, fontWeight: 800, margin: '2px 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {currencyService.format(metrics.totalPrincipal)}
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
+                <div className="kpi-value" style={{ fontSize: 17, fontWeight: 800, margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {currencyService.format(metrics.totalPrincipal)}
+                </div>
+                <div className="hide-on-mobile" style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
+                  Across {sortedLoans.length} accounts
+                </div>
               </div>
             </div>
 
@@ -1865,13 +1867,15 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   <TrendingDown size={14} />
                 </div>
               </div>
-              <div className="hide-on-mobile" style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {metrics.netWorthLiabilities !== metrics.totalOutstanding
-                  ? `${currencyService.format(metrics.netWorthLiabilities)} Net Worth`
-                  : 'Remaining'}
-              </div>
-              <div className="kpi-value" style={{ fontSize: 17, fontWeight: 800, margin: '2px 0 0', color: '#EF4444', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {currencyService.format(metrics.totalOutstanding)}
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
+                <div className="kpi-value" style={{ fontSize: 17, fontWeight: 800, margin: 0, color: '#EF4444', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {currencyService.format(metrics.totalOutstanding)}
+                </div>
+                <div className="hide-on-mobile" style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
+                  {metrics.netWorthLiabilities !== metrics.totalOutstanding
+                    ? `${currencyService.format(metrics.netWorthLiabilities)} Net Worth`
+                    : 'Remaining'}
+                </div>
               </div>
             </div>
 
@@ -1883,11 +1887,13 @@ export const LoansEmiView: React.FC<LoansEmiViewProps> = ({ initialLoanId, onCle
                   <Clock size={14} />
                 </div>
               </div>
-              <div className="hide-on-mobile" style={{ fontSize: 10, color: 'var(--text-secondary)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                Monthly debit
-              </div>
-              <div className="kpi-value" style={{ fontSize: 17, fontWeight: 800, margin: '2px 0 0', color: '#F59E0B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {currencyService.format(metrics.totalMonthlyEmi)}
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
+                <div className="kpi-value" style={{ fontSize: 17, fontWeight: 800, margin: 0, color: '#F59E0B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {currencyService.format(metrics.totalMonthlyEmi)}
+                </div>
+                <div className="hide-on-mobile" style={{ fontSize: 10.5, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
+                  Monthly debit
+                </div>
               </div>
             </div>
           </div>
