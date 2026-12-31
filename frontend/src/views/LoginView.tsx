@@ -309,7 +309,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         setTwoFactorMode('totp');
         setTotpCode('');
         setBackupCodeInput('');
-        setInfoMessage(result.message || 'Enter the 6-digit code from your Authenticator app.');
+        setInfoMessage('');
         setStep('2fa_challenge');
         setTimer(300);
         setLoading(false);
