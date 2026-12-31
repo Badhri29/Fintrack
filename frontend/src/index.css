@@ -411,7 +411,7 @@
   }
 
   /* Strictly NO horizontal scroll filter bar on mobile — compact all controls into 1 line */
-  .kpi-card .kpi-value {
+  .loans-kpi-compact-grid .kpi-card .kpi-value {
     font-size: 18px !important;
     font-weight: 800 !important;
   }
