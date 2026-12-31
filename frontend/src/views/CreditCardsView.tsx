@@ -2170,17 +2170,8 @@ export const CreditCardsView: React.FC = () => {
           <div className="credit-cards-grid">
           <style>{`
             @media (max-width: 768px) {
-              .credit-cards-grid {
-                display: grid !important;
-                grid-template-columns: 1fr !important;
-                gap: 14px !important;
-                width: 100% !important;
-              }
-              .credit-cards-grid > div {
-                height: 215px !important;
-                max-height: 215px !important;
-                overflow-y: auto !important;
-                transition: all 0.25s ease !important;
+              .credit-cards-grid img {
+                display: none !important;
               }
             }
           `}</style>
