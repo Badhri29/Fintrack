@@ -1614,12 +1614,13 @@ export const CashflowView: React.FC = () => {
             background: 'var(--bg-card)',
             border: '1px solid rgba(59, 130, 246, 0.35)',
             borderRadius: 14,
-            padding: 16,
+            padding: isMobileView ? 12 : 16,
             marginBottom: 18,
-            display: 'flex',
-            flexWrap: 'wrap',
+            display: isMobileView ? 'grid' : 'flex',
+            gridTemplateColumns: isMobileView ? '1fr 1fr' : undefined,
+            flexWrap: isMobileView ? undefined : 'wrap',
             alignItems: 'flex-end',
-            gap: 12
+            gap: isMobileView ? 10 : 12
           }}
         >
           <div>
@@ -1634,7 +1635,8 @@ export const CashflowView: React.FC = () => {
               onChange={e => setNewDay(e.target.value)}
               required
               style={{
-                width: 82,
+                width: isMobileView ? '100%' : 82,
+                boxSizing: 'border-box',
                 padding: '8px 10px',
                 borderRadius: 8,
                 border: '1px solid var(--border-color)',
@@ -1646,7 +1648,7 @@ export const CashflowView: React.FC = () => {
             />
           </div>
 
-          <div style={{ flex: '1 1 220px' }}>
+          <div style={{ flex: '1 1 220px', gridColumn: isMobileView ? '1 / -1' : undefined }}>
             <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 4 }}>
               Description
             </label>
