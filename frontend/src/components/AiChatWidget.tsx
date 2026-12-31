@@ -1136,7 +1136,7 @@ export const AiChatWidget: React.FC = () => {
         ...(isMobileScreen
           ? (open
               ? { left: '50%', transform: 'translateX(-50%)', bottom: 14, width: 'calc(100vw - 24px)', maxWidth: 360 }
-              : { right: -8, bottom: 18 })
+              : { right: -32, bottom: 18 })
           : widgetPos
             ? { left: widgetPos.x, top: widgetPos.y }
             : { right: open ? 22 : -14, bottom: open ? 22 : 28 }),

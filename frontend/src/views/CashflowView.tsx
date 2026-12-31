@@ -2298,7 +2298,9 @@ export const CashflowView: React.FC = () => {
             border: '1px solid var(--border-color)',
             borderRadius: 16,
             padding: isMobileView ? 12 : 18,
-            overflow: 'visible'
+            minWidth: 0,
+            maxWidth: '100%',
+            overflow: 'hidden'
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>

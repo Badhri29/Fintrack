@@ -304,7 +304,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
     subcategory: Line;
     monthIdx: number | null;
   } | null>(null);
-  const [mobileSearchQuery, setMobileSearchQuery] = useState<string>('');
+  const [mobileSearchQuery] = useState<string>('');
 
   useEffect(() => {
     const handleResize = () => {
@@ -363,6 +363,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
   const [loadingTransactions, setLoadingTransactions] = useState<boolean>(() => readCachedList(txCacheKey).length === 0);
   const [filterType, setFilterType] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('All Categories');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [showMobileCategoryModal, setShowMobileCategoryModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState<string>(globalSearchQuery || '');
 
   // Account balance summary state
@@ -1603,7 +1605,11 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
       }
 
       // 2. Filter by Category
-      if (selectedCategory !== 'All Categories' && t.category !== selectedCategory) return false;
+      if (selectedCategories.length > 0) {
+        if (!selectedCategories.includes(t.category)) return false;
+      } else if (selectedCategory !== 'All Categories' && t.category !== selectedCategory) {
+        return false;
+      }
 
       // 2b. Filter by Payment Mode
       if (
@@ -5265,35 +5271,147 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
           )}
         </div>
 
-        {/* Filters Row: Category Dropdown + Date Popover + Amount Popover */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          {/* Category Dropdown */}
-          <div style={{ flex: 1, minWidth: 120 }}>
-            <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
+        {/* Filters Row: Category Multi-Select + Date Popover + Amount Popover */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'nowrap' }}>
+          {/* Category Multi-Select Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setShowMobileCategoryModal(true);
+              setShowDateFilterPopover(false);
+              setShowAmountFilterPopover(false);
+            }}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 4,
+              background: selectedCategories.length > 0 ? 'rgba(99, 102, 241, 0.15)' : 'var(--bg-input)',
+              border: selectedCategories.length > 0 ? '1px solid #6366F1' : '1px solid var(--border-color)',
+              color: selectedCategories.length > 0 ? '#6366F1' : 'var(--text-primary)',
+              padding: '6px 8px',
+              borderRadius: 8,
+              fontSize: 11,
+              fontWeight: 600,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden'
+            }}
+          >
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {selectedCategories.length === 0
+                ? 'All Categories'
+                : selectedCategories.length === 1
+                  ? selectedCategories[0]
+                  : `${selectedCategories.length} Categories`}
+            </span>
+            <ChevronDown size={12} style={{ flexShrink: 0 }} />
+          </button>
+
+          {showMobileCategoryModal && (
+            <div
+              onClick={() => setShowMobileCategoryModal(false)}
               style={{
-                width: '100%',
-                background: 'var(--bg-input)',
-                border: '1px solid var(--border-color)',
-                color: 'var(--text-primary)',
-                padding: '7px 10px',
-                borderRadius: 8,
-                fontSize: 11.5,
-                outline: 'none',
-                cursor: 'pointer'
+                position: 'fixed',
+                inset: 0,
+                background: 'rgba(0, 0, 0, 0.5)',
+                zIndex: 1200,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 16
               }}
             >
-              {categoryFilterOptions.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  width: '100%',
+                  maxWidth: 340,
+                  maxHeight: '70vh',
+                  background: document.documentElement.getAttribute('data-theme') === 'light' ? '#FFFFFF' : '#1E293B',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 14,
+                  padding: 16,
+                  boxShadow: '0 20px 40px rgba(0, 0, 0, 0.45)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--text-primary)' }}>
+                    Select Categories ({selectedCategories.length || 'All'})
+                  </span>
+                  {selectedCategories.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategories([])}
+                      style={{ background: 'none', border: 'none', color: '#EF4444', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Clear All
+                    </button>
+                  )}
+                </div>
+                <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 4 }}>
+                  {categoryFilterOptions.filter((c) => c !== 'All Categories').map((cat) => {
+                    const checked = selectedCategories.includes(cat);
+                    return (
+                      <label
+                        key={cat}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          background: checked ? 'rgba(99, 102, 241, 0.12)' : 'var(--bg-input)',
+                          border: `1px solid ${checked ? '#6366F1' : 'var(--border-color)'}`,
+                          cursor: 'pointer',
+                          fontSize: 12.5,
+                          fontWeight: checked ? 700 : 500,
+                          color: 'var(--text-primary)'
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedCategories((prev) =>
+                              prev.includes(cat) ? prev.filter((item) => item !== cat) : [...prev, cat]
+                            )
+                          }
+                          style={{ accentColor: '#6366F1', width: 15, height: 15 }}
+                        />
+                        <span>{cat}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowMobileCategoryModal(false)}
+                  style={{
+                    width: '100%',
+                    background: '#3B82F6',
+                    color: '#FFFFFF',
+                    border: 'none',
+                    borderRadius: 8,
+                    padding: '9px 12px',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Date Filter */}
-          <div style={{ position: 'relative' }} ref={dateFilterRef}>
+          <div style={{ position: 'relative', flexShrink: 0 }} ref={dateFilterRef}>
             <button
               type="button"
               onClick={() => {
@@ -5303,19 +5421,19 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 5,
-                background: fromDate || toDate ? 'rgba(99, 102, 241, 0.2)' : 'rgba(15, 23, 42, 0.8)',
-                border: fromDate || toDate ? '1px solid #6366F1' : '1px solid rgba(255, 255, 255, 0.08)',
-                color: fromDate || toDate ? '#A5B4FC' : '#94A3B8',
-                padding: '7px 10px',
+                gap: 4,
+                background: fromDate || toDate ? 'rgba(99, 102, 241, 0.15)' : 'var(--bg-input)',
+                border: fromDate || toDate ? '1px solid #6366F1' : '1px solid var(--border-color)',
+                color: fromDate || toDate ? '#6366F1' : 'var(--text-primary)',
+                padding: '6px 8px',
                 borderRadius: 8,
-                fontSize: 11.5,
+                fontSize: 11,
                 fontWeight: 600,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap'
               }}
             >
-              <Calendar size={13} />
+              <Calendar size={12} />
               <span>{getDateFilterLabel()}</span>
               {(fromDate || toDate) && (
                 <span
@@ -5334,58 +5452,94 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
             {showDateFilterPopover && (
               <div
                 style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 6px)',
-                  right: 0,
-                  width: 280,
-                  maxWidth: 'calc(100vw - 32px)',
-                  background: 'var(--bg-card)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  borderRadius: 12,
-                  padding: 14,
-                  boxShadow: '0 16px 36px rgba(0, 0, 0, 0.65)',
-                  zIndex: 120,
+                  position: 'fixed',
+                  top: '50%',
+                  left: '50%',
+                  transform: 'translate(-50%, -50%)',
+                  width: 'calc(100vw - 32px)',
+                  maxWidth: 350,
+                  background: document.documentElement.getAttribute('data-theme') === 'light' ? '#FFFFFF' : '#1E293B',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 14,
+                  padding: 16,
+                  boxShadow: '0 20px 44px rgba(0, 0, 0, 0.45)',
+                  zIndex: 1200,
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 10
+                  gap: 12
                 }}
               >
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#94A3B8' }}>
+                <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--text-primary)' }}>
                   FILTER BY DATE
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <div>
-                    <span style={{ fontSize: 10.5, color: '#64748B' }}>From:</span>
+                    <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: 3 }}>From:</span>
                     <input
                       type="date"
                       value={fromDate}
                       onChange={(e) => setFromDate(e.target.value)}
                       style={{
                         width: '100%',
-                        background: 'rgba(15, 23, 42, 0.9)',
-                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        boxSizing: 'border-box',
+                        background: 'var(--bg-input)',
+                        border: '1px solid var(--border-color)',
                         color: 'var(--text-primary)',
                         borderRadius: 6,
-                        padding: '6px 8px',
-                        fontSize: 11.5
+                        padding: '6px 6px',
+                        fontSize: 11
                       }}
                     />
                   </div>
                   <div>
-                    <span style={{ fontSize: 10.5, color: '#64748B' }}>To:</span>
+                    <span style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: 3 }}>To:</span>
                     <input
                       type="date"
                       value={toDate}
                       onChange={(e) => setToDate(e.target.value)}
                       style={{
                         width: '100%',
-                        background: 'rgba(15, 23, 42, 0.9)',
-                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        boxSizing: 'border-box',
+                        background: 'var(--bg-input)',
+                        border: '1px solid var(--border-color)',
                         color: 'var(--text-primary)',
                         borderRadius: 6,
-                        padding: '6px 8px',
-                        fontSize: 11.5
+                        padding: '6px 6px',
+                        fontSize: 11
                       }}
+                    />
+                  </div>
+                </div>
+                {/* Dual Day Range Slider */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--text-secondary)', fontWeight: 600 }}>
+                    <span>Day {fromDate ? Number(fromDate.split('-')[2]) || 1 : 1}</span>
+                    <span>Day {toDate ? Number(toDate.split('-')[2]) || 31 : 31}</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input
+                      type="range"
+                      min={1}
+                      max={31}
+                      value={fromDate ? Number(fromDate.split('-')[2]) || 1 : 1}
+                      onChange={(e) => {
+                        const d = Math.min(Number(e.target.value), toDate ? Number(toDate.split('-')[2]) || 31 : 31);
+                        const base = (fromDate || toDate || `${selectedYear}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`).slice(0, 7);
+                        setFromDate(`${base}-${String(d).padStart(2, '0')}`);
+                      }}
+                      style={{ flex: 1, accentColor: '#3B82F6' }}
+                    />
+                    <input
+                      type="range"
+                      min={1}
+                      max={31}
+                      value={toDate ? Number(toDate.split('-')[2]) || 31 : 31}
+                      onChange={(e) => {
+                        const d = Math.max(Number(e.target.value), fromDate ? Number(fromDate.split('-')[2]) || 1 : 1);
+                        const base = (toDate || fromDate || `${selectedYear}-${String(new Date().getMonth() + 1).padStart(2, '0')}-01`).slice(0, 7);
+                        setToDate(`${base}-${String(d).padStart(2, '0')}`);
+                      }}
+                      style={{ flex: 1, accentColor: '#3B82F6' }}
                     />
                   </div>
                 </div>
@@ -5425,7 +5579,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
           </div>
 
           {/* Amount Filter */}
-          <div style={{ position: 'relative' }} ref={amountFilterRef}>
+          <div style={{ position: 'relative', flexShrink: 0 }} ref={amountFilterRef}>
             <button
               type="button"
               onClick={() => {
@@ -5435,19 +5589,19 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 5,
-                background: minAmount || maxAmount ? 'rgba(99, 102, 241, 0.2)' : 'rgba(15, 23, 42, 0.8)',
-                border: minAmount || maxAmount ? '1px solid #6366F1' : '1px solid rgba(255, 255, 255, 0.08)',
-                color: minAmount || maxAmount ? '#A5B4FC' : '#94A3B8',
-                padding: '7px 10px',
+                gap: 4,
+                background: minAmount || maxAmount ? 'rgba(99, 102, 241, 0.15)' : 'var(--bg-input)',
+                border: minAmount || maxAmount ? '1px solid #6366F1' : '1px solid var(--border-color)',
+                color: minAmount || maxAmount ? '#6366F1' : 'var(--text-primary)',
+                padding: '6px 8px',
                 borderRadius: 8,
-                fontSize: 11.5,
+                fontSize: 11,
                 fontWeight: 600,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap'
               }}
             >
-              <SlidersHorizontal size={13} />
+              <SlidersHorizontal size={12} />
               <span>{getAmountFilterLabel()}</span>
               {(minAmount || maxAmount) && (
                 <span
@@ -5466,17 +5620,18 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
             {showAmountFilterPopover && (
               <div
                 style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 6px)',
-                  right: 0,
-                  width: 280,
-                  maxWidth: 'calc(100vw - 32px)',
-                  background: 'var(--bg-card)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  borderRadius: 12,
-                  padding: 14,
-                  boxShadow: '0 16px 36px rgba(0, 0, 0, 0.65)',
-                  zIndex: 120,
+                  position: 'fixed',
+                  top: '50%',
+                  left: '50%',
+                  transform: 'translate(-50%, -50%)',
+                  width: 'calc(100vw - 32px)',
+                  maxWidth: 350,
+                  background: document.documentElement.getAttribute('data-theme') === 'light' ? '#FFFFFF' : '#1E293B',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 14,
+                  padding: 16,
+                  boxShadow: '0 20px 44px rgba(0, 0, 0, 0.45)',
+                  zIndex: 1200,
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 10
@@ -5623,7 +5778,7 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                   <th style={{ textAlign: 'center', verticalAlign: 'middle' }}>Description</th>
                   <th style={{ textAlign: 'center', verticalAlign: 'middle' }}>Payment Mode</th>
                   <th style={{ textAlign: 'center', verticalAlign: 'middle' }}>Amount</th>
-                  <th style={{ textAlign: 'center', verticalAlign: 'middle' }}>Action</th>
+                  <th style={{ textAlign: 'center', verticalAlign: 'middle', minWidth: 78, whiteSpace: 'nowrap', padding: '10px 10px' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -5877,9 +6032,9 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                       style={{
                         padding: '3px 8px',
                         borderRadius: 5,
-                        border: '1px solid rgba(255, 255, 255, 0.08)',
-                        background: safeCurrentPage === 1 ? 'transparent' : 'rgba(255, 255, 255, 0.05)',
-                        color: safeCurrentPage === 1 ? '#475569' : '#94A3B8',
+                        border: '1px solid var(--border-color)',
+                        background: safeCurrentPage === 1 ? 'transparent' : 'var(--bg-input)',
+                        color: safeCurrentPage === 1 ? 'var(--text-muted)' : 'var(--text-primary)',
                         cursor: safeCurrentPage === 1 ? 'not-allowed' : 'pointer',
                         fontSize: 11
                       }}
@@ -5896,9 +6051,9 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                       style={{
                         padding: '3px 8px',
                         borderRadius: 5,
-                        border: '1px solid rgba(255, 255, 255, 0.08)',
-                        background: safeCurrentPage === totalPages ? 'transparent' : 'rgba(255, 255, 255, 0.05)',
-                        color: safeCurrentPage === totalPages ? '#475569' : '#94A3B8',
+                        border: '1px solid var(--border-color)',
+                        background: safeCurrentPage === totalPages ? 'transparent' : 'var(--bg-input)',
+                        color: safeCurrentPage === totalPages ? 'var(--text-muted)' : 'var(--text-primary)',
                         cursor: safeCurrentPage === totalPages ? 'not-allowed' : 'pointer',
                         fontSize: 11
                       }}
@@ -5920,10 +6075,10 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
             marginTop: 6,
             width: '100%',
             padding: '10px 14px',
-            background: 'rgba(255, 255, 255, 0.04)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border-color)',
             borderRadius: 10,
-            color: '#94A3B8',
+            color: 'var(--text-primary)',
             fontSize: 12,
             fontWeight: 600,
             display: 'flex',
@@ -6030,61 +6185,6 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
             <span style={{ fontSize: 16, fontWeight: 900, color: secColor }}>
               {currencyService.format(drilldownTotal)}
             </span>
-          </div>
-
-          {/* Search Bar: 🔍 Search transactions... */}
-          <div
-            style={{
-              position: 'relative',
-              marginBottom: 12
-            }}
-          >
-            <Search
-              size={14}
-              style={{
-                position: 'absolute',
-                left: 10,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: '#64748B'
-              }}
-            />
-            <input
-              type="text"
-              value={mobileSearchQuery}
-              onChange={(e) => setMobileSearchQuery(e.target.value)}
-              placeholder="Search transactions..."
-              style={{
-                width: '100%',
-                boxSizing: 'border-box',
-                background: 'var(--bg-input)',
-                border: '1px solid var(--border-color)',
-                borderRadius: 8,
-                padding: '8px 12px 8px 32px',
-                color: 'var(--text-primary)',
-                fontSize: 12,
-                outline: 'none'
-              }}
-            />
-            {mobileSearchQuery && (
-              <button
-                type="button"
-                onClick={() => setMobileSearchQuery('')}
-                style={{
-                  position: 'absolute',
-                  right: 8,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: 'none',
-                  border: 'none',
-                  color: '#64748B',
-                  cursor: 'pointer',
-                  padding: 2
-                }}
-              >
-                <X size={12} />
-              </button>
-            )}
           </div>
 
           {/* Transactions List */}
