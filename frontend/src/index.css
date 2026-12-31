@@ -411,41 +411,47 @@
   }
 
   /* Strictly NO horizontal scroll filter bar on mobile — compact all controls into 1 line */
+  .kpi-card .kpi-value {
+    font-size: 18px !important;
+    font-weight: 800 !important;
+  }
+
   .loans-filter-toolbar {
-    flex-wrap: nowrap !important;
-    overflow: hidden !important;
-    gap: 3px !important;
-    padding: 5px 5px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    padding: 8px !important;
   }
 
   .loans-filter-toolbar > div:first-child {
-    flex: 1 1 56px !important;
-    min-width: 44px !important;
-    max-width: 72px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: none !important;
   }
 
   .loans-filter-toolbar > div:last-child {
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
-    gap: 3px !important;
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    width: 100% !important;
     margin-left: 0 !important;
   }
 
   .loans-filter-toolbar input,
   .loans-filter-toolbar select {
-    font-size: 8.5px !important;
-    padding: 4px 2px !important;
+    font-size: 10.5px !important;
+    padding: 6px 6px !important;
+    width: 100% !important;
     max-width: none !important;
     min-width: 0 !important;
-    flex: 1 1 0% !important;
     border-radius: 6px !important;
   }
 
   .loans-filter-toolbar button {
-    font-size: 8px !important;
-    padding: 4px 5px !important;
+    font-size: 10.5px !important;
+    padding: 6px 6px !important;
     border-radius: 6px !important;
-    flex-shrink: 0 !important;
+    width: 100% !important;
   }
 
   .loans-filter-toolbar .loans-count-label {
