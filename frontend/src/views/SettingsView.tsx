@@ -825,7 +825,7 @@ export const SettingsView: React.FC = () => {
           setNumberFormat(p.currencyFormat);
           localStorage.setItem('fintrack_number_format', p.currencyFormat);
         }
-        if (p.theme) {
+        if (p.theme && !localStorage.getItem('fintrack_theme') && !localStorage.getItem('theme')) {
           setTheme(p.theme as any);
         }
         if (p.defaultType) {
