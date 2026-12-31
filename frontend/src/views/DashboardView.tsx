@@ -5587,14 +5587,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onOpenNewTransacti
                             {currencyService.format(totalMonthlyEmi)}
                           </div>
                         </div>
-                        <div style={{ textAlign: 'right' }}>
-                          <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>
-                            Monthly Obligation
-                          </div>
-                          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-secondary)', marginTop: 2 }}>
-                            Due Every Month
-                          </div>
-                        </div>
                       </div>
 
                       {/* Active EMIs List */}
