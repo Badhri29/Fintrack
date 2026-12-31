@@ -2143,9 +2143,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         background: 'linear-gradient(135deg, #1E40AF 0%, #2563EB 100%)',
                         boxShadow: '0 3px 10px rgba(37, 99, 235, 0.35)',
                         pointerEvents: 'none',
-                        zIndex: 1
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        zIndex: 2
                       }}
-                    />
+                    >
+                      {typeof window !== 'undefined' && window.innerWidth <= 768 && (
+                        <span style={{ fontSize: 13, fontWeight: 900, color: '#FFFFFF', letterSpacing: 0.5 }}>
+                          {selectedYears[0] || todayYear}
+                        </span>
+                      )}
+                    </div>
 
                     {/* Smoothly Translating Year Track */}
                     <div
