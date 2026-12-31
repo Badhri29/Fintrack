@@ -1573,6 +1573,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             align-items: center !important;
             justify-content: space-between !important;
             height: auto !important;
+            min-height: 140px !important;
             width: 96px !important;
             flex-shrink: 0 !important;
             padding: 8px 6px !important;
@@ -1605,10 +1606,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             display: flex !important;
             flex-direction: row !important;
             align-items: center !important;
+            justify-content: center !important;
             overflow-x: auto !important;
             -webkit-overflow-scrolling: touch !important;
             gap: 6px !important;
-            width: auto !important;
+            width: 100% !important;
+            min-height: 44px !important;
             flex: 1 !important;
             padding: 2px 0 !important;
             scrollbar-width: none !important;
@@ -2242,8 +2245,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             { label: 'Expense', active: filterExpense, color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)', border: 'rgba(239, 68, 68, 0.45)', onClick: () => setFilterExpense(p => !p) },
             { label: 'Savings', active: filterSavings, color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.15)', border: 'rgba(139, 92, 246, 0.45)', onClick: () => setFilterSavings(p => !p) },
             { label: 'Credit Card', active: filterCreditCards, color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.15)', border: 'rgba(245, 158, 11, 0.45)', onClick: () => setFilterCreditCards(p => !p) },
-            { label: 'Loan EMI', active: filterLoanEmi, color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.15)', border: 'rgba(56, 189, 248, 0.45)', onClick: () => setFilterLoanEmi(p => !p) },
-            { label: 'Expected', active: showExpectedAmounts, color: '#6366F1', bg: 'rgba(99, 102, 241, 0.15)', border: 'rgba(99, 102, 241, 0.45)', onClick: () => setShowExpectedAmounts(p => !p) }
+            { label: 'Loan & EMI', active: filterLoanEmi, color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.15)', border: 'rgba(56, 189, 248, 0.45)', onClick: () => setFilterLoanEmi(p => !p) },
+            { label: showAllLoansInCalendar ? 'Merged' : 'Not Merged', active: showAllLoansInCalendar, color: '#6366F1', bg: 'rgba(99, 102, 241, 0.15)', border: 'rgba(99, 102, 241, 0.45)', onClick: () => setShowAllLoansInCalendar(p => !p) },
+            { label: 'Expected', active: showExpectedAmounts, color: '#10B981', bg: 'rgba(16, 185, 129, 0.15)', border: 'rgba(16, 185, 129, 0.45)', onClick: () => setShowExpectedAmounts(p => !p) }
           ].map((f) => (
             <button
               key={f.label}
