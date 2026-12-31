@@ -6107,10 +6107,10 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                 flexWrap: 'wrap',
                 gap: 8,
                 padding: '10px 14px',
-                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-                background: 'rgba(11, 15, 25, 0.5)',
+                borderTop: '1px solid var(--border-color)',
+                background: 'var(--bg-secondary)',
                 fontSize: 11.5,
-                color: '#94A3B8'
+                color: 'var(--text-secondary)'
               }}
             >
               <span>
@@ -6125,8 +6125,8 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
                     setCurrentPage(1);
                   }}
                   style={{
-                    background: 'rgba(15, 23, 42, 0.8)',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    background: 'var(--bg-input)',
+                    border: '1px solid var(--border-color)',
                     color: 'var(--text-primary)',
                     borderRadius: 6,
                     padding: '3px 6px',
