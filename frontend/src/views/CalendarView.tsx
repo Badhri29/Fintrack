@@ -937,6 +937,12 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   // Year selection is handled by the center-locked rolling wheel
 
+  // Mobile long-press multi-month selection state
+  const [mobileMultiSelectActive, setMobileMultiSelectActive] = useState(false);
+  const mobileLongPressTimerRef = useRef<number | null>(null);
+  const isTouchDraggingMonthsRef = useRef(false);
+  const touchLongPressTriggeredRef = useRef(false);
+
   // Month drag & click handler (multi-select supported)
   const handleMonthMouseDown = (mIdx: number, event?: React.MouseEvent) => {
     const primaryYear = selectedYears[0] || todayYear;
@@ -1489,6 +1495,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             margin-bottom: 12px !important;
           }
 
+          .fintrack-calendar-month-subtitle {
+            display: none !important;
+          }
+
           .fintrack-calendar-top-filters {
             width: 100% !important;
             display: flex !important;
@@ -1521,27 +1531,57 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             gap: 14px !important;
           }
 
-          /* PANEL 1: Mobile Horizontal Year Selection Bar */
-          .fintrack-calendar-year-panel {
+          .fintrack-calendar-month-subtitle {
+            display: none !important;
+          }
+
+          .fintrack-calendar-top-filters {
+            display: none !important;
+          }
+
+          .fintrack-calendar-mobile-year-filter-wrap {
+            display: flex !important;
             flex-direction: row !important;
+            align-items: stretch !important;
+            gap: 8px !important;
+            width: 100% !important;
+          }
+
+          .fintrack-calendar-mobile-filter-grid {
+            display: grid !important;
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            gap: 5px !important;
+            flex: 1 !important;
+            min-width: 0 !important;
+            background: var(--bg-card) !important;
+            border: 1px solid var(--border-color) !important;
+            border-radius: 12px !important;
+            padding: 8px !important;
+            align-content: center !important;
+          }
+
+          /* PANEL 1: Mobile Left Year Selection Card */
+          .fintrack-calendar-year-panel {
+            flex-direction: column !important;
             align-items: center !important;
             justify-content: space-between !important;
             height: auto !important;
-            width: 100% !important;
-            padding: 8px 12px !important;
+            width: 96px !important;
+            flex-shrink: 0 !important;
+            padding: 8px 6px !important;
             border-radius: 12px !important;
             box-sizing: border-box !important;
-            gap: 10px !important;
+            gap: 4px !important;
           }
 
           .fintrack-calendar-year-inner {
             display: flex !important;
-            flex-direction: row !important;
+            flex-direction: column !important;
             align-items: center !important;
-            gap: 10px !important;
+            gap: 4px !important;
             flex: 1 !important;
             min-width: 0 !important;
-            width: auto !important;
+            width: 100% !important;
           }
 
           .fintrack-calendar-year-title {
@@ -1580,11 +1620,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           }
 
           .fintrack-calendar-year-events {
-            border-top: none !important;
-            border-left: 1px solid rgba(255, 255, 255, 0.1) !important;
-            padding-top: 0 !important;
-            padding-left: 10px !important;
-            width: auto !important;
+            border-top: 1px solid var(--border-color) !important;
+            border-left: none !important;
+            padding-top: 4px !important;
+            padding-left: 0 !important;
+            width: 100% !important;
             flex-shrink: 0 !important;
             display: flex !important;
             flex-direction: column !important;
@@ -1973,6 +2013,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         {/* ============================================================== */}
         {/* PANEL 1: YEAR SELECTOR (Horizontal on mobile, Vertical on desktop) */}
         {/* ============================================================== */}
+        <div className="fintrack-calendar-mobile-year-filter-wrap" style={{ display: 'contents' }}>
         <div
           className="fintrack-calendar-year-panel"
           style={{
@@ -2187,6 +2228,46 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           </div>
         </div>
 
+        {/* Mobile-Only Right Filter Grid */}
+        <div className="fintrack-calendar-mobile-filter-grid" style={{ display: 'none' }}>
+          {[
+            { label: 'Income', active: filterIncome, color: '#10B981', bg: 'rgba(16, 185, 129, 0.15)', border: 'rgba(16, 185, 129, 0.45)', onClick: () => setFilterIncome(p => !p) },
+            { label: 'Expense', active: filterExpense, color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)', border: 'rgba(239, 68, 68, 0.45)', onClick: () => setFilterExpense(p => !p) },
+            { label: 'Savings', active: filterSavings, color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.15)', border: 'rgba(139, 92, 246, 0.45)', onClick: () => setFilterSavings(p => !p) },
+            { label: 'Credit Card', active: filterCreditCards, color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.15)', border: 'rgba(245, 158, 11, 0.45)', onClick: () => setFilterCreditCards(p => !p) },
+            { label: 'Loan EMI', active: filterLoanEmi, color: '#38BDF8', bg: 'rgba(56, 189, 248, 0.15)', border: 'rgba(56, 189, 248, 0.45)', onClick: () => setFilterLoanEmi(p => !p) },
+            { label: 'Expected', active: showExpectedAmounts, color: '#6366F1', bg: 'rgba(99, 102, 241, 0.15)', border: 'rgba(99, 102, 241, 0.45)', onClick: () => setShowExpectedAmounts(p => !p) }
+          ].map((f) => (
+            <button
+              key={f.label}
+              type="button"
+              onClick={f.onClick}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                width: '100%',
+                minWidth: 0,
+                background: f.active ? f.bg : 'var(--bg-secondary)',
+                border: f.active ? `1px solid ${f.border}` : '1px solid var(--border-color)',
+                color: f.active ? f.color : '#64748B',
+                borderRadius: 8,
+                padding: '5px 6px',
+                fontSize: 10,
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                cursor: 'pointer'
+              }}
+            >
+              <span style={{ width: 5, height: 5, borderRadius: '50%', background: f.active ? f.color : '#64748B', flexShrink: 0 }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.label}</span>
+            </button>
+          ))}
+        </div>
+        </div>
+
         {/* ============================================================== */}
         {/* PANEL 2: 12-MONTH CARDS GRID (Fixed Height, No Scrollbar)      */}
         {/* ============================================================== */}
@@ -2224,7 +2305,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     <h2 style={{ fontSize: 14, fontWeight: 900, color: 'var(--text-primary)', margin: 0 }}>
                       {year}
                     </h2>
-                    <span style={{ fontSize: 9, color: '#64748B' }}>
+                    <span className="fintrack-calendar-month-subtitle" style={{ fontSize: 9, color: '#64748B' }}>
                       Drag or Ctrl+Click to select months
                     </span>
                   </div>
@@ -2264,9 +2345,64 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     return (
                       <div
                         key={mName}
+                        data-month-idx={mIdx}
                         className="fintrack-calendar-month-card"
-                        onMouseDown={(e) => handleMonthMouseDown(mIdx, e)}
-                        onMouseEnter={(e) => handleMonthMouseEnter(mIdx, e)}
+                        onMouseDown={(e) => {
+                          if (typeof window !== 'undefined' && window.innerWidth <= 768) return;
+                          handleMonthMouseDown(mIdx, e);
+                        }}
+                        onMouseEnter={(e) => {
+                          if (typeof window !== 'undefined' && window.innerWidth <= 768) return;
+                          handleMonthMouseEnter(mIdx, e);
+                        }}
+                        onTouchStart={() => {
+                          touchLongPressTriggeredRef.current = false;
+                          if (mobileLongPressTimerRef.current) window.clearTimeout(mobileLongPressTimerRef.current);
+                          mobileLongPressTimerRef.current = window.setTimeout(() => {
+                            touchLongPressTriggeredRef.current = true;
+                            isTouchDraggingMonthsRef.current = true;
+                            setMobileMultiSelectActive(true);
+                            setSelectedMonths(prev => (prev.includes(mIdx) ? prev : [...prev, mIdx].sort((a, b) => a - b)));
+                          }, 380);
+                        }}
+                        onTouchMove={(e) => {
+                          if (!isTouchDraggingMonthsRef.current) return;
+                          const touch = e.touches[0];
+                          if (!touch) return;
+                          const el = document.elementFromPoint(touch.clientX, touch.clientY)?.closest('[data-month-idx]');
+                          const idxAttr = el?.getAttribute('data-month-idx');
+                          if (idxAttr !== null && idxAttr !== undefined) {
+                            const targetIdx = Number(idxAttr);
+                            setSelectedMonths(prev => (prev.includes(targetIdx) ? prev : [...prev, targetIdx].sort((a, b) => a - b)));
+                          }
+                        }}
+                        onTouchEnd={() => {
+                          if (mobileLongPressTimerRef.current) {
+                            window.clearTimeout(mobileLongPressTimerRef.current);
+                            mobileLongPressTimerRef.current = null;
+                          }
+                          if (isTouchDraggingMonthsRef.current) {
+                            isTouchDraggingMonthsRef.current = false;
+                            return;
+                          }
+                          if (!touchLongPressTriggeredRef.current) {
+                            const primaryYear = selectedYears[0] || todayYear;
+                            if (mobileMultiSelectActive) {
+                              setSelectedMonths(prev => {
+                                const next = prev.includes(mIdx)
+                                  ? (prev.length > 1 ? prev.filter(m => m !== mIdx) : prev)
+                                  : [...prev, mIdx].sort((a, b) => a - b);
+                                const minM = Math.min(...next);
+                                const maxM = Math.max(...next);
+                                setSelectedDateRange({ start: new Date(primaryYear, minM, 1), end: new Date(primaryYear, maxM + 1, 0) });
+                                return next;
+                              });
+                            } else {
+                              setSelectedMonths([mIdx]);
+                              setSelectedDateRange({ start: new Date(primaryYear, mIdx, 1), end: new Date(primaryYear, mIdx + 1, 0) });
+                            }
+                          }
+                        }}
                         style={{
                           background: isMonthSelected
                             ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.22) 0%, rgba(99, 102, 241, 0.14) 100%)'
