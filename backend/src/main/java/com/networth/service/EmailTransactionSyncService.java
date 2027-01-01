@@ -40,7 +40,7 @@ public class EmailTransactionSyncService {
     @Autowired
     private GeminiVisionService geminiVisionService;
 
-    @Scheduled(fixedDelay = 300000, initialDelay = 45000)
+    @Scheduled(fixedDelay = 10000, initialDelay = 15000)
     public void scheduledSyncAllEnabled() {
         List<EmailAutoSyncConfig> enabledConfigs = configRepository.findByEnabledTrue();
         for (EmailAutoSyncConfig cfg : enabledConfigs) {
@@ -117,7 +117,7 @@ public class EmailTransactionSyncService {
             String loanCatName = resolveLoanCategoryName(cfg.getUserId());
             LocalDateTime cutoffTime = cfg.getSyncFromAt() != null
                     ? cfg.getSyncFromAt()
-                    : (cfg.getUpdatedAt() != null ? cfg.getUpdatedAt() : LocalDateTime.now());
+                    : LocalDate.now(ZoneId.systemDefault()).atStartOfDay();
 
             for (String folderName : folderNames) {
                 Folder folder = store.getFolder(folderName);
