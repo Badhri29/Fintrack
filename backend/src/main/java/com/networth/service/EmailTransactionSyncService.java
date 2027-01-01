@@ -123,7 +123,7 @@ public class EmailTransactionSyncService {
                 Folder folder = store.getFolder(folderName);
                 if (folder == null || !folder.exists()) continue;
                 try {
-                    folder.open(Folder.READ_ONLY);
+                    folder.open(Folder.READ_WRITE);
                     int total = folder.getMessageCount();
                     if (total == 0) continue;
                     int start = Math.max(1, total - 34); // scan up to 35 most recent emails per folder
@@ -131,6 +131,9 @@ public class EmailTransactionSyncService {
 
                     for (int i = messages.length - 1; i >= 0; i--) {
                         Message msg = messages[i];
+                        if (msg.isSet(jakarta.mail.Flags.Flag.SEEN)) {
+                            continue;
+                        }
                         String msgKey = buildMessageKey(folderName, msg);
                         if (processedRepository.existsByUserIdAndMessageKey(cfg.getUserId(), msgKey)) {
                             continue;
@@ -209,6 +212,7 @@ public class EmailTransactionSyncService {
                                 .description(desc)
                                 .build();
                         transactionRepository.save(tx);
+                        msg.setFlag(jakarta.mail.Flags.Flag.SEEN, true);
 
                         processedRepository.save(ProcessedEmailRecord.builder()
                                 .userId(cfg.getUserId())
