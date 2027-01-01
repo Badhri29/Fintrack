@@ -40,7 +40,7 @@ public class EmailTransactionSyncService {
     @Autowired
     private GeminiVisionService geminiVisionService;
 
-    // Disabled 5-minute polling; sync runs on manual trigger or incoming-mail webhook
+    @Scheduled(fixedDelay = 300000, initialDelay = 45000)
     public void scheduledSyncAllEnabled() {
         List<EmailAutoSyncConfig> enabledConfigs = configRepository.findByEnabledTrue();
         for (EmailAutoSyncConfig cfg : enabledConfigs) {
