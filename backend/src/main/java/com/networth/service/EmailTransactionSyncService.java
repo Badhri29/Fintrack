@@ -306,6 +306,7 @@ public class EmailTransactionSyncService {
     }
 
     private String buildMessageKey(String folderName, Message msg) throws MessagingException {
+        String[] hdr = msg.getHeader("Message-ID");
         String rawKey = (hdr != null && hdr.length > 0 && hdr[0] != null && !hdr[0].isBlank())
                 ? hdr[0].trim()
                 : folderName + ":" + (msg.getSubject() != null ? msg.getSubject().hashCode() : 0) + ":" + (msg.getSentDate() != null ? msg.getSentDate().getTime() : 0);
