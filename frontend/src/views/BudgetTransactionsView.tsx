@@ -1551,6 +1551,11 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
         if (!isLoanEmiTransaction(t)) return false;
       }
       return true;
+    }).sort((a, b) => {
+      const da = String(a.date || '');
+      const db = String(b.date || '');
+      if (db !== da) return db.localeCompare(da);
+      return Number(b.id || 0) - Number(a.id || 0);
     });
   }, [rawTransactions, ledgerScope, ledgerCardFilter]);
 
@@ -1655,6 +1660,11 @@ export const BudgetTransactionsView: React.FC<BudgetTransactionsViewProps> = ({
       }
 
       return true;
+    }).sort((a, b) => {
+      const da = String(a.date || '');
+      const db = String(b.date || '');
+      if (db !== da) return db.localeCompare(da);
+      return Number(b.id || 0) - Number(a.id || 0);
     });
   }, [scopeTransactions, filterType, selectedCategory, selectedPaymentModeFilter, searchQuery, fromDate, toDate, minAmount, maxAmount]);
 

@@ -40,7 +40,7 @@ public class EmailTransactionSyncService {
     @Autowired
     private GeminiVisionService geminiVisionService;
 
-    @Scheduled(fixedDelay = 300000, initialDelay = 45000)
+    // Disabled 5-minute polling; sync runs on manual trigger or incoming-mail webhook
     public void scheduledSyncAllEnabled() {
         List<EmailAutoSyncConfig> enabledConfigs = configRepository.findByEnabledTrue();
         for (EmailAutoSyncConfig cfg : enabledConfigs) {
@@ -306,11 +306,10 @@ public class EmailTransactionSyncService {
     }
 
     private String buildMessageKey(String folderName, Message msg) throws MessagingException {
-        String[] hdr = msg.getHeader("Message-ID");
-        if (hdr != null && hdr.length > 0 && hdr[0] != null && !hdr[0].isBlank()) {
-            return hdr[0].trim();
-        }
-        return folderName + ":" + (msg.getSubject() != null ? msg.getSubject().hashCode() : 0) + ":" + (msg.getSentDate() != null ? msg.getSentDate().getTime() : 0);
+        String rawKey = (hdr != null && hdr.length > 0 && hdr[0] != null && !hdr[0].isBlank())
+                ? hdr[0].trim()
+                : folderName + ":" + (msg.getSubject() != null ? msg.getSubject().hashCode() : 0) + ":" + (msg.getSentDate() != null ? msg.getSentDate().getTime() : 0);
+        return rawKey.length() > 240 ? rawKey.substring(0, 240) : rawKey;
     }
 
     private LocalDate parseSafeDate(String str, LocalDate fallback) {
